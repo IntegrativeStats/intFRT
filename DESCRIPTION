@@ -1,0 +1,62 @@
+Package: intFRTKe
+Title: Fisher Randomization Test and Conformal Selective Borrowing in Hybrid Controlled Trials
+Version: 0.1
+Authors@R: c(
+    person("Ke", "Zhu", , "kezhu0828@gmail.com", role = c("aut", "cre"),
+           comment = c(ORCID = "0000-0001-8778-0086")),
+    person("Shu", "Yang", role = "aut",
+           comment = c(ORCID = "0000-0001-7703-707X")),
+    person("Xiaofei", "Wang", role = "aut",
+           comment = c(ORCID = "0000-0001-7512-8445"))
+  )
+Description: Provides tools for estimating and testing the average
+    treatment effect (ATE) in hybrid controlled trials, which integrate
+    randomized controlled trials with external control data. The package
+    implements estimation methods such as IPW, CW, OM, AIPW, and ACW,
+    alongside asymptotic inference and Fisher randomization tests (FRT).
+    It also features Conformal Selective Borrowing (CSB) to borrow
+    comparable external controls, addressing hidden bias.
+License: MIT + file LICENSE
+URL: https://github.com/ke-zhu/intFRT
+BugReports: https://github.com/ke-zhu/intFRT/issues
+Imports: 
+    caret,
+    doParallel,
+    doRNG,
+    foreach,
+    ggplot2,
+    grf,
+    parallel,
+    progressr,
+    quantreg,
+    tibble,
+    WeightIt,
+    withr
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+RoxygenNote: 7.3.2
+Depends: 
+    R (>= 4.0.0)
+Suggests: 
+    forcats,
+    randomForest,
+    RANN
+Collate: 
+    'stopTests.R'
+    'fitWithCaret.R'
+    'dataInput.R'
+    'cfScore.R'
+    'conformalP.R'
+    'utils.R'
+    'qhat.R'
+    'calculateR.R'
+    'txEffect.R'
+    'estFun_helpers.R'
+    'estFun_S3.R'
+    'boot_S3.R'
+    'fisher_S3.R'
+    'ec_borrow.R'
+    'compute_ada_helpers.R'
+    'compute_ada_gamma.R'
+    'generateToyData.R'
+    's3_methods.R'

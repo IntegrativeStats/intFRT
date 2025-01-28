@@ -1,0 +1,88 @@
+.fisher <- function(data.rct, ...) {
+  UseMethod(".fisher")
+}
+
+#' @importFrom stats fisher.test
+.fisher.NoBorrowDiM <- function(data.rct, outcome.type, n.fisher, ...) {
+
+  stopifnot(
+    "`data.rct` must be a dataInput object" = !missing(data.rct) &&
+      .isDIProcessed(data.rct),
+    "`outcome.type` must be one of cont/bin" = !missing(outcome.type) &&
+      .isCharacterVector(outcome.type, 1L) && outcome.type %in% c("cont", "bin"),
+    "`n.fisher` must be an integer" = !missing(n.fisher) &&
+      .isIntegerVector(n.fisher, 1L) && n.fisher >= 0L
+  )
+  
+  if (n.fisher == 0L) { return(NULL) }
+  
+  if (outcome.type == "bin") {
+    
+    n_a0_y1 <- sum(data.rct$A == 0L & data.rct$Y == 1L)
+    n_a0_y0 <- sum(data.rct$A == 0L & data.rct$Y == 0L)
+
+    n_a1_y1 <- sum(data.rct$A == 1L & data.rct$Y == 1L)
+    n_a1_y0 <- sum(data.rct$A == 1L & data.rct$Y == 0L)
+    
+    fit <- matrix(c(n_a1_y1, n_a0_y1, n_a1_y0, n_a0_y0), 2L, 2L,
+                  dimnames = list(c("t", "c"), c("Event", "No Event"))) |> fisher.test()
+    
+    list("method" = paste0(class(data.rct)[1L], "+FRT"),
+         "p.value" = fit$p.value)
+  } else {
+    .fisher.default(data.rct, outcome.type = outcome.type, 
+                    n.fisher = n.fisher, ...)
+  }
+  
+}
+
+#' @importFrom withr with_seed
+.fisher.default <- function(data.rct, data.ec, n.fisher, n.cores, est.result, seed = NULL, ...) {
+  
+  if (n.fisher == 0L) { return(NULL) }
+  
+  if (n.cores > 1L) {
+    cluster = parallel::makeCluster(n.cores, type = "PSOCK")
+    doParallel::registerDoParallel(cl = cluster)
+    on.exit(parallel::stopCluster(cluster))
+  }
+  
+  message("Running Fisher Information procedure")
+  if (is.null(seed)) seed <- sample.int(.Machine$integer.max, size = 1L)
+  
+  seeds <- withr::with_seed(seed,
+                            sample.int(.Machine$integer.max, size = n.fisher))
+
+  i <- NULL
+  
+  progressr::with_progress({
+    prog_bar <- progressr::progressor(along = seq_len(n.fisher))
+    
+    out_frt <- foreach::foreach(
+      i = seq_len(n.fisher), .packages = "intFRTKe") %dopar% {
+        
+        data_rct <- data.rct
+        data_rct$A <- unname(withr::with_seed(seeds[i], sample(data.rct$A)))
+        prog_bar()
+
+        tryCatch(estFun("data.rct" = data_rct,
+                        "data.ec" = data.ec, ...)$tau.hat,
+                 error = function(e) { NA_real_ })
+        
+      }
+  })
+  
+  out_frt <- unlist(out_frt)
+
+  if (length(out_frt) < n.fisher) {
+    warning("length(out_frt) is ", length(out_frt), " for ", class(data.rct)[1L], "+FRT")
+  }
+  if (any(is.na(out_frt))) {
+    warning("There are ", sum(is.na(out_frt)), " NA in ", class(data.rct)[1L], "+FRT")
+  }
+
+  list("method" = paste0(class(data.rct)[1L], "+FRT"),
+       "est" = out_frt,
+       "p.value" = mean(c(abs(out_frt) >= abs(est.result$tau.hat), 1.0), 
+                        na.rm = TRUE))
+}

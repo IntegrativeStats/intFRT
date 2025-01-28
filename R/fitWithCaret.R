@@ -1,0 +1,117 @@
+#' Fit the outcome using the provided model
+#' 
+#' @noRd
+#' @param data.train A dataInput object. The training data.
+#' @param data.test A dataInput object. The prediction data.
+#' @param outcome.type A character indicating if outcome is continuous (cont)
+#'   or binary (bin)
+#' @param trControl A list object. The control list for caret. Expected to
+#'   have additional element "MoreArgs" specifying at a minimum the method
+#'   for regression or classification.
+#' @param outcome.name A character object. The element of data.train/data.test
+#'   containing the response variable.
+#' @param model.name A character object. The element of data.train/data.test
+#'   containing the model specification.
+#' @param ... Ignored.
+#' 
+#' @returns A list with elements outcome.hat: the predicted outcome using the
+#'   provided test data; df: the degrees of freedom
+#' 
+#' @importFrom caret predict.train train
+#' @importFrom stats coef
+#' @keywords internal
+.fitWithCaret_1model <- function(data.train, 
+                                 data.test, 
+                                 outcome.type, 
+                                 trControl, 
+                                 outcome.name,
+                                 model.name, ...) {
+
+  stopifnot(
+    "`data.train` must be a dataInput object" = !missing(data.train) && 
+      .isDIProcessed(data.train),
+    "`data.test` must be a dataInput object" = !missing(data.test) && 
+      .isDIProcessed(data.test),
+    "`outcome.type` must be one of cont/bin" = !missing(outcome.type) &&
+      .isCharacterVector(outcome.type, 1L) && outcome.type %in% c("cont", "bin"),
+    "`trControl` must be a list" = !missing(trControl) && 
+      is.vector(trControl, mode = "list"),
+    "`outcome.name` must be a character vector" = !missing(outcome.name) && 
+      .isCharacterVector(outcome.name, 1L),
+    "`model.name` must be a character vector" = !missing(model.name) && 
+      .isCharacterVector(model.name, 1L)
+  )
+
+  df <- as.data.frame(data.train$X)
+  df[[data.train$response.name]] <- data.train$Y
+  df[[data.train$tx.name]] <- factor(data.train$A)
+
+  if (outcome.type == "bin") df[[data.train$response.name]] <- factor(df[[data.train$response.name]])
+
+  # ensure that caret can handle intercept only models. The NA
+  # values of the coefficients do not cause issue
+  form <- paste(data.train[[outcome.name]], "~", 
+                ifelse(is.null(data.train[[model.name]]), "-1 + XXXX1111",
+                       paste(data.train[[model.name]], collapse = " + "))) |> 
+    stats::as.formula()
+
+  if (is.null(data.train[[model.name]])) {
+    # Have to fool caret sometimes for the intercept only models
+    df$XXXX1111 <- 1.0
+    
+  }
+  
+  args <- list("form" = form,
+               "data" = df)
+  args <- c(args, trControl$MoreArgs)
+  trControl$MoreArgs <- NULL
+  if (args$method == "glm") {
+    # Caret is significantly slower than just calling glm straight
+    args$method <- NULL
+    names(args)[1L] <- "formula"
+    fit_outcome <- tryCatch(
+      withCallingHandlers(
+        do.call(stats::glm, args),
+        warning = function(w) {
+          warning("warnings generated during glm training\n\t", 
+                  conditionMessage(w), call. = FALSE)
+          invokeRestart("muffleWarning")
+        }),
+      error = function(e) {
+        stop("error encountered in glm training\n\t", 
+             e$message, call. = FALSE)
+      })
+  } else {
+    args$trControl = trControl
+    fit_outcome <- tryCatch(
+      withCallingHandlers(
+        do.call(caret::train, args),
+        warning = function(w) {
+          warning("warnings generated during caret training\n\t", 
+                  conditionMessage(w), call. = FALSE)
+          invokeRestart("muffleWarning")
+        }),
+      error = function(e) {
+        stop("error encountered in caret::train()\n\t", 
+             e$message, call. = FALSE)
+      })
+  }
+  df_test <- as.data.frame(data.test$X)
+  df_test[[data.train$response.name]] <- data.test$Y
+  df_test[[data.train$tx.name]] <- data.test$A
+  
+  if (is.null(data.train[[model.name]])) {
+    # Have to fool caret sometimes for the intercept only models
+    df_test$XXXX1111 <- 1.0
+  }
+  if (is.null(args$mthoe)) {
+    outcome_hat <- stats::predict(fit_outcome, newdata = df_test, type = "response")
+  } else {
+  outcome_hat <- caret::predict.train(fit_outcome, newdata = df_test, 
+                                      type = ifelse(outcome.type == "cont", "raw", "prob"))
+}
+  if (!is.null(ncol(outcome_hat))) outcome_hat <- outcome_hat[, ncol(outcome_hat)]
+
+  list("outcome.hat" = outcome_hat, "df" = sum(!is.na(stats::coef(fit_outcome$finalModel))))
+
+}
