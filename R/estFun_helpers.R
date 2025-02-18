@@ -110,7 +110,8 @@
                              trControl = args$rct.trControl, 
                              outcome.type = args$outcome.type,
                              outcome.name = "response.name",
-                             model.name = "mainName")
+                             model.name = "mainName",
+                             comp = FALSE)
   
   d1 <- .d1(data.rct = data.rct, 
             data.ec = data.ec, 
@@ -122,7 +123,8 @@
                              trControl = args$rct.trControl, 
                              outcome.type = args$outcome.type,
                              outcome.name = "response.name",
-                             model.name = "mainName")
+                             model.name = "mainName",
+                             comp = TRUE)
   
   d0 <- .d0(data.rct = data.rct, 
             data.ec = data.ec, 
@@ -133,8 +135,7 @@
   d <- d1 - d0
   est <- mean(d)
   
-  # STH confirm that the 3 vs 2 in AIPW is intentional
-  dof <- ifelse(small.n.adj, max(n_all - m0$df * 3L, 1), n_all)
+  dof <- ifelse(small.n.adj, max(n_all - {m0$df + m1$df}, 1), n_all)
 
   list("tau.hat" = est,
        "sd.hat" = sqrt(sum((d - est)^2)) / dof,
@@ -188,7 +189,8 @@
                              trControl = args$rct.trControl, 
                              outcome.type = args$outcome.type,
                              outcome.name = "response.name",
-                             model.name = "mainName")
+                             model.name = "mainName",
+                             comp = FALSE)
 
   d1 <- .d1(data.rct = data.rct, 
             data.ec = data_ec, 
@@ -200,7 +202,8 @@
                              trControl = args$rct.trControl, 
                              outcome.type = args$outcome.type,
                              outcome.name = "response.name",
-                             model.name = "mainName")
+                             model.name = "mainName",
+                             comp = TRUE)
   
   d0 <- .d0(data.rct = data.rct, 
             data.ec = data_ec, 
@@ -211,9 +214,7 @@
   d <- d1 - d0
   est <- mean(d)
   
-  # STH confirm that the 2 vs 3 in ACW is intentional
-  # STH confirm that intercept should be included
-  dof <- ifelse(small.n.adj, max(n_rct - m0$df * 2L, 1), n_rct)
+  dof <- ifelse(small.n.adj, max(n_rct - {m0$df + m1$df}, 1), n_rct)
 
   list("tau.hat" = est,
        "sd.hat" = sqrt(sum((d - est)^2)) / dof)
