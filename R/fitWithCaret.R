@@ -18,14 +18,15 @@
 #'   provided test data; df: the degrees of freedom
 #' 
 #' @importFrom caret predict.train train
-#' @importFrom stats coef
+#' @import stats
 #' @keywords internal
 .fitWithCaret_1model <- function(data.train, 
                                  data.test, 
                                  outcome.type, 
                                  trControl, 
                                  outcome.name,
-                                 model.name, ...) {
+                                 model.name, 
+                                 comp = FALSE, ...) {
 
   stopifnot(
     "`data.train` must be a dataInput object" = !missing(data.train) && 
@@ -54,24 +55,41 @@
                 ifelse(is.null(data.train[[model.name]]), "-1 + XXXX1111",
                        paste(data.train[[model.name]], collapse = " + "))) |> 
     stats::as.formula()
+  
+  # allowing for more complicated models in the A=0 subset
+  if (comp) {
+    # when this is allowed (comp == TRUE) check if a complement
+    # model was specified in the dataInput step (element complement == TRUE)
+    if (!is.null(data.train$complement) & data.train$complement) {
+      # define the complement treatment variable [I(1-A)]
+      txName <- paste("I(1-(unclass(", data.train$txName,")-1)")
+      # Concatenate with contrast component to define A=0 model
+      added_componet <-  paste(paste(txName, data.train$contName, sep = ":"),
+                               collapse = "+")
+      # update formula with new terms
+      form <- stats::update.formula(form, paste(".~. + ", added_componet))
+    }
+  }
 
   if (is.null(data.train[[model.name]])) {
     # Have to fool caret sometimes for the intercept only models
     df$XXXX1111 <- 1.0
-    
   }
   
   args <- list("form" = form,
                "data" = df)
   args <- c(args, trControl$MoreArgs)
   trControl$MoreArgs <- NULL
-  if (args$method == "glm") {
-    # Caret is significantly slower than just calling glm straight
+  if (args$method %in% c("lm", "glm")) {
+    # Caret is significantly slower than just calling lm/glm straight
+    # It is hard coded that only method = "none" is allowed in the
+    # trControl object, so this will yield equivalent results
+    func <- args$method
     args$method <- NULL
     names(args)[1L] <- "formula"
     fit_outcome <- tryCatch(
       withCallingHandlers(
-        do.call(stats::glm, args),
+        do.call(args$method, args),
         warning = function(w) {
           warning("warnings generated during glm training\n\t", 
                   conditionMessage(w), call. = FALSE)
@@ -104,12 +122,12 @@
     # Have to fool caret sometimes for the intercept only models
     df_test$XXXX1111 <- 1.0
   }
-  if (is.null(args$mthoe)) {
+  if (is.null(args$method)) {
     outcome_hat <- stats::predict(fit_outcome, newdata = df_test, type = "response")
   } else {
-  outcome_hat <- caret::predict.train(fit_outcome, newdata = df_test, 
-                                      type = ifelse(outcome.type == "cont", "raw", "prob"))
-}
+    outcome_hat <- caret::predict.train(fit_outcome, newdata = df_test, 
+                                        type = ifelse(outcome.type == "cont", "raw", "prob"))
+  }
   if (!is.null(ncol(outcome_hat))) outcome_hat <- outcome_hat[, ncol(outcome_hat)]
 
   list("outcome.hat" = outcome_hat, "df" = sum(!is.na(stats::coef(fit_outcome$finalModel))))

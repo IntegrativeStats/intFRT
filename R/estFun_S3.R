@@ -156,14 +156,16 @@ estFun.BorrowOM <- function(data.rct, data.ec, ...) {
                              trControl = args$rct.trControl, 
                              outcome.type = args$outcome.type,
                              outcome.name = "response.name",
-                             model.name = "mainName")
+                             model.name = "mainName",
+                             comp = FALSE)
   
   m0 <- .fitWithCaret_1model(data.train = .subset(data_combined, data_combined$A == 0L), 
                              data.test = data_combined,
                              trControl = args$rct.trControl, 
                              outcome.type = args$outcome.type,
                              outcome.name = "response.name",
-                             model.name = "mainName")
+                             model.name = "mainName",
+                             comp = TRUE)
   
   d <- utils::head(m1$outcome.hat - m0$outcome.hat, nrow(data.rct$X))
   

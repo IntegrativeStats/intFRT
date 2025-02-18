@@ -65,7 +65,14 @@
 
   # main effects are those terms that do not interact with avar
   factors_a_row <- which(rownames(outcome_factors) == avar)
-  if (length(factors_a_row) == 0L) {
+  
+  # To accommodate the possibility of having a more complex model for
+  # those under treatment 0, we will allow for the possibility of 
+  # specifying the contrasts component as I(1-A)
+  new_factors_a_row <- which(gsub(" ", "", rownames(outcome_factors)) == paste0("I(1-", avar, ")"))
+  
+  if (length(factors_a_row) == 0L && length(new_factors_a_row) == 0L) {
+    
     warning(rep("! ", 10L), "\n",
             "unable to identify treatment variable in `outcome.model`\n",
             "assuming intercept only Z for HTE\n",
@@ -85,6 +92,19 @@
     stop("multiple rows attributed to ", avar,
          " in attr(stats::terms(outcome.model), 'factor')",
          " verify input", call. = FALSE)
+  } else if (length(new_factors_a_row) > 1L) {
+    stop("multiple rows attributed to I(1 - ", avar,
+         ") in attr(stats::terms(outcome.model), 'factor')",
+         " verify input", call. = FALSE)
+  } else if (length(new_factors_a_row) == 1L && lenth(factors_a_row) == 1L) {
+    stop("cannot use both ", avar, "and I(1 - ", avar, ")", call. = FALSE)
+  }
+  
+  if (length(new_factors_a_row) > 0L) {
+    complement <- TRUE
+    factors_a_row <- new_factors_a_row
+  } else {
+    complement <- FALSE
   }
 
   # separate the factors matrix into main effects and Z
@@ -98,7 +118,11 @@
   me_factors <- me_factors[-factors_a_row, , drop = FALSE]
   co_factors <- co_factors[-factors_a_row, , drop = FALSE]
 
-  co_factors <- co_factors[, colnames(co_factors) != avar, drop = FALSE]
+  if (complement) {
+    co_factors <- co_factors[, gsub(" ", "", colnames(co_factors)) != paste0("I(1-", avar, ")")]
+  } else {
+    co_factors <- co_factors[, colnames(co_factors) != avar, drop = FALSE]
+  }
 
   if (any(colSums(me_factors) == 0L) || any(colSums(co_factors) == 0L)) {
     stop("failed to separate main effects and Z; contact developer", call. = FALSE)
@@ -124,14 +148,14 @@
   }
   co_model <- stats::as.formula(paste("~", paste(co_model, collapse = "+")))
 
-  list("ME" = me_model, "CO" = co_model)
+  list("ME" = me_model, "CO" = co_model, "comp" = complement)
 
 }
 
-#' Prepare Required Data Inputs to \code{srEC()}
+#' Prepare Required Data Inputs for Primary Tools
 #'
 #' Provided a data.frame and models for the outcome and propensity regressions,
-#'   generates an list of the format required by \code{srEC()}.
+#'   generates a list in the format required by the primary tool.
 #'
 #' @param data A data.frame object. Must contain the outcome of interest,
 #'   the treatment and all model covariates.
@@ -139,8 +163,8 @@
 #'   LHS is the outcome of interest. The RHS defines the main effects model and
 #'   the Z covariates of the treatment effect function; i.e., of the form
 #'   LHS ~ main_effects + treatment_variable * Z.
-#' @param ps.model A formula object. Must be of the form LHS ~ RHS. The
-#'   LHS is the treatment variable. The RHS defines the propensity score model.
+#' @param ps.model A formula object. The propensity score model. Must be of the 
+#'   form LHS ~ RHS, where LHS is the treatment variable.
 #' @param q.model A formula object. The sampling score model. LHS is ignored
 #'   if provided.
 #' @param cf.model A formula object. The conformal score model. LHS is ignored
@@ -149,8 +173,7 @@
 #' @returns A list object appropriately formatted for use in \code{elasticHTE()}.
 #'   \itemize{
 #'     \item \code{X}: The covariate matrix excluding an intercept. It
-#'       contains all covariates required of the outcome and propensity
-#'       score models.
+#'       contains all covariates required of the models specified through inputs.
 #'     \item \code{Y} The response vector.
 #'     \item \code{A} The treatment vector.
 #'     \item \code{mainName} The column headers of X defining the main effects
@@ -158,6 +181,10 @@
 #'     \item \code{contName} The column headers of X defining Z or 1, indicating
 #'       an intercept-only model.
 #'     \item \code{psName} The column headers of X defining the propensity score
+#'       model or 1, indicating an intercept-only model.
+#'     \item \code{cfName} The column headers of X defining the sampling score
+#'       model or 1, indicating an intercept-only model.
+#'     \item \code{qName} The column headers of X defining the conformal score
 #'       model or 1, indicating an intercept-only model.
 #'   }
 #'
@@ -274,7 +301,7 @@ dataInput <- function(data, outcome.model, ps.model,
   if (length(input_obj$cfName) == 0L) input_obj$cfName <- 1L
   
   input_obj$X <- cbind(input_obj$X, X_cf[, !{colnames(X_cf) %in% colnames(input_obj$X)}, drop = FALSE])
-  
+  input_obj$complement <- outcome_components$comp
   input_obj
 }
 
