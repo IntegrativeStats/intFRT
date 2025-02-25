@@ -47,8 +47,6 @@
   df[[data.train$response.name]] <- data.train$Y
   df[[data.train$tx.name]] <- factor(data.train$A)
 
-  if (outcome.type == "bin") df[[data.train$response.name]] <- factor(df[[data.train$response.name]])
-
   # ensure that caret can handle intercept only models. The NA
   # values of the coefficients do not cause issue
   form <- paste(data.train[[outcome.name]], "~", 
@@ -87,19 +85,23 @@
     func <- args$method
     args$method <- NULL
     names(args)[1L] <- "formula"
+
     fit_outcome <- tryCatch(
       withCallingHandlers(
-        do.call(args$method, args),
+        do.call(func, args),
         warning = function(w) {
           warning("warnings generated during glm training\n\t", 
                   conditionMessage(w), call. = FALSE)
           invokeRestart("muffleWarning")
         }),
       error = function(e) {
-        stop("error encountered in glm training\n\t", 
+        stop("error encountered in ", func, " training\n\t", 
              e$message, call. = FALSE)
       })
+    dof <- sum(!is.na(stats::coef(fit_outcome)))
   } else {
+    if (outcome.type == "bin") df[[data.train$response.name]] <- factor(df[[data.train$response.name]])
+    
     args$trControl = trControl
     fit_outcome <- tryCatch(
       withCallingHandlers(
@@ -113,6 +115,7 @@
         stop("error encountered in caret::train()\n\t", 
              e$message, call. = FALSE)
       })
+    dof <- sum(!is.na(stats::coef(fit_outcome$finalModel)))
   }
   df_test <- as.data.frame(data.test$X)
   df_test[[data.train$response.name]] <- data.test$Y
@@ -129,7 +132,8 @@
                                         type = ifelse(outcome.type == "cont", "raw", "prob"))
   }
   if (!is.null(ncol(outcome_hat))) outcome_hat <- outcome_hat[, ncol(outcome_hat)]
-
-  list("outcome.hat" = outcome_hat, "df" = sum(!is.na(stats::coef(fit_outcome$finalModel))))
+  names(outcome_hat) <- NULL
+  
+  list("outcome.hat" = outcome_hat, "df" = dof)
 
 }

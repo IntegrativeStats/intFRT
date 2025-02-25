@@ -96,7 +96,7 @@
     stop("multiple rows attributed to I(1 - ", avar,
          ") in attr(stats::terms(outcome.model), 'factor')",
          " verify input", call. = FALSE)
-  } else if (length(new_factors_a_row) == 1L && lenth(factors_a_row) == 1L) {
+  } else if (length(new_factors_a_row) == 1L && length(factors_a_row) == 1L) {
     stop("cannot use both ", avar, "and I(1 - ", avar, ")", call. = FALSE)
   }
   
@@ -119,7 +119,7 @@
   co_factors <- co_factors[-factors_a_row, , drop = FALSE]
 
   if (complement) {
-    co_factors <- co_factors[, gsub(" ", "", colnames(co_factors)) != paste0("I(1-", avar, ")")]
+    co_factors <- co_factors[, gsub(" ", "", colnames(co_factors)) != paste0("I(1-", avar, ")"), drop = FALSE]
   } else {
     co_factors <- co_factors[, colnames(co_factors) != avar, drop = FALSE]
   }

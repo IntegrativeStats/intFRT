@@ -136,7 +136,7 @@
   est <- mean(d)
   
   dof <- ifelse(small.n.adj, max(n_all - {m0$df + m1$df}, 1), n_all)
-
+  
   list("tau.hat" = est,
        "sd.hat" = sqrt(sum((d - est)^2)) / dof,
        "ess.sel" = max(0.0, attr(d0, "ESS") - n_rct_a0))

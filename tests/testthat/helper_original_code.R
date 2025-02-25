@@ -141,7 +141,7 @@ rct_ec_aipw_acw <- function(dat, family, outcome_model, max_r, small_n_adj, cw =
     } else {
       nx <- ncol(dat$X) + 1
     }
-    dof <- max(n_all - nx * 3, 1)
+    dof <- max(n_all - nx * 2, 1)
     se <- sqrt(sum((d - mean(d))^2) / dof^2)
   } else {
     se <- sqrt(sum((d - mean(d))^2) / n_all^2)

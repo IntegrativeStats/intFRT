@@ -114,7 +114,7 @@ test_that("compare original to new for a few cases", {
     small.n.adj = TRUE
   ))
 
-  orig <- withr::with_seed(1234,ec_borrow_orig(
+  orig <- withr::with_seed(1234, ec_borrow_orig(
     Y = c(data_rct$Y, data_ec$Y), 
     A = c(data_rct$A, data_ec$A), 
     S = c(rep(1, nrow(data_rct$X)), rep(0, nrow(data_ec$X))), 
@@ -138,9 +138,9 @@ test_that("compare original to new for a few cases", {
     output_frt = TRUE
   ))
   
-  print(orig)
+  expect_equal(new$CfAIPW$tau.hat, orig$res$est[1L])
+  expect_equal(new$CfAIPW$sd.hat, orig$res$se[1L])
+  expect_equal(new$CfAIPW$p.value, orig$res$p_value[1L])
+  expect_equal(new$"CfAIPW+FRT"$p.value, orig$res$p_value[2L])
   
-  expect_equal(new$CfAIPW$tau.hat, orig$res$est)
-  expect_equal(new$CfAIPW$sd.hat, orig$res$se)
-  expect_equal(new$CfAIPW$p.value, orig$res$p_value)
 })

@@ -60,7 +60,7 @@ test_that("`.fitWithCaret_1model()` returns expected errors", {
                                     list(MoreArgs = list(method = "glm", family = "binomial"))),
                       outcome.name = "response.name",
                       model.name = "mainName"),
-    "error encountered in caret::train()\n\tglm models can only use 2-class outcomes",
+    "error encountered in glm training\n\ty values must be 0 <= y <= 1",
     fixed = TRUE)
 })
 
@@ -138,8 +138,8 @@ test_that("`.fitWithCaret_1model()` returns expected results intercept only mode
                       trControl = caret::trainControl(method = "none"),
                       method = "glm", family = "gaussian")
   
-  expected <- list("outcome.hat" = predict(fit, as.data.frame(cbind("Y" = data.rct$Y, "X11" = 1.0, "A" = data.rct$A, data.rct$X)),
-                           type = "raw"),
+  expected <- list("outcome.hat" = unname(predict(fit, as.data.frame(cbind("Y" = data.rct$Y, "X11" = 1.0, "A" = data.rct$A, data.rct$X)),
+                           type = "raw")),
                    "df" = 1)
   
   data.rct$response.name <- "Y"

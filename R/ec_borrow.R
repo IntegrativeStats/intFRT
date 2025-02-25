@@ -242,7 +242,7 @@ ec_borrow <- function(data.rct, data.ec,
                    "ps.method" = ps.method)
 
   runtime_est <- system.time(
-    result_est <- do.call("estFun", 
+    result_est <- do.call(what = "estFun", 
                           append(est_args,
                                  list("data.rct" = data.rct,
                                       "data.ec" = data.ec)))
