@@ -1,23 +1,3 @@
-.newVariableName <- function(existing, proposed, max.length = 10L) {
-  variable_name <- proposed
-  while (variable_name %in% existing) {
-    variable_name <- paste(sample(letters, max.length, TRUE), collapse = "")
-  }
-  variable_name
-}
-
-.adjustModelCoding <- function(model.names, available.covariates) {
-  if (is.null(model.names)) {
-    model.names <- available.covariates
-  } else if (is.numeric(model.names)) {
-    model.names <- NULL
-  } else {
-    if (!all(model.names %in% available.covariates)) {
-      stop("unrecognized model covariate provided", call. = FALSE)
-    }
-  }
-  model.names
-}
 
 .conformalControls <- function(input.list) {
   default_list <- list("type" = "cv+",

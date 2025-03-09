@@ -1,14 +1,6 @@
-data_rct$mainName <- .adjustModelCoding(data_rct$mainName, colnames(data_rct$X))
-data_rct$contName <- .adjustModelCoding(data_rct$contName, colnames(data_rct$X))
-data_rct$psName <- .adjustModelCoding(data_rct$psName, colnames(data_rct$X))
-data_rct$qName <- .adjustModelCoding(data_rct$qName, colnames(data_rct$X))
-data_rct$cfName <- .adjustModelCoding(data_rct$cfName, colnames(data_rct$X))
+data_rct <- .processDataInput(data_rct, "Y", "A")
 
-data_ec$mainName <- .adjustModelCoding(data_ec$mainName, colnames(data_ec$X))
-data_ec$contName <- .adjustModelCoding(data_ec$contName, colnames(data_ec$X))
-data_ec$psName <- .adjustModelCoding(data_ec$psName, colnames(data_ec$X))
-data_ec$qName <- NULL
-data_ec$cfName <- NULL
+data_ec <- .processDataInput(data_ec, "Y", "A")
 
 test_that(".fisher.default returns expected result", {
   
@@ -20,8 +12,8 @@ test_that(".fisher.default returns expected result", {
   
   est_fun <- function(dat) {
     fit <- t.test(
-      x = dat %>% filter(A == 1, S == 1) %>% pull(Y),
-      y = dat %>% filter(A == 0, S == 1) %>% pull(Y)
+      x = dat$Y[(dat$A == 1 &  dat$S == 1)],
+      y = dat$Y[(dat$A == 0 &  dat$S == 1)]
     )
     tibble(
       est = -(fit$estimate %>% diff %>% unname),
@@ -94,7 +86,7 @@ test_that(".fisher.default returns expected result 2", {
   
   est_fun <- function(dat, outcome_model, family, small_n_adj) {
     
-    n_ec <- dat %>% filter(A == 0, S == 0) %>% nrow
+    n_ec <- sum(dat$A == 0 & dat$S == 0)
     dat_naive <- dat %>% mutate(S = 1)
     rct_aipw(dat_naive, family, outcome_model, small_n_adj) %>%
       # borrow no EC
@@ -170,10 +162,10 @@ test_that(".fisher.NoBorrowDiM returns expected results", {
   testthat::expect_null(.fisher.NoBorrowDiM(data_rct, "cont", 0L, "whatever"))
   
   original <- function(dat_origin, method) {
-    x1 <- dat_origin %>% filter(S == 1, A == 0, Y == 1) %>% nrow()
-    n1 <- dat_origin %>% filter(S == 1, A == 0) %>% nrow()
-    x2 <- dat_origin %>% filter(S == 1, A == 1, Y == 1) %>% nrow()
-    n2 <- dat_origin %>% filter(S == 1, A == 1) %>% nrow()
+    x1 <- sum(dat_origin$S == 1 & dat_origin$A == 0 & dat_origin$Y == 1)
+    n1 <- sum(dat_origin$S == 1 & dat_origin$A == 0)
+    x2 <- sum(dat_origin$S == 1 & dat_origin$A == 1 & dat_origin$Y == 1)
+    n2 <- sum(dat_origin$S == 1 & dat_origin$A == 1)
     
       fit <- matrix(
         c(x2, x1, n2 - x2, n1 - x1), 2, 2,

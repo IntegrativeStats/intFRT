@@ -2,34 +2,35 @@
 % Please edit documentation in R/dataInput.R
 \name{dataInput}
 \alias{dataInput}
-\title{Prepare Required Data Inputs to \code{srEC()}}
+\title{Prepare Required Data Inputs for Primary Tools}
 \usage{
-dataInput(data, outcome.model, ps.model, q.model = NULL, cf.model = NULL)
+dataInput(..., outcome.model, ps.model, ss.model = NULL, cf.model = NULL)
 }
 \arguments{
-\item{data}{A data.frame object. Must contain the outcome of interest,
-the treatment and all model covariates.}
+\item{...}{One or more data.frame objects. Each must contain the outcome of
+interest, the treatment, and all model covariates.}
 
 \item{outcome.model}{A formula object. Must be of the form LHS ~ RHS. The
 LHS is the outcome of interest. The RHS defines the main effects model and
 the Z covariates of the treatment effect function; i.e., of the form
 LHS ~ main_effects + treatment_variable * Z.}
 
-\item{ps.model}{A formula object. Must be of the form LHS ~ RHS. The
-LHS is the treatment variable. The RHS defines the propensity score model.}
-
-\item{q.model}{A formula object. The sampling score model. LHS is ignored
-if provided.}
+\item{ps.model}{A formula object. The propensity score model. Must be of the
+form LHS ~ RHS, where LHS is the treatment variable.}
 
 \item{cf.model}{A formula object. The conformal score model. LHS is ignored
 if provided.}
+
+\item{q.model}{A formula object. The sampling score model. LHS is ignored
+if provided.}
 }
 \value{
-A list object appropriately formatted for use in \code{elasticHTE()}.
+A list, one element for each data.frame provided as input.
+Each element is itself a list object appropriately formatted for use
+as input to in \code{intFRT()}.
 \itemize{
 \item \code{X}: The covariate matrix excluding an intercept. It
-contains all covariates required of the outcome and propensity
-score models.
+contains all covariates required of the models specified through inputs.
 \item \code{Y} The response vector.
 \item \code{A} The treatment vector.
 \item \code{mainName} The column headers of X defining the main effects
@@ -38,19 +39,33 @@ component of the outcome model or 1, indicating an intercept-only model.
 an intercept-only model.
 \item \code{psName} The column headers of X defining the propensity score
 model or 1, indicating an intercept-only model.
+\item \code{cfName} The column headers of X defining the sampling score
+model or 1, indicating an intercept-only model.
+\item \code{ssName} The column headers of X defining the conformal score
+model or 1, indicating an intercept-only model.
+\item \code{complement} A logical indicating of contName is prefixed with
+A (FALSE) or I(1-A) (TRUE).
 }
 }
 \description{
 Provided a data.frame and models for the outcome and propensity regressions,
-generates an list of the format required by \code{srEC()}.
+generates a list in the format required by the primary tool.
 }
 \examples{
 data("intFRTToy")
 
 data_object <- dataInput(intFRTToy.rct,
+                         intFRTToy.ec,
                          outcome.model = Y ~ X1 + X2 * A,
                          ps.model = A ~ X1 * X2,
-                         q.model = ~ X2,
+                         ss.model = ~ X2,
+                         cf.model = ~ X1)
+
+data_object <- dataInput(intFRTToy.rct,
+                         intFRTToy.ec,
+                         outcome.model = Y ~ X1 + X2 * I(1-A),
+                         ps.model = A ~ X1 * X2,
+                         ss.model = ~ X2,
                          cf.model = ~ X1)
 
 }

@@ -38,6 +38,7 @@ RoxygenNote: 7.3.2
 Depends: 
     R (>= 4.0.0)
 Suggests: 
+    dplyr,
     forcats,
     randomForest,
     RANN
@@ -54,6 +55,7 @@ Collate:
     'estFun_helpers.R'
     'estFun_S3.R'
     'boot_S3.R'
+    'processDataInput.R'
     'fisher_S3.R'
     'ec_borrow.R'
     'compute_ada_helpers.R'

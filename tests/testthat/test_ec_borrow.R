@@ -2,21 +2,21 @@ test_that("`ec_borrow` input checks work as expected", {
   
   expect_error(
     ec_borrow(data.rct = NULL, data.ec = data_ec, me.method = "method1"),
-    "`object` must be a named list containing elements X, Y, A, mainName, contName, psName"
+    "A dataInput object must be a named list containing elements X, Y, A, mainName, contName, psName, ssName, cfName, complement"
   )
   expect_error(
     ec_borrow(data.rct = list(a = 1), data.ec = data_ec, me.method = "method1"),
-    "`object` must be a named list containing elements X, Y, A, mainName, contName, psName"
+    "A dataInput object must be a named list containing elements X, Y, A, mainName, contName, psName, ssName, cfName, complement"
   )
   
   # Test: data.ec must be provided and valid
   expect_error(
     ec_borrow(data.rct = data_rct, data.ec = NULL, me.method = "method1"),
-    "`object` must be a named list containing elements X, Y, A, mainName, contName, psName"
+    "A dataInput object must be a named list containing elements X, Y, A, mainName, contName, psName, ssName, cfName, complement"
   )
   expect_error(
     ec_borrow(data.rct = data_rct, data.ec = list(c = 3), me.method = "method1"),
-    "`object` must be a named list containing elements X, Y, A, mainName, contName, psName"
+    "A dataInput object must be a named list containing elements X, Y, A, mainName, contName, psName, ssName, cfName, complement"
   )
   
   # Test: me.method must be a character

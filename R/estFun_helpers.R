@@ -136,7 +136,7 @@
   est <- mean(d)
   
   dof <- ifelse(small.n.adj, max(n_all - {m0$df + m1$df}, 1), n_all)
-  
+
   list("tau.hat" = est,
        "sd.hat" = sqrt(sum((d - est)^2)) / dof,
        "ess.sel" = max(0.0, attr(d0, "ESS") - n_rct_a0))
@@ -164,10 +164,11 @@
   n_rct_a1 <- sum(data.rct$A)
   n_rct <- nrow(data.rct$X)
 
-  data_ec <- list(X = matrix(NA_real_, nrow = 0L, ncol = ncol(data.rct$X),
-                             dimnames = list(NULL, colnames(data.rct$X))), 
-                  Y = numeric(0L),
-                  A = integer(0L))
+  data_ec <- data.rct
+  data_ec$X <- matrix(NA_real_, nrow = 0L, ncol = ncol(data.rct$X),
+                      dimnames = list(NULL, colnames(data.rct$X)))
+  data_ec$Y <- numeric(0L)
+  data_ec$A <- integer(0L)
 
   prob_a1 <- .fitWithCaret_1model(data.train = data.rct, 
                                   data.test = .combine(data.rct, data_ec),

@@ -145,7 +145,7 @@
 #' # View results
 #' print(result_csb)
 #'
-#' @include boot_S3.R dataInput.R estFun_S3.R fisher_S3.R stopTests.R
+#' @include boot_S3.R dataInput.R estFun_S3.R fisher_S3.R processDataInput.R stopTests.R
 #' @importFrom caret trainControl
 #' @export
 ec_borrow <- function(data.rct, data.ec, 
@@ -186,29 +186,23 @@ ec_borrow <- function(data.rct, data.ec,
   n.fisher <- as.integer(n.fisher)
   n.boot <- as.integer(n.boot)
   
-  # Shift from default coding of intercept only models as 1 => NULL and
-  # NULL => all covariates
-  data.rct$mainName <- .adjustModelCoding(data.rct$mainName, colnames(data.rct$X))
-  data.rct$contName <- .adjustModelCoding(data.rct$contName, colnames(data.rct$X))
-  data.rct$psName <- .adjustModelCoding(data.rct$psName, colnames(data.rct$X))
-  data.rct$qName <- .adjustModelCoding(data.rct$qName, colnames(data.rct$X))
-  data.rct$cfName <- .adjustModelCoding(data.rct$cfName, colnames(data.rct$X))
+  data.rct <- .processDataInput(data.rct, response.name = "Y", treatment.name = "A")
+  data.ec <- .processDataInput(data.ec, response.name = data.rct$response.name, 
+                               treatment.name = data.rct$tx.name)
+
+  if (data.rct$response.name != data.ec$response.name) {
+    # identify a unique response variable name
+    response_name <- .newVariableName(c(colnames(data.rct$X), colnames(data.ec$X)), "Y")
+    data.rct$response.name <- response_name
+    data.ec$response.name <- response_name
+  }
   
-  data.ec$mainName <- .adjustModelCoding(data.ec$mainName, colnames(data.ec$X))
-  data.ec$contName <- .adjustModelCoding(data.ec$contName, colnames(data.ec$X))
-  data.ec$psName <- .adjustModelCoding(data.ec$psName, colnames(data.ec$X))
-  data.ec$qName <- NULL
-  data.ec$cfName <- NULL
-  
-  # identify a unique response variable name
-  response_name <- .newVariableName(colnames(data.rct$X), "Y")
-  # identify a unique treatment variable name
-  tx_name <- .newVariableName(c(colnames(data.rct$X), response_name), "A")
-  
-  data.rct$response.name <- response_name
-  data.rct$tx.name <- tx_name
-  data.ec$response.name <- response_name
-  data.ec$tx.name <- tx_name
+  if (data.rct$tx.name != data.ec$tx.name) {
+    # identify a unique treatment variable name
+    tx_name <- .newVariableName(c(colnames(data.rct$X), colnames(data.ec$X), response_name), "A")
+    data.rct$tx.name <- tx_name
+    data.ec$tx.name <- tx_name
+  }
   
   # verify conformal procedure controls
   cf.control <- .conformalControls(cf.control)

@@ -1,8 +1,8 @@
 original <- function(dat, max_r, family) {
   if (family == "gaussian") {
-    r1 <- glm(Y ~ X1*X2, family = family, dat %>% filter(A == 0, S == 1)) %>%
+    r1 <- glm(Y ~ X1*X2, family = family, dat, subset = dat$A == 0 & dat$S == 1) %>%
       resid(type = "response") %>% var
-    r0 <- glm(Y ~ X1*X2, family = family, dat %>% filter(S == 0)) %>%
+    r0 <- glm(Y ~ X1*X2, family = family, dat, subset = dat$S == 0) %>%
       resid(type = "response") %>% var
     r <- min(r1 / r0, max_r)
     r
@@ -21,17 +21,12 @@ data_rct <- dataInput(
                X1 = rnorm(n),
                X2 = rnorm(n, 3, 8),
                A = rbinom(n, 1, 0.2))),
-  outcome.model = Y~X1*X2 + A*X1 + A*X2,
-  ps.model = A ~ X1*X2)
+  outcome.model = Y~X1*X2 + A*X1*X2,
+  ps.model = A ~ 1,
+  ss.model = ~X1*X2,
+  cf.model = ~X1*X2)
 
-data_rct$cfName <- c("X1", "X2", "X1:X2")
-data_rct$mainName <- c("X1", "X2", "X1:X2")
-data_rct$contName <- c("X1", "X2", "X1:X2")
-data_rct$psName <- NULL
-data_rct$response.name <- "Y"
-data_rct$tx.name <- "A"
-data_rct$qName <- c("X1", "X2", "X1:X2")
-
+data_rct <- .processDataInput(data_rct, "Y", "A")
 
 n_ec <- 100L
 data_ec <- dataInput(
@@ -41,16 +36,12 @@ data_ec <- dataInput(
                X1 = rnorm(n_ec),
                X2 = rnorm(n_ec, 3, 8),
                A = 0L)),
-  outcome.model = Y~X1*X2 + A*X1 + A*X2,
-  ps.model = A ~ X1*X2)
+  outcome.model = Y~X1*X2 + A*X1*X2,
+  ps.model = A ~ 1,
+  ss.model = ~X1*X2,
+  cf.model = ~X1*X2)
 
-data_ec$cfName <- c("X1", "X2", "X1:X2")
-data_ec$mainName <- c("X1", "X2", "X1:X2")
-data_ec$contName <- c("X1", "X2", "X1:X2")
-data_ec$psName <- NULL
-data_ec$qName <- c("X1", "X2", "X1:X2")
-data_ec$response.name <- "Y"
-data_ec$tx.name <- "A"
+data_ec <- .processDataInput(data_ec, "Y", "A")
 
 dat <- as.data.frame(rbind(data_rct$X, data_ec$X))
 dat$A <- c(data_rct$A, data_ec$A)

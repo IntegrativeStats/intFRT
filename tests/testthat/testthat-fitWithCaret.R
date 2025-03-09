@@ -7,7 +7,10 @@ data_test <- dataInput(
                X2 = rnorm(n, 3, 8),
                A = rbinom(n, 1, 0.2))),
   outcome.model = Y~X1*X2 + A*X1 + A*X2,
-  ps.model = A ~ X1*X2)
+  ps.model = A ~ X1*X2,
+  ss.model = ~ X1*X2,
+  cf.model = ~ X1*X2)
+data_test <- .processDataInput(data_test, "Y", "A")
 
 test_that("`.fitWithCaret_1model()` returns expected errors", {
   
@@ -130,6 +133,8 @@ test_that("`.fitWithCaret_1model()` returns expected results intercept only mode
          "psName" = NULL,
          "contName" = NULL,
          "cfName" = NULL,
+         "ssName" = NULL,
+         "complement" = FALSE,
          "response.name" = "Y",
          "tx.name" = "A"))
   

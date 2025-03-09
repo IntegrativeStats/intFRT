@@ -1,14 +1,6 @@
-data_rct$mainName <- .adjustModelCoding(data_rct$mainName, colnames(data_rct$X))
-data_rct$contName <- .adjustModelCoding(data_rct$contName, colnames(data_rct$X))
-data_rct$psName <- .adjustModelCoding(data_rct$psName, colnames(data_rct$X))
-data_rct$qName <- .adjustModelCoding(data_rct$qName, colnames(data_rct$X))
-data_rct$cfName <- .adjustModelCoding(data_rct$cfName, colnames(data_rct$X))
+data_rct <- .processDataInput(data_rct, "Y", "A")
 
-data_ec$mainName <- .adjustModelCoding(data_ec$mainName, colnames(data_ec$X))
-data_ec$contName <- .adjustModelCoding(data_ec$contName, colnames(data_ec$X))
-data_ec$psName <- .adjustModelCoding(data_ec$psName, colnames(data_ec$X))
-data_ec$qName <- NULL
-data_ec$cfName <- NULL
+data_ec <- .processDataInput(data_ec, "Y", "A")
 
 test_that("estFun.NoBorrowDiM returns expected errors", {
   
@@ -59,8 +51,8 @@ test_that("estFun.NoBorrowDiM returns expected results", {
   
   original <- function(dat) {
     fit <- t.test(
-      x = dat %>% filter(A == 1, S == 1) %>% pull(Y),
-      y = dat %>% filter(A == 0, S == 1) %>% pull(Y)
+      x = dat$Y[dat$A == 1 & dat$S == 1],
+      y = dat$Y[dat$A == 0 & dat$S == 1]
     )
     tibble(
       est = -(fit$estimate %>% diff %>% unname),
@@ -161,8 +153,9 @@ test_that("estFun.BorrowNaive returns expected results", {
   
   original <- function(dat, outcome_model, family, small_n_adj) {
 
-    n_ec <- dat %>% filter(A == 0, S == 0) %>% nrow
-    dat_naive <- dat %>% mutate(S = 1)
+    n_ec <- sum(dat$A == 0 & dat$S == 0)
+    dat_naive <- dat
+    dat_naive$S[] <- 1
     rct_aipw(dat_naive, family, outcome_model, small_n_adj) %>%
       # borrow no EC
       mutate(
@@ -182,7 +175,7 @@ test_that("estFun.BorrowNaive returns expected results", {
                                                    list("MoreArgs" = list(method = "glm"))),
                             outcome.type = "cont",
                             small.n.adj = TRUE)
-  
+
   expect_equal(org$est, cur$tau.hat)
   expect_equal(org$se, cur$sd.hat)
   expect_equal(org$ess_sel, cur$ess.sel)
@@ -198,15 +191,12 @@ test_that("estFun.BorrowOM returns expected results", {
   class(dt) <- c(class(dt), "BorrowOM")
   
   original <- function(dat, outcome_model, family, small_n_adj) {
-    n_ec <- dat %>% filter(A == 0, S == 0) %>% nrow
+    n_ec <- sum(dat$A == 0 & dat$S == 0)
     
     m10 <- fit_outcome_model(dat, family, outcome_model)
     m1 <- m10$m1
     m0 <- m10$m0
-    d <- dat %>%
-      mutate(d_i = m1 - m0) %>%
-      filter(S == 1) %>%
-      pull(d_i)
+    d <- {m1 - m0}[dat$S == 1]
     tibble(
       est = mean(d),
       # borrow all ECs
@@ -240,10 +230,10 @@ test_that("estFun.BorrowIPW returns expected results", {
   class(dt) <- c(class(dt), "BorrowIPW")
   
   original <- function(dat, small_n_adj, family, max_r) {
-    n_rt <- dat %>% filter(A == 1, S == 1) %>% nrow
-    n_rc <- dat %>% filter(A == 0, S == 1) %>% nrow
-    n_rct <- dat %>% filter(S == 1) %>% nrow
-    n_all <- dat %>% nrow
+    n_rt <- sum(dat$A == 1 & dat$S == 1)
+    n_rc <- sum(dat$A == 0 & dat$S == 1)
+    n_rct <- sum(dat$S == 1)
+    n_all <- nrow(dat$X)
     
     # treatment group
     # use true propensity score
@@ -260,9 +250,9 @@ test_that("estFun.BorrowIPW returns expected results", {
     # control group
     # compute r
     if (family == "gaussian") {
-      r1 <- glm(Y ~ X, family = family, dat %>% filter(A == 0, S == 1)) %>%
+      r1 <- glm(Y ~ X, family = family, dat, subset = (dat$A == 0 & dat$S == 1)) %>%
         resid(type = "response") %>% var
-      r0 <- glm(Y ~ X, family = family, dat %>% filter(S == 0)) %>%
+      r0 <- glm(Y ~ X, family = family, dat, subset = (dat$S == 0)) %>%
         resid(type = "response") %>% var
       r <- min(r1 / r0, max_r)
     } else if (family == "binomial") {
@@ -324,10 +314,10 @@ test_that("estFun.BorrowStableIPW returns expected results", {
   class(dt) <- c(class(dt), "BorrowStableIPW")
   
   original <- function(dat, small_n_adj, family, max_r) {
-    n_rt <- dat %>% filter(A == 1, S == 1) %>% nrow
-    n_rc <- dat %>% filter(A == 0, S == 1) %>% nrow
-    n_rct <- dat %>% filter(S == 1) %>% nrow
-    n_all <- dat %>% nrow
+    n_rt <- sum(dat$A == 1 & dat$S == 1)
+    n_rc <- sum(dat$A == 0 & dat$S == 1)
+    n_rct <- sum(dat$S == 1)
+    n_all <- nrow(dat$X)
     
     # treatment group
     # use true propensity score
@@ -344,9 +334,9 @@ test_that("estFun.BorrowStableIPW returns expected results", {
     # control group
     # compute r
     if (family == "gaussian") {
-      r1 <- glm(Y ~ X, family = family, dat %>% filter(A == 0, S == 1)) %>%
+      r1 <- glm(Y ~ X, family = family, dat, subset = (dat$A == 0 & dat$S == 1)) %>%
         resid(type = "response") %>% var
-      r0 <- glm(Y ~ X, family = family, dat %>% filter(S == 0)) %>%
+      r0 <- glm(Y ~ X, family = family, dat, subset = (dat$S == 0)) %>%
         resid(type = "response") %>% var
       r <- min(r1 / r0, max_r)
     } else if (family == "binomial") {
@@ -409,10 +399,10 @@ test_that("estFun.BorrowCW returns expected results", {
   
   original <- function(dat, small_n_adj, family, max_r) {
     
-    n_rt <- dat %>% filter(A == 1, S == 1) %>% nrow
-    n_rc <- dat %>% filter(A == 0, S == 1) %>% nrow
-    n_rct <- dat %>% filter(S == 1) %>% nrow
-    n_all <- dat %>% nrow
+    n_rt <- sum(dat$A == 1 & dat$S == 1)
+    n_rc <- sum(dat$A == 0 & dat$S == 1)
+    n_rct <- sum(dat$S == 1)
+    n_all <- nrow(dat$X)
     
     # treatment group
     # use true propensity score
@@ -429,9 +419,9 @@ test_that("estFun.BorrowCW returns expected results", {
     # control group
     # compute r
     if (family == "gaussian") {
-      r1 <- glm(Y ~ X, family = family, dat %>% filter(A == 0, S == 1)) %>%
+      r1 <- glm(Y ~ X, family = family, dat, subset = (dat$A == 0 & dat$S == 1)) %>%
         resid(type = "response") %>% var
-      r0 <- glm(Y ~ X, family = family, dat %>% filter(S == 0)) %>%
+      r0 <- glm(Y ~ X, family = family, dat, subset = (dat$S == 0)) %>%
         resid(type = "response") %>% var
       r <- min(r1 / r0, max_r)
     } else if (family == "binomial") {
@@ -593,9 +583,9 @@ test_that("estFun.ConformalBorrowAIPW returns expected results", {
                        split_train = NULL, cv_fold = NULL, sig_level = 0.05,
                        gamma_sel = 0.5) {
 
-    x <- dat %>% filter(A == 0) %>% pull(X)
-    y <- dat %>% filter(A == 0) %>% pull(Y)
-    s <- dat %>% filter(A == 0) %>% pull(S)
+    x <- dat$X[dat$A == 0, , drop = FALSE]
+    y <- dat$Y[dat$A == 0]
+    s <- dat$S[dat$A == 0]
     p_cf <- conformal_p(
       x, y, s, family,
       cf, cf_score, cf_model, split_train, cv_fold, sig_level
@@ -614,7 +604,10 @@ test_that("estFun.ConformalBorrowAIPW returns expected results", {
       # if n_sel >= 5, borrow them
       bias <- rep(0, nrow(dat))
       bias[dat$S == 0] <- bias_ec
-      dat_sel <- dat %>% filter(bias == 0)
+      dat_sel <- tibble(Y = dat$Y[bias == 0],
+                        A = dat$A[bias == 0],
+                        S = dat$S[bias == 0],
+                        X = dat$X[bias == 0,, drop = FALSE])
       rct_ec_aipw_acw(dat_sel, family, outcome_model, max_r, small_n_adj) %>%
         mutate(id_sel = list(which(dat$S == 0 & bias == 0)))
     }
@@ -682,9 +675,9 @@ test_that("estFun.ConformalBorrowACW returns expected results", {
                        split_train = NULL, cv_fold = NULL, sig_level = 0.05,
                        gamma_sel = 0.5) {
     
-    x <- dat %>% filter(A == 0) %>% pull(X)
-    y <- dat %>% filter(A == 0) %>% pull(Y)
-    s <- dat %>% filter(A == 0) %>% pull(S)
+    x <- dat$X[dat$A == 0, , drop = FALSE]
+    y <- dat$Y[dat$A == 0]
+    s <- dat$S[dat$A == 0]
     p_cf <- conformal_p(
       x, y, s, family,
       cf, cf_score, cf_model, split_train, cv_fold, sig_level
@@ -703,7 +696,10 @@ test_that("estFun.ConformalBorrowACW returns expected results", {
       # if n_sel >= 5, borrow them
       bias <- rep(0, nrow(dat))
       bias[dat$S == 0] <- bias_ec
-      dat_sel <- dat %>% filter(bias == 0)
+      dat_sel <- tibble(Y = dat$Y[bias == 0],
+                        A = dat$A[bias == 0],
+                        S = dat$S[bias == 0],
+                        X = dat$X[bias == 0,, drop = FALSE])
       rct_ec_aipw_acw(dat_sel, family, outcome_model, max_r, small_n_adj, cw = TRUE) %>%
         mutate(id_sel = list(which(dat$S == 0 & bias == 0)))
     }

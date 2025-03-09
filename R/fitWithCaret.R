@@ -44,6 +44,7 @@
   )
 
   df <- as.data.frame(data.train$X)
+
   df[[data.train$response.name]] <- data.train$Y
   df[[data.train$tx.name]] <- factor(data.train$A)
 
@@ -133,7 +134,7 @@
   }
   if (!is.null(ncol(outcome_hat))) outcome_hat <- outcome_hat[, ncol(outcome_hat)]
   names(outcome_hat) <- NULL
-  
+
   list("outcome.hat" = outcome_hat, "df" = dof)
 
 }

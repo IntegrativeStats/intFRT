@@ -35,23 +35,18 @@ compute_cw <- function(S, X) {
 }
 
 n <- 1000L
-data_rct <- dataInput(
+data_rct <- suppressWarnings(dataInput(
   data = withr::with_seed(
     2342,
     data.frame(Y = rnorm(n, 10, 1.4),
                X1 = rnorm(n),
                X2 = rnorm(n, 3, 8),
                A = rbinom(n, 1, 0.2))),
-  outcome.model = Y~X1*X2 + A*X1 + A*X2,
-  ps.model = A ~ X1*X2)
-
-data_rct$cfName <- c("X1", "X2", "X1:X2")
-data_rct$mainName <- NULL
-data_rct$contName <- NULL
-data_rct$psName <- NULL
-data_rct$response.name <- "Y"
-data_rct$tx.name <- "A"
-data_rct$qName <- c("X1", "X2", "X1:X2")
+  outcome.model = Y~1,
+  ps.model = A ~ 1,
+  ss.model = ~X1*X2,
+  cf.model = ~ X1*X2))
+data_rct <- .processDataInput(data_rct, "Y", "A")
 
 
 n_ec <- 100L
@@ -63,15 +58,10 @@ data_ec <- dataInput(
                X2 = rnorm(n_ec, 3, 8),
                A = rbinom(n_ec, 1, 0.2))),
   outcome.model = Y~X1*X2 + A*X1 + A*X2,
-  ps.model = A ~ X1*X2)
-
-data_ec$cfName <- c("X1", "X2", "X1:X2")
-data_ec$mainName <- NULL
-data_ec$contName <- NULL
-data_ec$psName <- NULL
-data_ec$qName <- c("X1", "X2", "X1:X2")
-data_ec$response.name <- "Y"
-data_ec$tx.name <- "A"
+  ps.model = A ~ X1*X2,
+  ss.model = ~X1*X2,
+  cf.model = ~ X1*X2)
+data_ec <- .processDataInput(data_ec, "Y", "A")
 
 
 dat <- as.data.frame(rbind(data_rct$X, data_ec$X))

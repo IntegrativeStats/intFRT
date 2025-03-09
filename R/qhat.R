@@ -5,7 +5,7 @@
 #' Estimate P(S=1|X)
 #' 
 #' @noRd
-#' @param data.rct A dataInput object. Expected to now include element qName.
+#' @param data.rct A dataInput object. Expected to now include element ssName.
 #' @param data.ec A dataInput object.
 #' @param ... Ignored.
 #'
@@ -24,7 +24,7 @@
       .isDIProcessed(data.rct),
     "`data.ec` must be a dataInput object" = !missing(data.ec) && 
       .isDIProcessed(data.ec),
-    "`data.rct` must include qName" = "qName" %in% names(data.rct)
+    "`data.rct` must include ssName" = "ssName" %in% names(data.rct)
   )
     
   n_rct <- nrow(data.rct$X)
@@ -41,7 +41,7 @@
                               trControl = append(caret::trainControl(method = "none"),
                                                  list("MoreArgs" = list(method = "glm", family = "binomial"))),
                               outcome.name = "response.name",
-                              model.name = "qName")
+                              model.name = "ssName")
   pS <- fit$outcome.hat
   pS / {1.0 - pS}
 }
@@ -49,7 +49,7 @@
 #' Estimate P(S=1|X)
 #' 
 #' @noRd
-#' @param data.rct A dataInput object. Expected to now include element qName.
+#' @param data.rct A dataInput object. Expected to now include element ssName.
 #' @param data.ec A dataInput object.
 #' @param ... Ignored.
 #'
@@ -67,7 +67,7 @@
   stopifnot(
     "`data.rct` must be a dataInput object" = !missing(data.rct) & .isDIProcessed(data.rct),
     "`data.ec` must be a dataInput object" = !missing(data.ec) & .isDIProcessed(data.ec),
-    "`data.rct` must include qName" = "qName" %in% names(data.rct)
+    "`data.rct` must include ssName" = "ssName" %in% names(data.rct)
   )
 
   n_rct <- nrow(data.rct$X)
@@ -79,7 +79,7 @@
   df <- as.data.frame(rbind(data.rct$X, data.ec$X))
   df[[S_name]] <- c(rep(1L, n_rct), rep(0L, n_ec))
   
-  form <- paste(S_name, "~", paste(data.rct$qName, collapse = "+")) |> 
+  form <- paste(S_name, "~", paste(data.rct$ssName, collapse = "+")) |> 
     stats::as.formula()
   
   weights <- tryCatch(

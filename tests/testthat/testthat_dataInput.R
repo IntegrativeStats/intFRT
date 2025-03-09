@@ -59,18 +59,21 @@ test_that("`.isDI() is working", {
   expect_error(.isDI(),
                "`object` must be provided")
   expect_error(.isDI(object = matrix(1:10, 10, 6, dimnames = list(NULL, c("X", "Y", "A", "mainName", "contName", "psName")))),
-               "`object` must be a named list containing elements X, Y, A, mainName, contName, psName")
+               "A dataInput object must be a named list containing elements X, Y, A, mainName, contName, psName, ssName, cfName, complement")
   expect_error(.isDI(object = data.frame("X" = 1, "Y" = 1, "A" = 1, "mainName" = 1, "contName" = 1, "psName" = 1)),
-               "`object` must be a named list containing elements X, Y, A, mainName, contName, psName")
+               "A dataInput object must be a named list containing elements X, Y, A, mainName, contName, psName, ssName, cfName, complement")
 
   expect_error(.isDI(object = list("X" = matrix(1:10, 10, 3),
                                    "Y" = 1:10,
                                    "A" = rep(0L, 10),
                                    "mainName" = 1L,
                                    "contName" = 1L,
-                                   "psName" = 1L),
+                                   "psName" = 1L,
+                                   "ssName" = 1L,
+                                   "cfName" = 1L,
+                                   "complement" = FALSE),
                      object.name = "data.rwe"),
-               "`data.rwe$X` must be a matrix with column names", fixed = TRUE)
+               "`$X` of a dataInput object must be a matrix with column names", fixed = TRUE)
 
   expect_error(.isDI(object = list("X" = matrix(1:10, 10, 3,
                                                 dimnames = list(NULL, c("X1", "X2", "X3"))),
@@ -78,9 +81,12 @@ test_that("`.isDI() is working", {
                                    "A" = rep(0L, 10),
                                    "mainName" = NULL,
                                    "contName" = 1L,
-                                   "psName" = 1L),
+                                   "psName" = 1L,
+                                   "ssName" = 1L,
+                                   "cfName" = 1L,
+                                   "complement" = FALSE),
                      object.name = "data.rwe"),
-               "`data.rwe$mainName` must be 1L or a character vector of X column headers",
+               "element `$mainName` of a dataInput object must be 1L or a character vector of column headers in `$X`",
                fixed = TRUE)
   expect_error(.isDI(object = list("X" = matrix(1:10, 10, 3,
                                                 dimnames = list(NULL, c("X1", "X2", "X3"))),
@@ -88,9 +94,12 @@ test_that("`.isDI() is working", {
                                    "A" = rep(0L, 10),
                                    "mainName" = 2L,
                                    "contName" = 1L,
-                                   "psName" = 1L),
+                                   "psName" = 1L,
+                                   "ssName" = 1L,
+                                   "cfName" = 1L,
+                                   "complement" = FALSE),
                      object.name = "data.rwe"),
-               "`data.rwe$mainName` must be 1L or a character vector of X column headers",
+               "element `$mainName` of a dataInput object must be 1L or a character vector of column headers in `$X`",
                fixed = TRUE)
   expect_error(.isDI(object = list("X" = matrix(1:10, 10, 3,
                                                 dimnames = list(NULL, c("X1", "X2", "X3"))),
@@ -98,9 +107,12 @@ test_that("`.isDI() is working", {
                                    "A" = rep(0L, 10),
                                    "mainName" = c("x1", "X2"),
                                    "contName" = 1L,
-                                   "psName" = 1L),
+                                   "psName" = 1L,
+                                   "ssName" = 1L,
+                                   "cfName" = 1L,
+                                   "complement" = FALSE),
                      object.name = "data.rwe"),
-               "`data.rwe$mainName` must be 1L or a character vector of X column headers",
+               "element `$mainName` of a dataInput object must be 1L or a character vector of column headers in `$X`",
                fixed = TRUE)
 
   expect_error(.isDI(object = list("X" = matrix(1:10, 10, 3,
@@ -109,9 +121,12 @@ test_that("`.isDI() is working", {
                                    "A" = rep(0L, 10),
                                    "mainName" = 1L,
                                    "contName" = NULL,
-                                   "psName" = 1L),
+                                   "psName" = 1L,
+                                   "ssName" = 1L,
+                                   "cfName" = 1L,
+                                   "complement" = FALSE),
                      object.name = "data.rwe"),
-               "`data.rwe$contName` must be 1L or a character vector of X column headers",
+               "element `$contName` of a dataInput object must be 1L or a character vector of column headers in `$X`",
                fixed = TRUE)
   expect_error(.isDI(object = list("X" = matrix(1:10, 10, 3,
                                                 dimnames = list(NULL, c("X1", "X2", "X3"))),
@@ -119,9 +134,12 @@ test_that("`.isDI() is working", {
                                    "A" = rep(0L, 10),
                                    "mainName" = 1L,
                                    "contName" = 2L,
-                                   "psName" = 1L),
+                                   "psName" = 1L,
+                                   "ssName" = 1L,
+                                   "cfName" = 1L,
+                                   "complement" = FALSE),
                      object.name = "data.rwe"),
-               "`data.rwe$contName` must be 1L or a character vector of X column headers",
+               "element `$contName` of a dataInput object must be 1L or a character vector of column headers in `$X`",
                fixed = TRUE)
   expect_error(.isDI(object = list("X" = matrix(1:10, 10, 3,
                                                 dimnames = list(NULL, c("X1", "X2", "X3"))),
@@ -129,9 +147,12 @@ test_that("`.isDI() is working", {
                                    "A" = rep(0L, 10),
                                    "mainName" = 1L,
                                    "contName" = c("x1", "X2"),
-                                   "psName" = 1L),
+                                   "psName" = 1L,
+                                   "ssName" = 1L,
+                                   "cfName" = 1L,
+                                   "complement" = FALSE),
                      object.name = "data.rwe"),
-               "`data.rwe$contName` must be 1L or a character vector of X column headers",
+               "element `$contName` of a dataInput object must be 1L or a character vector of column headers in `$X`",
                fixed = TRUE)
 
   expect_error(.isDI(object = list("X" = matrix(1:10, 10, 3,
@@ -140,9 +161,12 @@ test_that("`.isDI() is working", {
                                    "A" = rep(0L, 10),
                                    "mainName" = 1L,
                                    "contName" = 1L,
-                                   "psName" = NULL),
+                                   "psName" = NULL,
+                                   "ssName" = 1L,
+                                   "cfName" = 1L,
+                                   "complement" = FALSE),
                      object.name = "data.rwe"),
-               "`data.rwe$psName` must be 1L or a character vector of X column headers",
+               "element `$psName` of a dataInput object must be 1L or a character vector of column headers in `$X`",
                fixed = TRUE)
   expect_error(.isDI(object = list("X" = matrix(1:10, 10, 3,
                                                 dimnames = list(NULL, c("X1", "X2", "X3"))),
@@ -150,9 +174,12 @@ test_that("`.isDI() is working", {
                                    "A" = rep(0L, 10),
                                    "mainName" = 1L,
                                    "contName" = 1L,
-                                   "psName" = 2L),
+                                   "psName" = 2L,
+                                   "ssName" = 1L,
+                                   "cfName" = 1L,
+                                   "complement" = FALSE),
                      object.name = "data.rwe"),
-               "`data.rwe$psName` must be 1L or a character vector of X column headers",
+               "element `$psName` of a dataInput object must be 1L or a character vector of column headers in `$X`",
                fixed = TRUE)
   expect_error(.isDI(object = list("X" = matrix(1:10, 10, 3,
                                                 dimnames = list(NULL, c("X1", "X2", "X3"))),
@@ -160,9 +187,12 @@ test_that("`.isDI() is working", {
                                    "A" = rep(0L, 10),
                                    "mainName" = 1L,
                                    "contName" = 1L,
-                                   "psName" = c("x1", "x2")),
+                                   "psName" = c("x1", "x2"),
+                                   "ssName" = 1L,
+                                   "cfName" = 1L,
+                                   "complement" = FALSE),
                      object.name = "data.rwe"),
-               "`data.rwe$psName` must be 1L or a character vector of X column headers",
+               "element `$psName` of a dataInput object must be 1L or a character vector of column headers in `$X`",
                fixed = TRUE)
 
 })

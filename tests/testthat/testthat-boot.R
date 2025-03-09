@@ -1,20 +1,15 @@
-data_rct$mainName <- .adjustModelCoding(data_rct$mainName, colnames(data_rct$X))
-data_rct$contName <- .adjustModelCoding(data_rct$contName, colnames(data_rct$X))
-data_rct$psName <- .adjustModelCoding(data_rct$psName, colnames(data_rct$X))
-data_rct$qName <- .adjustModelCoding(data_rct$qName, colnames(data_rct$X))
-data_rct$cfName <- .adjustModelCoding(data_rct$cfName, colnames(data_rct$X))
+nms <- c("mainName", "contName", "psName", "ssName", "cfName")
+data_rct[nms] <- lapply(data_rct[nms],
+                        .adjustModelCoding, colnames(data_rct$X))
 
-data_ec$mainName <- .adjustModelCoding(data_ec$mainName, colnames(data_ec$X))
-data_ec$contName <- .adjustModelCoding(data_ec$contName, colnames(data_ec$X))
-data_ec$psName <- .adjustModelCoding(data_ec$psName, colnames(data_ec$X))
-data_ec$qName <- NULL
-data_ec$cfName <- NULL
+data_ec[nms] <- lapply(data_ec[nms],
+                        .adjustModelCoding, colnames(data_ec$X))
 
 test_that("`.boot.default()` returns expected results", {
   dt <- data_rct
   dt$response.name <- "Y"
   dt$tx.name <- "A"
-  dt$qName <- c("X1", "X2", "X1:X2")
+  dt$ssName <- c("X1", "X2", "X1:X2")
   data_ec$response.name <- "Y"
   data_ec$tx.name <- "A"
   

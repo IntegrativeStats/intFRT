@@ -66,11 +66,11 @@ original <- function(x, y, s, family, cf_score, cf_model, sig_level) {
       rlang::check_installed("RANN", reason = "to use `nn2()`")
       # 1-nearest-neighbor
       d1 <- RANN::nn2(
-        dat_train %>% filter(y == 1) %>% pull(x),
+        dat_train$x[dat_train$y == 1, , drop = FALSE],
         k = 2
       )$nn.dists[,2]
       d0 <- RANN::nn2(
-        dat_train %>% filter(y == 0) %>% pull(x),
+        dat_train$x[dat_train$y == 0, , drop = FALSE],
         k = 2
       )$nn.dists[,2]
       # compute score
@@ -83,22 +83,19 @@ original <- function(x, y, s, family, cf_score, cf_model, sig_level) {
 }
 
 n <- 1000L
-data_test <- dataInput(
+data_test <- suppressWarnings(dataInput(
   data = withr::with_seed(
     2342,
     data.frame(Y = rnorm(n, 10, 1.4),
                X1 = rnorm(n),
                X2 = rnorm(n, 3, 8),
                A = rbinom(n, 1, 0.2))),
-  outcome.model = Y~X1*X2 + A*X1 + A*X2,
-  ps.model = A ~ X1*X2)
+  outcome.model = Y~1,
+  ps.model = A ~ 1,
+  ss.model = ~ X1*X2,
+  cf.model = ~ X1*X2))
 
-data_test$cfName <- c("X1", "X2", "X1:X2")
-data_test$mainName <- NULL
-data_test$contName <- NULL
-data_test$psName <- NULL
-data_test$response.name <- "Y"
-data_test$tx.name <- "A"
+data_test <- .processDataInput(data_test, "Y", "A")
 
 test_that("AR", {
   o <- original(x = rbind(data_test$X, data_test$X), 
@@ -252,22 +249,19 @@ test_that("NN intercept only", {
   expect_equal(o, n)
 })
 
-data_test <- dataInput(
+data_test <- suppressWarnings(dataInput(
   data = withr::with_seed(
     2342,
     data.frame(Y = rnorm(n, 10, 1.4),
                X1 = rnorm(n),
                X2 = rnorm(n, 3, 8),
                A = rbinom(n, 1, 0.2))),
-  outcome.model = Y~X1*X2 + A*X1 + A*X2,
-  ps.model = A ~ X1*X2)
+  outcome.model = Y~1,
+  ps.model = A ~ 1,
+  ss.model = ~ 1,
+  cf.model = ~ 1))
 
-data_test$cfName <- NULL
-data_test$mainName <- NULL
-data_test$contName <- NULL
-data_test$psName <- NULL
-data_test$response.name <- "Y"
-data_test$tx.name <- "A"
+data_test <- .processDataInput(data_test, "Y", "A")
 
 test_that("AR intercept only2", {
   o <- original(x = matrix(1.0, 2*n, 1L), 

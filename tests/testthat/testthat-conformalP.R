@@ -207,23 +207,19 @@ original <- function(x, y, s, family, cf, cf_score, cf_model,
 }
 
 n <- 1000L
-data_test <- dataInput(
+data_test <- suppressWarnings(dataInput(
   data = withr::with_seed(
     2342,
     data.frame(Y = rnorm(n, 10, 1.4),
                X1 = rnorm(n),
                X2 = rnorm(n, 3, 8),
                A = rbinom(n, 1, 0.2))),
-  outcome.model = Y~X1*X2 + A*X1 + A*X2,
-  ps.model = A ~ X1*X2)
+  outcome.model = Y~1,
+  ps.model = A ~ 1,
+  ss.model = ~ 1,
+  cf.model = ~ X1*X2))
 
-data_test$cfName <- c("X1", "X2", "X1:X2")
-data_test$mainName <- NULL
-data_test$contName <- NULL
-data_test$psName <- NULL
-data_test$response.name <- "Y"
-data_test$tx.name <- "A"
-
+data_test <- .processDataInput(data_test, "Y", "A")
 
 test_that("`.conformalP_iteration()` returns expected errors", {
   expect_error(.conformalP_iteration(),

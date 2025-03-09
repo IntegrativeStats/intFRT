@@ -4,9 +4,9 @@ library(purrr)
 
 fit_outcome_model <- function(dat, family, outcome_model) {
   if (outcome_model == "glm") {
-    m1 <- glm(Y ~ X, family = family, dat %>% filter(A == 1)) %>%
+    m1 <- glm(Y ~ X, family = family, dat, subset = (dat$A == 1)) %>%
       predict(dat, "response")
-    m0 <- glm(Y ~ X, family = family, dat %>% filter(A == 0)) %>%
+    m0 <- glm(Y ~ X, family = family, dat, subset = (dat$A == 0)) %>%
       predict(dat, "response")
   } else if (outcome_model == "rf") {
     rlang::check_installed("randomForest", reason = "to use `randomForest()`")
@@ -62,9 +62,12 @@ compute_cw <- function(S, X) {
 }
 
 rct_aipw <- function(dat, family, outcome_model, small_n_adj) {
-  n_rt <- dat %>% filter(A == 1, S == 1) %>% nrow
-  n_rct <- dat %>% filter(S == 1) %>% nrow
-  dat_rct <- dat %>% filter(S == 1)
+  n_rt <- sum(dat$A == 1 & dat$S == 1)
+  n_rct <- sum(dat$S == 1)
+  dat_rct <- tibble(Y = dat$Y[dat$S == 1],
+                    A = dat$A[dat$S == 1],
+                    S = dat$S[dat$S == 1],
+                    X = dat$X[dat$S == 1, , drop = FALSE])
   
   m10 <- fit_outcome_model(dat_rct, family, outcome_model)
   m1 <- m10$m1
@@ -89,9 +92,9 @@ rct_aipw <- function(dat, family, outcome_model, small_n_adj) {
 }
 
 rct_ec_aipw_acw <- function(dat, family, outcome_model, max_r, small_n_adj, cw = FALSE) {
-  n_rt <- dat %>% filter(A == 1, S == 1) %>% nrow
-  n_rc <- dat %>% filter(A == 0, S == 1) %>% nrow
-  n_rct <- dat %>% filter(S == 1) %>% nrow
+  n_rt <- sum(dat$A == 1 & dat$S == 1)
+  n_rc <- sum(dat$A == 0 & dat$S == 1)
+  n_rct <- sum(dat$S == 1)
   n_all <- dat %>% nrow
   
   m10 <- fit_outcome_model(dat, family, outcome_model)
@@ -109,9 +112,9 @@ rct_ec_aipw_acw <- function(dat, family, outcome_model, max_r, small_n_adj, cw =
   )
   
   if (family == "gaussian") {
-    r1 <- glm(Y ~ X, family = family, dat %>% filter(A == 0, S == 1)) %>%
+    r1 <- glm(Y ~ X, family = family, dat, subset = (dat$A == 0 & dat$S == 1)) %>%
       resid(type = "response") %>% var
-    r0 <- glm(Y ~ X, family = family, dat %>% filter(S == 0)) %>%
+    r0 <- glm(Y ~ X, family = family, dat, subset = (dat$S == 0)) %>%
       resid(type = "response") %>% var
     r <- min(r1 / r0, max_r)
   } else if (family == "binomial") {
@@ -578,9 +581,9 @@ ec_borrow_orig <- function(
   
   if (identical(method, c("Conformal Selective Borrow AIPW"))) { # proposed method
     est_fun <- function(dat) {
-      x <- dat %>% filter(A == 0) %>% pull(X)
-      y <- dat %>% filter(A == 0) %>% pull(Y)
-      s <- dat %>% filter(A == 0) %>% pull(S)
+      x <- dat$X[dat$A == 0, , drop = FALSE]
+      y <- dat$Y[dat$A == 0]
+      s <- dat$S[dat$A == 0]
       p_cf <- conformal_p(
         x, y, s, family,
         cf, cf_score, cf_model, split_train, cv_fold, sig_level
@@ -594,9 +597,12 @@ ec_borrow_orig <- function(
             id_sel = list(NULL)
           )
       } else {
-        bias <- rep(0, nrow(dat))
+        bias <- rep(0, nrow(dat$X))
         bias[dat$S == 0] <- bias_ec
-        dat_sel <- dat %>% filter(bias == 0)
+        dat_sel <- tibble(Y = dat$Y[bias == 0],
+                          A = dat$A[bias == 0],
+                          S = dat$S[bias == 0],
+                          X = dat$X[bias == 0, , drop = FALSE])
         rct_ec_aipw_acw(dat_sel, family, outcome_model, max_r, small_n_adj) %>%
           mutate(id_sel = list(which(dat$S == 0 & bias == 0)))
       }
@@ -785,11 +791,12 @@ ec_borrow_orig <- function(
   } else {
     out_frt <- NULL
   }
+
   dat_info <- tibble(
-    n_rt = dat_origin %>% filter(A == 1, S == 1) %>% nrow,
-    n_rc = dat_origin %>% filter(A == 0, S == 1) %>% nrow,
+    n_rt = sum(dat_origin$A == 1 & dat_origin$S == 1),
+    n_rc = sum(dat_origin$A == 0 & dat_origin$S == 1),
     n_rct = n_rt + n_rc,
-    n_ec = dat_origin %>% filter(A == 0, S == 0) %>% nrow,
+    n_ec = sum(dat_origin$A == 0 & dat_origin$S == 0),
     id_ec = list(which(dat_origin$S == 0))
   )
   if (output_frt) {
@@ -852,7 +859,7 @@ data_rct <- dataInput(
                A = rbinom(n, 1, 0.2))),
   outcome.model = Y~X1*X2 + A*X1 + A*X2,
   ps.model = A ~ 1,
-  q.model = ~ X1*X2,
+  ss.model = ~ X1*X2,
   cf.model = ~ X1*X2)
 
 n_ec <- 100L
@@ -865,6 +872,5 @@ data_ec <- dataInput(
                A = 0L)),
   outcome.model = Y~X1*X2 + A*X1 + A*X2,
   ps.model = A ~ 1,
-  q.model = ~ X1*X2,
+  ss.model = ~ X1*X2,
   cf.model = ~ X1*X2)
-
