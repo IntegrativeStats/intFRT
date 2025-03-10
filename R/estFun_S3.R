@@ -225,7 +225,7 @@ estFun.BorrowAIPW <-
   )
 
   res <- .aipwACW(data.rct = data.rct, data.ec = data.ec, stable = TRUE, ...)
-  
+
   res$id.sel <- seq_len(nrow(data.ec$X))
   
   res

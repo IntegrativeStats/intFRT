@@ -1,0 +1,409 @@
+---
+title: "intFRE"
+author: "Ke Zhu and Shannon T. Holloway"
+date: "`r Sys.Date()`"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, comment = NA)
+library(intFRTKe)
+library(knitr)
+```
+
+# {.tabset}
+
+## Theory
+
+Can probably just limit this to the Conformal estimator. The goal is for 
+someone who is not terribly theory savvy to be able to link the key components
+of the estimator to the inputs of the function and understand what they set or
+influence. Immediately, I'm we need to make sure the cf.control and max.r are
+covered as well as where the model specifications come into play. Think at
+the level of a graduate student with no real-world analysis experience :-)
+
+Ultimately, I will need to bring the rest of the doc's notation in line with
+what you use here so it is will be easier for a user to link input -> estimator
+choices.
+
+## Data
+
+Provided with the package is a simple toy dataset to facilitate examples, `intFRTToy`.
+
+```{r load_data}
+data("intFRTToy", package = "intFRTKe")
+```
+
+Loading this dataset creates two `data.frame` objects in the environment:
+
+- `intFRTToy.rct`, which mimics data collected from a randomized clinical trial (RCT).
+- `intFRTToy.ec`, which mimics external controls (EC) data.
+
+Each dataset contains the following variables:
+
+- **Y**: A continuous outcome.
+- **X1**, **X2**: Continuous covariates.
+- **A**: A binary treatment indicator (0 = controls, 1 = treatment).
+
+The RCT dataset contains `r nrow(intFRTToy.rct)` participants, while the EC dataset
+includes `r nrow(intFRTToy.ec)`. Below are the summary statistics for both datasets.
+
+```{r}
+summary(intFRTToy.rct)
+```
+
+```{r}
+summary(intFRTToy.ec)
+```
+
+<details><summary>Data Generation Procedure</summary>
+
+Defining $n = n_{RCT} + n_{EC}$, where $n_{RCT}$ and $n_{EC}$ are the desired number of
+participants in the RCT and EC datasets, respectively, the data were generated as follows. 
+
+**Data Generation Algorithm**  
+
+For each $i = 1, \dots, n$:
+
+1. **Generate Covariates:**  
+   - $X_1 \sim U(0,1)$  
+   - $X_2 \sim U(0,1)$  
+
+2. **Generate Potential Outcomes:**  
+   - $Y(1) = 1 + 2 X_1 + 0.1 X_2 + \varepsilon, \quad \varepsilon \sim N(0,1)$ 
+   - $Y(0) = 2 X_1 + 0.1 X_2 + \varepsilon, \quad \varepsilon \sim N(0,1)$
+
+3. **Assign to Dataset:**  
+   - If $i \leq n_{\text{RCT}}$, assign to RCT dataset  
+   - Else, assign to EC dataset  
+
+4. **Assign Treatment $A$ in RCT:**  
+   - If $i \leq \frac{1}{2} n_{\text{RCT}}$, set $A = 0$ (control)  
+   - If $\frac{1}{2} n_{\text{RCT}} < i \leq n_{\text{RCT}}$, set $A = 1$ (treatment)  
+
+5. **Introduce Bias in EC Dataset:**  
+   - If $i \geq n_{\text{RCT}} + \frac{1}{2} n_{\text{EC}}$, adjust the control outcome:  
+     $Y(0) \leftarrow Y(0) - 10$
+</details>
+
+<br><br>
+
+## `dataInput()` {.tabset}
+
+The estimators implemented by `intFRT` are often complex, requiring specification of
+several models. To facilitate this input requirement, a data preprocessing tool
+is provided, `dataInput()`. Though it is strongly encouraged that this function
+be used to create the required input for analysis, it is not required and can
+be created by the user manually.
+
+<br><br>
+
+### Usage Structure
+
+The structure of the `dataInput()` function call is
+```{r eval = FALSE}
+dataInput(..., outcome.model, ps.model, ss.model = NULL, cf.model = NULL)
+```
+where
+
+```{r echo = FALSE}
+df <- data.frame("Input" = c("...", "outcome.model", "ps.model", "ss.model", "cf.model"),
+                 "Type" = c("data.frame", "formula", "formula", "formula", "formula"),
+                 "Structure" = c("", "LHS ~ RHS", "LHS ~ RHS", "~ RHS", "~ RHS"),
+                 "Description" = c("One or more data.frames",
+                                   "The outcome model.",
+                                   "The propensity score model.",
+                                   "The sampling score model.",
+                                   "The conformal score model."))
+kable(df, align = c("l", "c", "c", "l"))
+```
+
+### Example 
+
+To illustrate, we will postulate the following models in the context of our
+toy datasets. (*These will need to be made consistent with the notation used in the theory section*)
+
+- Outcome: $Y = \beta_0 + \beta_1 X_1 + \beta_2 X_2$
+- Propensity Score: $A = \gamma_0$
+- Sampling Score: $SS = \eta_0 + \eta_1 X_2$
+- Conformal Score: $CF = \theta_0 + \theta_1 X_1 + \theta_2 X_2$
+
+To transform our datasets and models into the format required by the analysis tool, `ec_borrow()`,
+we call `dataInput()` as follows:
+
+```{r}
+data_objects <- dataInput(RCT = intFRTToy.rct, 
+                          EC = intFRTToy.ec, 
+                          outcome.model = Y ~ X1 + X2,
+                          ps.model = A ~ 1,
+                          ss.model = ~ X2,
+                          cf.model = ~ X1 + X2)
+```
+
+<div style="background:pink; padding:10px; margin:10px">
+Note that the warnings generated can safely be ignored. They indicate that 
+there are no treatment effects included in the provided outcome model and thus 
+the model has been augmented to include the minimum treatment effect term.
+This convenience function is used across multiple packages, many of which 
+require outcome models to include a treatment effect. 
+
+The Fisher Randomization Test and Conformal Selective Borrowing 
+estimator uses only the main effects component of the outcome model, so this
+augmentated term is extraneous to the estimator.
+</div>
+<br><br>
+
+### Value Object
+
+The value object returned is a list, each element
+details the data and model choices for the RCT or EC.
+
+```{r}
+class(data_objects)
+length(data_objects)
+names(data_objects)
+```
+
+<br><br>
+
+Looking first at the RCT element, we see that it is a `dataInput` object,
+which extends a `list` and contains elements `r paste(names(data_objects[[1L]]), collapse = ", ")`
+
+```{r}
+class(data_objects$RCT)
+names(data_objects$RCT)
+```
+
+```{r echo = FALSE}
+df <- data.frame(
+  "Element" = c("Y", "A", "X", "mainName", "contName", "psName", "ssName", "cfName", "complement"),
+  "Type" = c("numeric vector", "numeric vector", "matrix", 
+             "vector", "vector", "vector", "vector", "vector",
+             "logical"),
+  "Description" = c("The outcome of interest.",
+                    "The treatment variable.",
+                    "The design matrix.",
+                    "The column of `X` used in the main effects component of the outcome model. $^{\\dagger}$",
+                    "The column of `X` used in the contrasts component of the outcome model. $^{\\dagger}$",
+                    "The column of `X` used in the propensity score model. $^{\\dagger}$",
+                    "The column of `X` used in the sampling score model. $^{\\dagger}$",
+                    "The column of `X` used in the conformal score model. $^{\\dagger}$",
+                    "TRUE if outcome.model used the complement of the treatment variable. $^{\\ddagger}$")
+)
+kable(df) |> kableExtra::kable_styling() |>
+  kableExtra::add_footnote(notation = "none", " $^{\\\\dagger}$ If intercept only, takes value 1;  $^{\\\\ddagger}$ outcome.model used I(1-A) (see Section Advanced)")
+```
+
+<br><br>
+
+Element EC is identical in structure but specific to the EC data set.
+
+## `ec_borrow()` {.tabset}
+
+The primary analysis tool of the `intFRT` package is `ec_borrow()`, which
+implements not only the Fisher randomization tests (FRT) and Conformal
+Selective Borrowing (CSB) in hybrid controlled trials estimator but also several
+classic external control borrowing estimators. 
+
+### Usage Structure
+
+```{r eval = FALSE}
+ec_borrow(data.rct, data.ec, 
+          outcome.type = c("cont", "bin"), 
+          method = c("NoDiM", "NoAIPW", "Naive", "OM", "IPW", "sIPW", "CW", "AIPW", "ACW", "CfAIPW", "CfACW"), 
+          me.method = "glm", ps.method = "glm", 
+          n.fisher = 0L, 
+          n.boot = 0L, 
+          gamma.select = 0.6, 
+          cf.control = list(), 
+          max.r = Inf, 
+          sig.level = 0.05, 
+          small.n.adj = TRUE, 
+          n.cores = 1L)
+```
+
+```{r echo = FALSE}
+df <- data.frame("Input" = c("data.rct", "data.ec", "outcome.type", "method", 
+                             "me.method", "ps.method", "n.fisher", "n.boot", 
+                             "gamma.select", "cf.control", "max.r", "sig.level", "small.n.adj", "n.cores"),
+                 "Type" = c("dataInput", "dataInput", "character", "character",
+                            "character", "character", "integer", "integer",
+                            "numeric", "list", "numeric", "numeric", "logical", "integer"),
+                 "Description" = c("The value object returned by `dataInput()` detailing the data and models for the RCT data set.",
+                                   "The value object returned by `dataInput()` detailing the data and models for the EC data set.",
+                                   "The type of outcome, either continuous ('cont') or binary ('bin')",
+                                   "The estimator to use. See 'Estimators' tab for details.",
+                                   "The classification or regression model to use to estimate the main effects model.",
+                                   "The classification or regression model to use to estimate the propensity score model.",
+                                   "The number of randomization for the Fisher randomization test.",
+                                   "The number of bootstrap samples for computing standard errors.",
+                                   "The conformal selective borrowing threshold.",
+                                   "Conformal procedure control variables",
+                                   "Maximum ratio of residual variances between RCT and EC groups.",
+                                   "The significance level for hypothesis testing.",
+                                   "If TRUE, variance is adjusted for small sample sizes in asymptotic normality inference.",
+                                   "The number of cores to use. If 1, no parallelization is used."))
+kable(df, align = c("l", "c", "l")) |> kableExtra::kable_styling()
+```
+
+### Estimators
+
+There are x estimators available through `ec_borrow()`. For convenience,
+we will define the following notation:
+
+- $C_{RCT}$ denotes the participants in RCT with $A_i = 0$
+- $T$ denotes the participants in RCT with $A_i = 1$
+- $C_{EC}$ denotes the participants in EC
+- $C = (C_{RCT}, C_{EC})$
+- $n_1 = \sum_{i \in T} 1$
+- $n_0 = \sum_{i \in C} 1$
+
+Because the theory tab is currently limited to only the conformal estimators,
+I thought it would be "nice" to explicitly detail the expressions for the
+other estimators. My brain quit working shortly after starting this, so 
+please fix whatever I got wrong and add whatever you think would be helpful.
+
+It might be easier to do this as equations rather than a table...
+
+```{r echo = FALSE}
+df <- data.frame("Estimator" = c("NoDiM", "NoAIPW", "Naive", "OM", "IPW", "sIPW",
+                                 "CW", "AIPW", "ACW", "CfAIPW", "CfACW"),
+                 "Borrows From EC" = c("", "", "$\\surd$", "$\\surd$", "$\\surd$", "$\\surd$", "$\\surd$", "$\\surd$", "$\\surd$", "$\\surd$", "$\\surd$" ),
+                 "Long Name" = c("Difference in Means",
+                                 "Augmented Inverse Propensity Weighting",
+                                 "Naive",
+                                 "Outcome Modeling",
+                                 "Inverse Propensity Weighting",
+                                 "Stable Inverse Propensity Weighting",
+                                 "Calibration Weighting",
+                                 "Augmented Inverse Propensity Weighting",
+                                 "Augmented Calibration Weighting",
+                                 "Conformal Augmented Inverse Propensity Weighting",
+                                 "Conformal Augmented Calibration Weighting"),
+                 "Eq" = c("$\\widehat{\\tau}_{DiM} = \\bar{Y}_1 - \\bar{Y}_0$",
+                          "$\\widehat{\\mu}_{AIPW} = \\frac{1}{n} \\sum_{i=1}^{n} \\left[ \\frac{A_i}{\\widehat{e}(X_i)} \\left( Y_i - \\widehat{Y}_i(1) \\right) + \\frac{1 - A_i}{1 - \\widehat{e}(X_i)} \\left( Y_i - \\widehat{Y}_i(0) \\right) \\right]$",
+                          "$\\widehat{\\tau}_{\\text{naive}} = \\frac{1}{n_1} \\sum_{i \\in T} Y_i - \\frac{1}{n_0} \\sum_{i \\in C} Y_i$",
+                          "$\\widehat{\\tau}_{\\text{OM}} = \\frac{1}{n_1} \\sum_{i \\in T} \\left( Y_i - \\widehat{m}_1(X_i) \\right) - \\frac{1}{n_0} \\sum_{i \\in C} \\left( Y_i - \\widehat{m}_0(X_i) \\right) \\\\$ $\\widehat{m}_0(X_i)$ fit using C; $\\widehat{m}_1(X_i)$ fit using T",
+                          "$\\widehat{\\tau}_{\\text{IPW}} = \\frac{1}{n_1} \\sum_{i \\in T} \\frac{Y_i}{\\widehat{p}(X_i)} - \\frac{1}{n_0} \\sum_{i \\in C} \\frac{Y_i}{1 - \\widehat{p}(X_i)}\\\\$ $\\widehat{p}(X_i)$ fit using RCT data ",
+                          "$\\widehat{\\tau}_{\\text{IPW}} = \\frac{1}{n_1} \\sum_{i \\in T} \\frac{Y_i (1 - \\widehat{p}(X_i))}{\\widehat{p}(X_i)} - \\frac{1}{n_0} \\sum_{i \\in C} \\frac{Y_i \\widehat{p}(X_i)}{1 - \\widehat{p}(X_i)}\\\\$ $\\widehat{p}(X_i)$ fit using RCT data",
+                          "$\\widehat{\\tau}_{\\text{CW}} = \\frac{1}{n_1} \\sum_{i \\in T} \\frac{Y_i}{\\widehat{p}(X_i)} - \\frac{1}{n_0} \\sum_{i \\in C} \\frac{Y_i}{1 - \\widehat{p}(X_i)} \\cdot \\frac{\\widehat{p}(X_i)}{1 - \\widehat{p}(X_i)}$",
+                          "",
+                          "",
+                          "",
+                          ""))
+
+kable(df, align = c("l", "c", "l"), col.names = c("Estimator", "Borrows from EC", "Long Name", "Expression"), escape = FALSE) |> 
+  kableExtra::kable_styling(protect_latex = TRUE, bootstrap_options = c("striped", "bordered"))
+```
+
+<br><br>
+
+### Output
+
+The value object returned is an S3 object of class `ecBorrow`, which extends a list.
+The exact structure of the list depends on the inputs selected, but can include
+
+```{r echo = FALSE}
+df <- data.frame("Element" = c("n", "<method>", "<method>+FRT", "gamma.select", "id.sel", "times"),
+                 "Description" = c("A vector of the number of participants in $T$, $C_{RCT}$, RCT, $C_{EC}$",
+                                   "The estimated treatment effect, standard error, confidence intervals, p-value, number selected from EC and the effective sample size.",
+                                   "The Fisher randomization test and its p-value.",
+                                   "The value of gamma.select.",
+                                   "Row number of input EC selected for borrowing.",
+                                   "Execution times for each stage of the procedure."))
+kable(df, escape = FALSE) |> 
+  kableExtra::kable_styling(protect_latex = TRUE, bootstrap_options = c("striped", "bordered"))
+```
+
+## `compute_ada_gamma()` 
+
+Adaptively determines the threshold ($\gamma$) to minimize the
+mean squared error when performing Conformal Selective Borrowing.
+
+### Usage Structure
+
+```{r eval = FALSE}
+compute_ada_gamma(data.rct, data.ec,
+                  outcome.type = c("cont", "bin"),
+                  gamma.grid = seq(0.0, 1.0, by = 0.1),
+                  n.rep.gamma = 10L,
+                  n.cores = 1L,
+                  ...)
+```
+
+```{r echo = FALSE}
+df <- data.frame("Input" = c("data.rct", "data.ec", "outcome.type", "gamma.grid", 
+                             "n.rep.gamma", "n.cores"),
+                 "Type" = c("dataInput", "dataInput", "character", "numeric vector", "integer", "integer"),
+                 "Description" = c("The value object returned by `dataInput()` detailing the data and models for the RCT data set.",
+                                   "The value object returned by `dataInput()` detailing the data and models for the EC data set.",
+                                   "The type of outcome, either continuous ('cont') or binary ('bin')",
+                                   "The grid of potential gamma values to search over.",
+                                   "The the number of resampling iterations for estimating the MSE given a certain gamma.",
+                                   "The number of cores to use. If 1, no parallelization is used."))
+kable(df, align = c("l", "c", "l")) |> kableExtra::kable_styling()
+```
+### Outputs
+
+A numeric value representing the selected gamma that minimizes the empirical MSE.
+
+## Examples {.tabset}
+
+### From Git
+
+#### Adaptive selection threshold
+
+```{r echo = FALSE}
+# including to see if the issue is the seed
+set.seed(1)
+n_rct <- 50  # Number of observations in the randomized controlled trial
+n_ec <- 100  # Number of external controls
+n <- n_rct + n_ec  # Total number of observations
+
+# Covariates (2 covariates, uniformly distributed)
+X <- matrix(runif(n * 2), n, 2)
+
+# Treatment assignment (1 = treatment, 0 = control)
+A <- c(rep(0:1, each = n_rct / 2), rep(0, n_ec))
+
+# Data source indicator (1 = randomized trial, 0 = external control)
+S <- c(rep(1, n_rct), rep(0, n_ec))
+
+# Generate potential outcomes (continuous)
+Y1 <- 1 + 2 * X[,1] + 0.1 * X[,2] + rnorm(n)
+Y0 <- 2 * X[,1] + 0.1 * X[,2] + rnorm(n)
+
+# Introduce bias in half of the external controls
+id_biased_EC <- tail(which(S == 0), n = n_ec / 2)
+Y0[id_biased_EC] <- Y0[id_biased_EC] - 10
+
+# Observed outcome
+Y <- A * Y1 + (1 - A) * Y0
+```
+
+```{r}
+ada_g <- #withr::with_seed(
+ # 1234,
+  compute_ada_gamma(data_objects[[1L]], data_objects[[2L]], n.rep.gamma = 10)
+#)
+
+ada_g
+```
+
+#### Fisher Randomization Test with Conformal Selective Borrowing
+
+```{r}
+result_csb <- ec_borrow(data_objects[[1L]], data_objects[[2L]],
+                        outcome.type = "cont", method = "CfAIPW",
+                        n.fisher = 10L, gamma.select = ada_g)
+
+print(result_csb)
+```
+
+```{r}
+# View IDs of borrowed external controls
+result_csb$id.sel
+
+plot(result_csb, data.rct = data_objects[[1]], data.ec = data_objects[[2]])
+```
+

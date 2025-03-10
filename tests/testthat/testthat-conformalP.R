@@ -197,9 +197,10 @@ original <- function(x, y, s, family, cf, cf_score, cf_model,
           sum(score_cal_k >= score_test_l)
         })
       }) %>% sapply(function(x) x)
+
       # conformal p-values
       p_cf <- map_dbl(1:length(id_test), function(l) {
-        (sum(compare_all[l,]) + 1)# / (length(id_rc) + 1)
+        (sum(compare_all[l,]) + 1) / (length(id_rc) + 1)
       })
     }
     p_cf
@@ -447,6 +448,7 @@ test_that("`.conformalP.jackknife()` returns expected results", {
     23515,
     .conformalP.jackknife(data_test, data.ec = test, outcome.type = "cont",
                           cf.control = list(score = "AR", method = "glm", cv.fold = 4)))
+
   expect_equal(o, n)
 })
 

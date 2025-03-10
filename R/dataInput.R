@@ -54,10 +54,8 @@
   outcome_factors <- attr(stats::terms(outcome.model), "factors")
 
   if (length(outcome_factors) == 0L) {
-    warning(rep("! ", 10L), "\n",
-            "`outcome.model` is intercept only; \n",
-            "assuming intercept only for main effects model and Z for HTE\n",
-            rep("! ", 10L), call. = FALSE)
+    warning("no treatment variable in `outcome.model`; assumed HTE ~ A\n", 
+            call. = FALSE)
     outcome_factors <- matrix(1L, nrow = 1L, ncol = 1L,
                               dimnames = list(avar, avar))
 
@@ -73,10 +71,8 @@
   
   if (length(factors_a_row) == 0L && length(new_factors_a_row) == 0L) {
     
-    warning(rep("! ", 10L), "\n",
-            "unable to identify treatment variable in `outcome.model`\n",
-            "assuming intercept only Z for HTE\n",
-            rep("! ", 10L), call. = FALSE)
+    warning("no treatment variable in `outcome.model`; assumed HTE ~ A\n", 
+            call. = FALSE)
 
     # add a row and column for the treatment variable
     outcome_factors <- rbind(outcome_factors,

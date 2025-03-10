@@ -50,12 +50,12 @@ compute_ada_gamma <- function(data.rct, data.ec,
   outcome.type <- match.arg(outcome.type)
   
   stopifnot(
-    "`data.rct` must be provided" = !missing(data.rct) && .isDI(data.rct),
-    "`data.ec` must be provided" = !missing(data.ec) && .isDI(data.ec),
-    "`gamma.grid` must be a numeric vector in [0, 1]" = .isNumericVector(gamma.grid) &&
+    "`data.rct` must be provided" = !missing(data.rct) && intFRTKe:::.isDI(data.rct),
+    "`data.ec` must be provided" = !missing(data.ec) && intFRTKe:::.isDI(data.ec),
+    "`gamma.grid` must be a numeric vector in [0, 1]" = intFRTKe:::.isNumericVector(gamma.grid) &&
       all(gamma.grid >= {0.0 - 1e-8}) && all(gamma.grid <= {1.0 + 1e-8}),
-    "`n.rep.gamma` must be an integer" = .isIntegerLikeVector(n.rep.gamma, 1L),
-    "`n.cores` must be an integer" = .isIntegerLikeVector(n.cores, 1L)
+    "`n.rep.gamma` must be an integer" = intFRTKe:::.isIntegerLikeVector(n.rep.gamma, 1L),
+    "`n.cores` must be an integer" = intFRTKe:::.isIntegerLikeVector(n.cores, 1L)
   )
   
   n.cores <- as.integer(n.cores)
@@ -63,7 +63,7 @@ compute_ada_gamma <- function(data.rct, data.ec,
   
   gamma.grid <- c(gamma.grid, 1.0) |> unique() |> sort()
   
-  if (is.null(n.rep.gamma)) {
+  if (is.null(n.rep.gamma) || n.rep.gamma == 0L) {
     
     .ada_gamma_no_rep(data.rct = data.rct, data.ec = data.ec,
                       outcome.type = outcome.type,

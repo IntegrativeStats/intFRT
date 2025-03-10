@@ -62,11 +62,11 @@ test_that("`ec_borrow` input checks work as expected", {
   # Test: gamma.select must be a positive scalar numeric
   expect_error(
     ec_borrow(data.rct = data_rct, data.ec = data_ec, gamma.select = -1),
-    "`gamma.select` must be a positive scalar numeric"
+    "`gamma.select` must be a non-negative scalar numeric"
   )
   expect_error(
     ec_borrow(data.rct = data_rct, data.ec = data_ec, gamma.select = "not_numeric"),
-    "`gamma.select` must be a positive scalar numeric"
+    "`gamma.select` must be a non-negative scalar numeric"
   )
   
   # Test: max.r must be a positive scalar numeric

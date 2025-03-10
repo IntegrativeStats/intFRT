@@ -176,8 +176,8 @@ ec_borrow <- function(data.rct, data.ec,
     "`ps.method` must be a character" = .isCharacterVector(ps.method, 1L),
     "`n.fisher` must be an integer" = .isIntegerLikeVector(n.fisher, 1L),
     "`n.boot` must be an integer" = .isIntegerLikeVector(n.boot, 1L),
-    "`gamma.select` must be a positive scalar numeric" = .isNumericVector(gamma.select, 1L) &&
-      gamma.select > 0.0,
+    "`gamma.select` must be a non-negative scalar numeric" = .isNumericVector(gamma.select, 1L) &&
+      gamma.select >= 0.0,
     "`max.r` must be a positive scalar numeric" = .isNumericVector(max.r, 1L) &&
       max.r > 0.0,
     "`cf.control` must be a list" = is.vector(cf.control, "list")
@@ -271,7 +271,9 @@ ec_borrow <- function(data.rct, data.ec,
   res[[method]] <- result_boot
   res[[paste0(method, "+FRT")]] <- result_fisher[c("est", "p.value")]
   res$gamma.select <- gamma.select
-  res$id.sel <- result_est$id.sel[[1L]]
+  res$id.sel <- if(is.list(result_est$id.sel)) {
+    result_est$id.sel[[1L]]
+    } else { result_est$id.sel }
   res$times <- c("est" = runtime_est, "boot" = runtime_boot, "fisher" = runtime_fisher)
 
   class(res) <- c("ecBorrow", class(res))

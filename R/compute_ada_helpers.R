@@ -10,7 +10,7 @@
   n_rct <- nrow(data.rct$X)
   n_full <- nrow(data.ec$X) + n_rct
   g <- NULL
-  
+  print("HERE")
   est_grid <- foreach::foreach(g = gamma.grid, 
     .packages = "intFRTKe") %dorng% {
       
@@ -22,8 +22,7 @@
                        n.boot = 0L,
                        gamma.select = g,
                        n.cores = 1L, ...)
-      
-      fit[c("tau.hat", "sd.hat", "d")]
+      fit$CfAIPW[c("tau.hat", "sd.hat", "d")]
     }
   
   res_grid <- lapply(seq_along(est_grid),
@@ -74,8 +73,8 @@
                         n.fisher = 0L,
                         n.boot = 0L,
                         gamma.select = g,
-                        n.cores = 1L, ...)$tau.hat
-      
+                        n.cores = 1L, ...)$CfAIPW$tau.hat
+ 
       fit2 <- numeric(n.rep.gamma)
       for (j in seq_len(n.rep.gamma)) {
         fold1 <- c(sample(which(data.rct$A == 1), replace = TRUE),
@@ -88,7 +87,7 @@
                              n.fisher = 0L,
                              n.boot = 0L,
                              gamma.select = g,
-                             n.cores = 1L, ...)$tau.hat
+                             n.cores = 1L, ...)$CfAIPW$tau.hat
       }
       c(fit1, fit2)
       

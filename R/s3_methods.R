@@ -12,32 +12,41 @@ plot.ecBorrow <- function(x, y, data.rct, data.ec, cf.method = "rq", ...) {
   stopifnot(
     "`data.rct` must be provided" = !missing(data.rct) && .isDI(data.rct),
     "`data.ec` must be provided" = !missing(data.ec) && .isDI(data.ec))
-  
-  if (!{x$method %in% c("CfAIPW", "CfACW", "CfAIPIW+FRT", "CfACW+FRT")}) {
+
+  if (!any({c("CfAIPW", "CfACW", "CfAIPIW+FRT", "CfACW+FRT") %in% names(x)})) {
     stop("plot method intended only for Conformal Borrowing.")
   }
   
-  # Shift from default coding of intercept only models as 1 => NULL and
-  # NULL => all covariates
-  data.rct$qName <- .adjustModelCoding(data.rct$qName, colnames(data.rct$X))
-  data.ec$qName <- NULL
+  data.rct <- .processDataInput(data.rct, response.name = "Y", treatment.name = "A")
+  data.ec <- .processDataInput(data.ec, response.name = data.rct$response.name, 
+                               treatment.name = data.rct$tx.name)
+  
+  if (data.rct$response.name != data.ec$response.name) {
+    # identify a unique response variable name
+    response_name <- .newVariableName(c(colnames(data.rct$X), colnames(data.ec$X)), "Y")
+    data.rct$response.name <- response_name
+    data.ec$response.name <- response_name
+  }
+  
+  if (data.rct$tx.name != data.ec$tx.name) {
+    # identify a unique treatment variable name
+    tx_name <- .newVariableName(c(colnames(data.rct$X), colnames(data.ec$X), response_name), "A")
+    data.rct$tx.name <- tx_name
+    data.ec$tx.name <- tx_name
+  }
 
-  # identify a unique response variable name
-  response_name <- .newVariableName(colnames(data.rct$X), "Y")
-  # identify a unique treatment variable name
-  tx_name <- .newVariableName(c(colnames(data.rct$X), response_name), "A")
-  
-  data.rct$response.name <- response_name
-  data.rct$tx.name <- tx_name
-  
   sample_score <- .qhat.BorrowIPW(data.rct, data.ec = data.ec)
+  print(length(sample_score))
+  
+  data.rct$X <- cbind(data.rct$X, score = sample_score[1L:nrow(data.rct$X)])
+  data.ec$X <- cbind(data.ec$X, score = sample_score[-c(1L:nrow(data.rct$X))])
   
   data.rct$cfName <- "score"
   preds <- .cfQuantile(train = .subset(data.rct, data.rct$A == 0L), 
                        test = .combine(data.rct, data.ec), 
                        method = cf.method, tau = 0.05)
 
-  n_ec <- nrow(data.ec)
+  n_ec <- nrow(data.ec$X)
   selected_ec <- integer(n_ec)
   if (length(x$id.sel) > 0L) selected_ec[x$id.sel] <- 1L
   

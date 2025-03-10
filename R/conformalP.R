@@ -44,7 +44,7 @@
 .conformalP <- function(cf.control, ...) {
   switch(cf.control$type,
          "full" = .conformalP.full(cf.control = cf.control, ...),
-         "cv+" = .conformalP.cv(cf.control = cf.control, ...),
+         "cv" = .conformalP.cv(cf.control = cf.control, ...),
          "jackknife+" = .conformalP.jackknife(cf.control = cf.control, ...),
          "split" = .conformalP.split(cf.control = cf.control, ...))
 }
@@ -152,7 +152,7 @@
   
   n_rct <- nrow(data.rct$X)
   n_ec <- nrow(data.ec$X)
-  
+
   split_ids <- split(seq_len(n_rct),
       rep(seq_len(cf.control$cv.fold), ceiling(n_rct / cf.control$cv.fold))[seq_len(n_rct)] |> sample())
 
@@ -175,7 +175,9 @@
   }
 
   compare_all <- do.call(cbind, compare_all)
-  {{rowSums(compare_all) + 1.0}} |> unname()
+  res <-{{rowSums(compare_all) + 1.0}} |> unname()
+  res <- res / {n_rct + 1L}
+  res
 }
 
 #' @noRd
