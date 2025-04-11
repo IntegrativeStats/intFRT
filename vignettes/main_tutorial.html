@@ -11,7 +11,7 @@
 
 <meta name="author" content="Ke Zhu and Shannon T. Holloway" />
 
-<meta name="date" content="2025-03-10" />
+<meta name="date" content="2025-04-11" />
 
 <title>intFRE</title>
 
@@ -576,7 +576,7 @@ display: none;
 
 <h1 class="title toc-ignore">intFRE</h1>
 <h4 class="author">Ke Zhu and Shannon T. Holloway</h4>
-<h4 class="date">2025-03-10</h4>
+<h4 class="date">2025-04-11</h4>
 
 </div>
 
@@ -598,18 +598,18 @@ input -&gt; estimator choices.</p>
 </div>
 <div id="data" class="section level2">
 <h2>Data</h2>
-<p>Provided with the package is a simple toy dataset to facilitate
+<p>Provided with the package is a simple toy data set to facilitate
 examples, <code>intFRTToy</code>.</p>
 <pre class="r"><code>data(&quot;intFRTToy&quot;, package = &quot;intFRTKe&quot;)</code></pre>
 <p>Loading this dataset creates two <code>data.frame</code> objects in
 the environment:</p>
 <ul>
 <li><code>intFRTToy.rct</code>, which mimics data collected from a
-randomized clinical trial (RCT).</li>
-<li><code>intFRTToy.ec</code>, which mimics external controls (EC)
-data.</li>
+randomized clinical trial (RCT), and</li>
+<li><code>intFRTToy.ec</code>, which mimics an external controls (EC)
+data set.</li>
 </ul>
-<p>Each dataset contains the following variables:</p>
+<p>Each data set contains the following variables:</p>
 <ul>
 <li><strong>Y</strong>: A continuous outcome.</li>
 <li><strong>X1</strong>, <strong>X2</strong>: Continuous
@@ -617,7 +617,7 @@ covariates.</li>
 <li><strong>A</strong>: A binary treatment indicator (0 = controls, 1 =
 treatment).</li>
 </ul>
-<p>The RCT dataset contains 100 participants, while the EC dataset
+<p>The RCT data set contains 100 participants, while the EC dataset
 includes 50. Below are the summary statistics for both datasets.</p>
 <pre class="r"><code>summary(intFRTToy.rct)</code></pre>
 <pre><code>       Y                 A             X1                 X2         
@@ -635,10 +635,15 @@ includes 50. Below are the summary statistics for both datasets.</p>
  Mean   : -4.0266   Mean   :0   Mean   :0.52165   Mean   :0.463336  
  3rd Qu.:  0.6216   3rd Qu.:0   3rd Qu.:0.78394   3rd Qu.:0.695635  
  Max.   :  3.0995   Max.   :0   Max.   :0.99460   Max.   :0.951829  </code></pre>
+<p>Note that the RCT data contains both treatments, but the EC data
+contains only participants under the control. This is a requirement of
+the method and is strictly enforced.</p>
+<p><br><br></p>
 <details>
 <summary>
 Data Generation Procedure
 </summary>
+<p><br><br></p>
 <p>Defining <span class="math inline">\(n = n_{RCT} + n_{EC}\)</span>,
 where <span class="math inline">\(n_{RCT}\)</span> and <span class="math inline">\(n_{EC}\)</span> are the desired number of
 participants in the RCT and EC datasets, respectively, the data were
@@ -680,10 +685,11 @@ n_{\text{RCT}}\)</span>, set <span class="math inline">\(A = 0\)</span>
 <li><strong>Introduce Bias in EC Dataset:</strong>
 <ul>
 <li>If <span class="math inline">\(i \geq n_{\text{RCT}} + \frac{1}{2}
-n_{\text{EC}}\)</span>, adjust the control outcome:<br />
-<span class="math inline">\(Y(0) \leftarrow Y(0) - 10\)</span></li>
+n_{\text{EC}}\)</span>, adjust the control outcome: <span class="math inline">\(Y(0) \leftarrow Y(0) - 10\)</span></li>
 </ul></li>
 </ol>
+The data generating code is provided in the package as an un-exported
+function; it can be accessed using View(intFRT:::.generateToyData).
 </details>
 <p><br><br></p>
 </div>
@@ -694,7 +700,8 @@ requiring specification of several models. To facilitate this input
 requirement, a data preprocessing tool is provided,
 <code>dataInput()</code>. Though it is strongly encouraged that this
 function be used to create the required input for analysis, it is not
-required and can be created by the user manually.</p>
+required and can be created by the user manually. See Value Object Tab
+for details if the required structure.</p>
 <p><br><br></p>
 <div id="usage-structure" class="section level3">
 <h3>Usage Structure</h3>
@@ -803,6 +810,8 @@ complement</p>
 <pre class="r"><code>names(data_objects$RCT)</code></pre>
 <pre><code>[1] &quot;Y&quot;          &quot;A&quot;          &quot;mainName&quot;   &quot;contName&quot;   &quot;psName&quot;    
 [6] &quot;ssName&quot;     &quot;cfName&quot;     &quot;X&quot;          &quot;complement&quot;</code></pre>
+<p>(I will reorder the output from dataInput to mirror this – it just
+makes more sense to keep the data grouped and the models grouped.)</p>
 <table class="table" style="margin-left: auto; margin-right: auto;">
 <thead>
 <tr>
@@ -859,7 +868,7 @@ mainName
 vector
 </td>
 <td style="text-align:left;">
-The column of <code>X</code> used in the main effects component of the
+The columns of <code>X</code> used in the main effects component of the
 outcome model. <span class="math inline">\(^{\dagger}\)</span>
 </td>
 </tr>
@@ -871,7 +880,7 @@ contName
 vector
 </td>
 <td style="text-align:left;">
-The column of <code>X</code> used in the contrasts component of the
+The columns of <code>X</code> used in the contrasts component of the
 outcome model. <span class="math inline">\(^{\dagger}\)</span>
 </td>
 </tr>
@@ -883,7 +892,7 @@ psName
 vector
 </td>
 <td style="text-align:left;">
-The column of <code>X</code> used in the propensity score model. <span class="math inline">\(^{\dagger}\)</span>
+The columns of <code>X</code> used in the propensity score model. <span class="math inline">\(^{\dagger}\)</span>
 </td>
 </tr>
 <tr>
@@ -894,7 +903,7 @@ ssName
 vector
 </td>
 <td style="text-align:left;">
-The column of <code>X</code> used in the sampling score model. <span class="math inline">\(^{\dagger}\)</span>
+The columns of <code>X</code> used in the sampling score model. <span class="math inline">\(^{\dagger}\)</span>
 </td>
 </tr>
 <tr>
@@ -905,7 +914,7 @@ cfName
 vector
 </td>
 <td style="text-align:left;">
-The column of <code>X</code> used in the conformal score model. <span class="math inline">\(^{\dagger}\)</span>
+The columns of <code>X</code> used in the conformal score model. <span class="math inline">\(^{\dagger}\)</span>
 </td>
 </tr>
 <tr>
@@ -932,8 +941,9 @@ outcome.model used I(1-A) (see Section Advanced)
 </tfoot>
 </table>
 <p><br><br></p>
-<p>Element EC is identical in structure but specific to the EC data
-set.</p>
+<p>Element EC is identical in structure but the data objects Y, A, and X
+contain the outcome, treatment, and design matrix of the EC data.</p>
+<p><br><br></p>
 </div>
 </div>
 <div id="ec_borrow" class="section level2 tabset">

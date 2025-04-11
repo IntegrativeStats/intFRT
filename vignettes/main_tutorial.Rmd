@@ -28,7 +28,7 @@ choices.
 
 ## Data
 
-Provided with the package is a simple toy dataset to facilitate examples, `intFRTToy`.
+Provided with the package is a simple toy data set to facilitate examples, `intFRTToy`.
 
 ```{r load_data}
 data("intFRTToy", package = "intFRTKe")
@@ -36,16 +36,16 @@ data("intFRTToy", package = "intFRTKe")
 
 Loading this dataset creates two `data.frame` objects in the environment:
 
-- `intFRTToy.rct`, which mimics data collected from a randomized clinical trial (RCT).
-- `intFRTToy.ec`, which mimics external controls (EC) data.
+- `intFRTToy.rct`, which mimics data collected from a randomized clinical trial (RCT), and
+- `intFRTToy.ec`, which mimics an external controls (EC) data set.
 
-Each dataset contains the following variables:
+Each data set contains the following variables:
 
 - **Y**: A continuous outcome.
 - **X1**, **X2**: Continuous covariates.
 - **A**: A binary treatment indicator (0 = controls, 1 = treatment).
 
-The RCT dataset contains `r nrow(intFRTToy.rct)` participants, while the EC dataset
+The RCT data set contains `r nrow(intFRTToy.rct)` participants, while the EC dataset
 includes `r nrow(intFRTToy.ec)`. Below are the summary statistics for both datasets.
 
 ```{r}
@@ -56,7 +56,15 @@ summary(intFRTToy.rct)
 summary(intFRTToy.ec)
 ```
 
+Note that the RCT data contains both treatments, but the EC data contains
+only participants under the control. This is a requirement of the method and
+is strictly enforced.
+
+<br><br>
+
 <details><summary>Data Generation Procedure</summary>
+
+<br><br>
 
 Defining $n = n_{RCT} + n_{EC}$, where $n_{RCT}$ and $n_{EC}$ are the desired number of
 participants in the RCT and EC datasets, respectively, the data were generated as follows. 
@@ -82,8 +90,10 @@ For each $i = 1, \dots, n$:
    - If $\frac{1}{2} n_{\text{RCT}} < i \leq n_{\text{RCT}}$, set $A = 1$ (treatment)  
 
 5. **Introduce Bias in EC Dataset:**  
-   - If $i \geq n_{\text{RCT}} + \frac{1}{2} n_{\text{EC}}$, adjust the control outcome:  
-     $Y(0) \leftarrow Y(0) - 10$
+   - If $i \geq n_{\text{RCT}} + \frac{1}{2} n_{\text{EC}}$, adjust the control outcome: $Y(0) \leftarrow Y(0) - 10$
+   
+The data generating code is provided in the package as an un-exported function;
+it can be accessed using View(intFRT:::.generateToyData).
 </details>
 
 <br><br>
@@ -94,7 +104,7 @@ The estimators implemented by `intFRT` are often complex, requiring specificatio
 several models. To facilitate this input requirement, a data preprocessing tool
 is provided, `dataInput()`. Though it is strongly encouraged that this function
 be used to create the required input for analysis, it is not required and can
-be created by the user manually.
+be created by the user manually. See Value Object Tab for details if the required structure.
 
 <br><br>
 
@@ -173,6 +183,7 @@ which extends a `list` and contains elements `r paste(names(data_objects[[1L]]),
 class(data_objects$RCT)
 names(data_objects$RCT)
 ```
+(I will reorder the output from dataInput to mirror this -- it just makes more sense to keep the data grouped and the models grouped.)
 
 ```{r echo = FALSE}
 df <- data.frame(
@@ -183,11 +194,11 @@ df <- data.frame(
   "Description" = c("The outcome of interest.",
                     "The treatment variable.",
                     "The design matrix.",
-                    "The column of `X` used in the main effects component of the outcome model. $^{\\dagger}$",
-                    "The column of `X` used in the contrasts component of the outcome model. $^{\\dagger}$",
-                    "The column of `X` used in the propensity score model. $^{\\dagger}$",
-                    "The column of `X` used in the sampling score model. $^{\\dagger}$",
-                    "The column of `X` used in the conformal score model. $^{\\dagger}$",
+                    "The columns of `X` used in the main effects component of the outcome model. $^{\\dagger}$",
+                    "The columns of `X` used in the contrasts component of the outcome model. $^{\\dagger}$",
+                    "The columns of `X` used in the propensity score model. $^{\\dagger}$",
+                    "The columns of `X` used in the sampling score model. $^{\\dagger}$",
+                    "The columns of `X` used in the conformal score model. $^{\\dagger}$",
                     "TRUE if outcome.model used the complement of the treatment variable. $^{\\ddagger}$")
 )
 kable(df) |> kableExtra::kable_styling() |>
@@ -196,7 +207,10 @@ kable(df) |> kableExtra::kable_styling() |>
 
 <br><br>
 
-Element EC is identical in structure but specific to the EC data set.
+Element EC is identical in structure but the data objects Y, A, and X contain
+the outcome, treatment, and design matrix of the EC data.
+
+<br><br>
 
 ## `ec_borrow()` {.tabset}
 
