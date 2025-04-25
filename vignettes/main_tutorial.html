@@ -11,9 +11,9 @@
 
 <meta name="author" content="Ke Zhu and Shannon T. Holloway" />
 
-<meta name="date" content="2025-04-11" />
+<meta name="date" content="2025-04-25" />
 
-<title>intFRE</title>
+<title>intFRT</title>
 
 <script>// Pandoc 2.9 adds attributes on both header and div. We remove the former (to
 // be compatible with the behavior of Pandoc < 2.8).
@@ -574,32 +574,382 @@ display: none;
 
 
 
-<h1 class="title toc-ignore">intFRE</h1>
+<h1 class="title toc-ignore">intFRT</h1>
 <h4 class="author">Ke Zhu and Shannon T. Holloway</h4>
-<h4 class="date">2025-04-11</h4>
+<h4 class="date">2025-04-25</h4>
 
 </div>
 
 
 <div id="section" class="section level1 tabset">
 <h1 class="tabset"></h1>
-<div id="theory" class="section level2">
-<h2>Theory</h2>
-<p>Can probably just limit this to the Conformal estimator. The goal is
-for someone who is not terribly theory savvy to be able to link the key
-components of the estimator to the inputs of the function and understand
-what they set or influence. Immediately, I’m we need to make sure the
-cf.control and max.r are covered as well as where the model
-specifications come into play. Think at the level of a graduate student
-with no real-world analysis experience :-)</p>
-<p>Ultimately, I will need to bring the rest of the doc’s notation in
-line with what you use here so it is will be easier for a user to link
-input -&gt; estimator choices.</p>
+<div id="introduction" class="section level2">
+<h2>Introduction</h2>
+<p>Randomized controlled trials (RCTs) are the gold standard for causal
+inference but may lack power because of small populations in rare
+diseases and limited participation in common diseases due to equipoise
+concerns. Hybrid controlled trials, which integrate external controls
+(ECs) from historical studies or large observational data can improve
+statistical efficiency. However, non-randomized ECs can introduce biases
+and inflate the type I error rate, especially when the RCT sample size
+is small.</p>
+<p>To address this, {cite} introduced a Fisher randomization test (FRT)
+that combines data from the RCT and EC into a more efficient test
+statistic. The test keeps the risk of a false positive under control,
+even when EC data may be confounded. However, borrowing ECs that are
+biased can reduce the power of the test. To address this, they suggested
+a method called conformal selective borrowing (CSB), which allows for
+borrowing only from the most “similar” ECs.</p>
+<p>This estimator is the centerpiece of this package. It is a flexible,
+doubly robust estimator that enables selective borrowing from ECs,
+balancing efficiency gains with protection against bias.</p>
+<p>An adaptive procedure is also included to help determine the best
+threshold for selecting ECs. This procedure minimizes errors in
+estimation and increases the power of the FRT.</p>
+<div id="causal-inference-framework-for-hybrid-controlled-trials-hct" class="section level3">
+<h3>Causal Inference Framework for Hybrid Controlled Trials (HCT)</h3>
+<div id="problem-setup" class="section level4">
+<h4>Problem Setup</h4>
+<div id="estimand" class="section level5">
+<h5>Estimand</h5>
+<p>The quantity of interest is the average treatment effect in the RCT
+population, defined in the potential outcomes framework as <span class="math display">\[
+\tau = \mathbb{E}\{Y(1) - Y(0) \mid S = 1\},
+\]</span> where <span class="math inline">\(Y(1)\)</span> and <span class="math inline">\(Y(0)\)</span> are the potential outcomes under
+treatment and control, respectively, and <span class="math inline">\(S =
+1\)</span> denotes belonging to the RCT population. Since<br />
+<span class="math display">\[
+\tau = \theta_1 - \theta_0,
+\]</span> where<br />
+<span class="math display">\[
+\theta_a = \mathbb{E}\{Y(a) \mid S = 1\}, \quad a = 0, 1,
+\]</span> we focus on estimating each <span class="math inline">\(\theta_a\)</span>, then plug in to estimate <span class="math inline">\(\tau\)</span>. This framework also allows for
+estimating more general contrasts beyond the difference between <span class="math inline">\(\theta_1\)</span> and <span class="math inline">\(\theta_0\)</span>, though we focus on <span class="math inline">\(\tau\)</span> here for simplicity.</p>
 </div>
-<div id="data" class="section level2">
+<div id="data" class="section level5">
+<h5>Data</h5>
+<p>The data at our disposal to estimate <span class="math inline">\(\theta_a\)</span> can be summarized as follows:
+<span class="math inline">\(\{Y_i, X_i, A_i\}_{i=1}^n\)</span>, where
+<span class="math inline">\(Y\)</span> is the observed outcome, <span class="math inline">\(X\)</span> are baseline covariates, i.e., measured
+confounders, and <span class="math inline">\(A\)</span> is the assigned
+treatment. In the realm of hybrid controlled trials, we have two sources
+of these data: 1) the RCT, where units are randomized to <span class="math inline">\(A=1\)</span> (treated, <span class="math inline">\(n_1\)</span> units) or <span class="math inline">\(A = 0\)</span> (control, <span class="math inline">\(n_0\)</span> units); and 2) the EC, where <span class="math inline">\(A \equiv 0\)</span> always. To denote these two
+data sources, we adopt the notation <span class="math inline">\(S\)</span>, where</p>
+<ul>
+<li>RCT data: <span class="math inline">\(\mathcal{R} = \{i : S_i =
+1\}\)</span>, with size <span class="math inline">\(n_\mathcal{R} =
+|\mathcal{R}|\)</span></li>
+<li>External Control (EC) data: <span class="math inline">\(\mathcal{E}
+= \{i : S_i = 0\}\)</span>, with size <span class="math inline">\(n_\mathcal{E} = |\mathcal{E}|\)</span></li>
+</ul>
+<p><br><br></p>
+</div>
+<div id="assumptions" class="section level5">
+<h5>Assumptions</h5>
+<p>To estimate <span class="math inline">\(\tau\)</span> under the
+potential outcome framework and within a hybrid design, we require the
+following assumptions:</p>
+<p>STH: Have we defined e(X) yet?</p>
+<ul>
+<li><strong>Assumption 1</strong> (Identification in the RCT Population,
+Held by RCT Design):
+<ul>
+<li>(Consistency): <span class="math inline">\(Y = A Y(1) + (1 - A)
+Y(0)\)</span>, i.e., the observed outcome for units that received
+treatment <span class="math inline">\(A\)</span> is the same as their
+potential outcome for that treatment.</li>
+<li>(Overlap): <span class="math inline">\(0 &lt; e(x) &lt; 1\)</span>
+for all <span class="math inline">\(x\)</span> such that <span class="math inline">\(f_{X|S}(x \mid 1) &gt; 0\)</span>, where <span class="math inline">\(f_{X|S}(x \mid s)\)</span> is the conditional
+density of <span class="math inline">\(X\)</span>. This means there must
+be some overlap in the covariate distributions between the RCT and EC
+groups for each covariate <span class="math inline">\(x\)</span>.</li>
+<li>(Unconfoundedness): <span class="math inline">\(Y(a) \perp A \mid
+(X, S = 1)\)</span> for <span class="math inline">\(a = 0, 1\)</span>.
+Once we control for the covariates <span class="math inline">\(X\)</span>, and knowing that we are in the RCT
+group, the potential outcome <span class="math inline">\(Y(a)\)</span>
+does not depend on the treatment assignment <span class="math inline">\(A\)</span>.</li>
+</ul></li>
+<li><strong>Assumption 2</strong> (Mean Exchangeability of ECs, Relaxed
+by Conformal Selective Borrowing): <span class="math display">\[
+\mathbb{E}\{Y(0)\mid X,S=0\}=\mathbb{E}\{Y(0)\mid X,S=1\}.
+\]</span> This assumption states that, on average, the potential outcome
+when no treatment is applied (<span class="math inline">\(Y(0)\)</span>)
+should be the same for both the EC group and the RCT group, after
+adjusting for the covariates <span class="math inline">\(X\)</span>.
+This allows us to borrow information from the EC group, making it useful
+for improving statistical efficiency, but the assumption is relaxed by
+Conformal Selective Borrowing (CSB) to account for differences across
+the groups.</li>
+</ul>
+<p><br><br></p>
+</div>
+</div>
+</div>
+</div>
+<div id="estimators" class="section level2">
+<h2>Estimators</h2>
+<p>STH: It is probably “too far” but throwing it out in case your are
+inspired :-) It would be great if we could provide a sentence or two
+about the short-comings of each estimator – kind of build to the core
+estimator of the package highlighting aspects that overcome by the new
+method. It doesn’t haven’t to be much, just something that kind of
+high-level compares these estimators to one another.</p>
+<p>To support a thorough understanding and practical use of the FRT
+estimator, we begin with simpler estimators that provide helpful
+benchmarks. These include methods that rely only on RCTs as well as
+naive estimators that borrow unadjusted information from external
+controls. All estimators are implemented in the package, making it easy
+to compare their behavior in different scenarios.</p>
+<p>Readers mainly interested in applying the methods may skip the
+mathematical details and focus on the usage examples provided in the
+subsequent tabs.</p>
+<p><br><br></p>
+<div id="rct-only-analysis" class="section level3">
+<h3>RCT-only Analysis</h3>
+<p>STH: should <span class="math inline">\(\hat{e}(X)\)</span> == the
+estimated propensity score under an assumed model fit using RCT
+data.</p>
+<ul>
+<li><p>Additional Notation</p>
+<ul>
+<li>Propensity score: <span class="math inline">\(e(X) = \mathbb{P}(A =
+1 \mid X, S = 1)\)</span><br />
+</li>
+<li><span class="math inline">\(\hat{e}(X)\)</span>: estimated
+propensity score model in RCT</li>
+<li>Outcome model: <span class="math inline">\(\mu_a(X) =
+\mathbb{E}\{Y(a) \mid X, S = 1\}\)</span><br />
+</li>
+<li><span class="math inline">\(\hat{\mu}_{a,\mathcal{R}}(X)\)</span>:
+outcome model fitted using RCT data only</li>
+</ul></li>
+<li><p>No Borrowing Difference-in-Means,
+<code>method = &quot;NbUnadj&quot;</code><br />
+<span class="math display">\[
+\hat{\theta}_{1,\text{NbUnadj}} = \frac{1}{n_1} \sum_{i=1}^n S_i A_i
+Y_i,
+\]</span> <span class="math display">\[
+\hat{\theta}_{0,\text{NbUnadj}} = \frac{1}{n_0} \sum_{i=1}^n S_i (1 -
+A_i) Y_i.
+\]</span></p></li>
+<li><p>No Borrowing Augmented Inverse Propensity Weighting,
+<code>method = &quot;NbCovAdj&quot;</code><br />
+<span class="math display">\[
+\hat{\theta}_{1,\text{NbCovAdj}} = \frac{1}{n_\mathcal{R}} \sum_{i=1}^n
+S_i \left[
+    \hat{\mu}_{1,\mathcal{R}}(X_i)
+    + \frac{A_i}{\hat{e}(X_i)} \left\{Y_i -
+\hat{\mu}_{1,\mathcal{R}}(X_i)\right\}
+\right],
+\]</span> <span class="math display">\[
+\hat{\theta}_{0,\text{NbCovAdj}} = \frac{1}{n_\mathcal{R}} \sum_{i=1}^n
+S_i \left[
+    \hat{\mu}_{0,\mathcal{R}}(X_i)
+    + \frac{1 - A_i}{1 - \hat{e}(X_i)} \left\{Y_i -
+\hat{\mu}_{0,\mathcal{R}}(X_i)\right\}
+\right].
+\]</span></p></li>
+</ul>
+<div id="ec-borrowing-withwithout-adjusting-covariate-shift" class="section level4">
+<h4>EC Borrowing with/without Adjusting Covariate Shift</h4>
+<p>As external treatment is not available, we continue to use <span class="math inline">\(\hat{\theta}_{1,\text{NbCovAdj}}\)</span> and
+focus on different estimators for <span class="math inline">\(\theta_0\)</span>.</p>
+<ul>
+<li><p>Additional Notation</p>
+<ul>
+<li>Sampling score: <span class="math inline">\(\pi(X) = \mathbb{P}(S =
+1 \mid X)\)</span><br />
+</li>
+<li><span class="math inline">\(\hat{\pi}(X)\)</span>: estimated
+sampling score<br />
+</li>
+<li>Variance ratio: <span class="math inline">\(r(X) =
+\frac{\mathbb{V}\{Y(0) \mid X, S = 1\}}{\mathbb{V}\{Y(0) \mid X, S =
+0\}}\)</span><br />
+</li>
+<li><span class="math inline">\(\hat{r}(X)\)</span>: estimated variance
+ratio<br />
+</li>
+<li><span class="math inline">\(\hat{\mu}_{0,\mathcal{R}+\mathcal{E}}(X)\)</span>:
+outcome model fitted using pooled RCT and EC data</li>
+</ul></li>
+<li><p>Naive Pooling (no covariate shift adjustment, not recommended),
+<code>method = &quot;Naive&quot;</code><br />
+<span class="math display">\[
+\hat{\theta}_{0,\text{Naive}} = \frac{1}{n} \sum_{i=1}^n
+\left[
+  \hat{\mu}_{0,\mathcal{R}+\mathcal{E}}(X_i)
+  + \frac{1 - A_i}{1 - \hat{e}(X_i)} \left\{Y_i -
+\hat{\mu}_{0,\mathcal{R}+\mathcal{E}}(X_i)\right\}
+\right].
+\]</span></p></li>
+<li><p>Outcome Modeling, <code>method = &quot;OM&quot;</code><br />
+<span class="math display">\[
+\hat{\theta}_{0,\text{OM}} = \frac{1}{n_\mathcal{R}} \sum_{i=1}^n
+S_i \hat{\mu}_{0,\mathcal{R}+\mathcal{E}}(X_i).
+\]</span></p></li>
+<li><p>Inverse Propensity (Sampling) Score Weighting,
+<code>method = &quot;IPW&quot;</code><br />
+<span class="math display">\[
+\hat{\theta}_{0,\text{IPW}} = \frac{1}{n_\mathcal{R}} \sum_{i=1}^n
+\frac{S_i(1-A_i) + (1-S_i)\hat{r}(X_i)}{\hat{\pi}(X_i) \{1 -
+\hat{e}(X_i)\} + \{1 - \hat{\pi}(X_i)\} \hat{r}(X_i)} \hat{\pi}(X_i)
+Y_i.
+\]</span></p></li>
+<li><p>Stabilized Inverse Propensity (Sampling) Score Weighting,
+<code>method = &quot;sIPW&quot;</code><br />
+<span class="math display">\[
+\hat{\theta}_{0,\text{sIPW}} = \frac{1}{\sum_{i=1}^n w_i} \sum_{i=1}^n
+w_i Y_i,
+\]</span> where<br />
+<span class="math display">\[
+w_i = \frac{1}{n_\mathcal{R}} \cdot \frac{S_i(1 - A_i) + (1 - S_i)
+\hat{r}(X_i)}{\hat{\pi}(X_i) \{1 - \hat{e}(X_i)\} + \{1 -
+\hat{\pi}(X_i)\} \hat{r}(X_i)} \hat{\pi}(X_i).
+\]</span></p></li>
+<li><p>Calibration Weighting, <code>method = &quot;CW&quot;</code><br />
+<span class="math display">\[
+\hat{\theta}_{0,\text{CW}} = \frac{1}{n_\mathcal{R}} \sum_{i=1}^n
+\frac{S_i(1 - A_i) + (1 - S_i) \hat{r}(X_i)}{\hat{q}(X_i) \{1 -
+\hat{e}(X_i)\} + \hat{r}(X_i)} \hat{q}(X_i) Y_i,
+\]</span> where <span class="math inline">\(\hat{q}(X)\)</span> is the
+estimated density ratio <span class="math inline">\(q(X) = \pi(X) / \{1
+- \pi(X)\}\)</span> using entropy balancing (via the
+<code>WeightIt</code> package).</p></li>
+<li><p>Augmented Inverse Propensity Weighting,
+<code>method = &quot;AIPW&quot;</code><br />
+<span class="math display">\[
+\hat{\theta}_{0,\text{AIPW}} = \frac{1}{n_\mathcal{R}} \sum_{i=1}^n
+\left[
+  S_i \hat{\mu}_{0,\mathcal{R}+\mathcal{E}}(X_i) +
+  \frac{S_i(1 - A_i) + (1 - S_i) \hat{r}(X_i)}{\hat{\pi}(X_i) \{1 -
+\hat{e}(X_i)\} + \{1 - \hat{\pi}(X_i)\} \hat{r}(X_i)} \hat{\pi}(X_i)
+\left\{Y_i - \hat{\mu}_{0,\mathcal{R}+\mathcal{E}}(X_i)\right\}
+\right].
+\]</span></p></li>
+<li><p>Augmented Calibration Weighting,
+<code>method = &quot;ACW&quot;</code><br />
+<span class="math display">\[
+\hat{\theta}_{0,\text{ACW}} = \frac{1}{n_\mathcal{R}} \sum_{i=1}^n
+\left[
+  S_i \hat{\mu}_{0,\mathcal{R}+\mathcal{E}}(X_i) +
+  \frac{S_i(1 - A_i) + (1 - S_i) \hat{r}(X_i)}{\hat{q}(X_i) \{1 -
+\hat{e}(X_i)\} + \hat{r}(X_i)} \hat{q}(X_i) \left\{Y_i -
+\hat{\mu}_{0,\mathcal{R}+\mathcal{E}}(X_i)\right\}
+\right].
+\]</span></p></li>
+</ul>
+</div>
+</div>
+<div id="conformal-selective-borrowing-csb-for-mitigating-hidden-bias" class="section level3">
+<h3>Conformal Selective Borrowing (CSB) for Mitigating Hidden Bias</h3>
+<p>Even after adjusting for covariate shift (selection bias) in ECs
+using weighting or matching on measured confounders, hidden biases
+(violations of Assumption 2) may still persist in ECs due to:</p>
+<ul>
+<li>unmeasured confounding<br />
+</li>
+<li>lack of concurrency<br />
+</li>
+<li>measurement error<br />
+</li>
+<li>outcome validity issues</li>
+</ul>
+<p>The conditional outcome bias collectively captures these biases:
+<span class="math display">\[
+b_j = Y_j - \mathbb{E}\{Y(0) \mid X, \text{RCT}\}, \quad j \in
+\text{EC}.
+\]</span></p>
+<p>Motivated by real data scenarios where some ECs are biased (<span class="math inline">\(b_j \neq 0\)</span>) while others are not (<span class="math inline">\(b_j = 0\)</span>), we aim to borrow comparable ECs
+for efficiency gains while avoiding bias selectively. To achieve this,
+we individually test the conditional outcome comparability <span class="math inline">\(b_j = 0\)</span> for <em>each external
+control</em> using conformal <span class="math inline">\(p\)</span>-values.</p>
+<ol style="list-style-type: decimal">
+<li><p><strong>Split the RCT controls</strong> into a calibration set
+<span class="math inline">\({C}_1\)</span> and a training set <span class="math inline">\({C} \setminus {C}_1\)</span>.</p></li>
+<li><p><strong>Train a predictive model</strong> <span class="math inline">\(\hat{f}_{-{C}_1}(x)\)</span> on the training set
+<span class="math inline">\({C} \setminus {C}_1\)</span> to predict
+outcomes for comparable ECs.</p></li>
+<li><p><strong>Compute the conformal score</strong> (using absolute
+residuals) for each EC unit <span class="math inline">\(j\)</span>:
+<span class="math display">\[
+s_j = |Y_j - \hat{f}_{-{C}_1}(X_j)|.
+\]</span></p></li>
+<li><p><strong>Calibrate the score</strong> using the calibration set
+<span class="math inline">\({C}_1\)</span>: <span class="math display">\[
+p_j = \frac{\sum_{i \in {C}_1} \mathbb{I}(s_i \geq s_j) + 1}{|{C}_1| +
+1}.
+\]</span></p></li>
+</ol>
+<p>You can further customize this procedure with the
+<code>cf.control</code> argument:</p>
+<ul>
+<li>Use cross-validation plus (<code>type = &quot;cv+&quot;</code>) instead of
+split conformal (<code>type = &quot;split&quot;</code>) to improve efficiency in
+distinguishing between biased and unbiased ECs.</li>
+<li>Use conformal quantile regression (<code>score = &quot;CQR&quot;</code>)
+instead of absolute residuals (<code>score = &quot;AR&quot;</code>), which is
+better suited for heavy-tailed outcome distributions.</li>
+</ul>
+<p>After obtaining the <span class="math inline">\(p_j\)</span> for each
+EC, larger values indicate ECs that should be borrowed, while smaller
+values suggest they should not. But how do we determine the selection
+threshold <span class="math inline">\(\gamma\)</span>? The key idea is
+to minimize the empirical MSE of a class of CSB AIPW estimators <span class="math inline">\(\hat{\tau}_{\gamma}\)</span>, indexed by <span class="math inline">\(\gamma\)</span>, using
+<code>compute_ada_gamma()</code>.</p>
+<p>We then apply the data-adaptive threshold <span class="math inline">\(\hat{\gamma}\)</span> to select ECs:<br />
+<span class="math display">\[
+\hat{\mathcal{E}} = \{j \in \mathcal{E} : p_j \geq \hat{\gamma}\}.
+\]</span><br />
+By replacing <span class="math inline">\(\mathcal{E}\)</span> with <span class="math inline">\(\hat{\mathcal{E}}\)</span> in <span class="math inline">\(\hat{\theta}_{0,\text{AIPW}}\)</span> and <span class="math inline">\(\hat{\theta}_{0,\text{ACW}}\)</span>, we obtain
+the conformal variants <span class="math inline">\(\hat{\theta}_{0,\text{CfAIPW}}\)</span> and <span class="math inline">\(\hat{\theta}_{0,\text{CfACW}}\)</span>,
+implemented by setting <code>method = &quot;CfAIPW&quot;</code> or
+<code>method = &quot;CfACW&quot;</code> in <code>ec_borrowing()</code>.</p>
+</div>
+<div id="fisher-randomization-test-frt" class="section level3">
+<h3>Fisher Randomization Test (FRT)</h3>
+<p>In addition to the estimator <span class="math inline">\(\hat{\tau}_{\hat{\gamma}}\)</span> and its
+asymptotic inference results, another key feature of <code>intFRT</code>
+is the Fisher Randomization Test, which provides finite-sample exact
+type I error control for testing the sharp null hypothesis: <span class="math display">\[
+H_0: Y_i(0) = Y_i(1), \quad \forall i \in \text{RCT}.
+\]</span></p>
+<ol style="list-style-type: decimal">
+<li><p><strong>Test statistic:</strong> Determine a test statistic
+(e.g., <code>method = &quot;CfAIPW&quot;</code>) and compute its value under the
+observed assignment, <span class="math inline">\(T(\boldsymbol{A}^{\rm
+obs})\)</span>.</p></li>
+<li><p><strong>Analyze as you randomize:</strong></p>
+<ul>
+<li>For RCT patients, generate random assignments <span class="math inline">\(A_i^b\)</span> according to the original
+randomization scheme.<br />
+</li>
+<li>For EC units, keep <span class="math inline">\(A_i^b \equiv
+0\)</span> since their treatment status remains fixed during
+randomization.<br />
+</li>
+<li>Repeat the randomization <span class="math inline">\(B\)</span>
+times and calculate <span class="math inline">\(T(\boldsymbol{A}^b)\)</span>.<br />
+</li>
+<li>Key reminder: if using <span class="math inline">\(\hat{\theta}_{0,\text{CfAIPW}}\)</span>, the
+selected EC set <span class="math inline">\(\hat{\mathcal{E}}\)</span>
+will change with <span class="math inline">\(\boldsymbol{A}^b\)</span>
+to accommodate selection uncertainty.</li>
+</ul></li>
+<li><p><strong>Compute the Fisher <span class="math inline">\(p\)</span>-value:</strong> Calculate the
+proportion of <span class="math inline">\(T(\boldsymbol{A}^b)\)</span>
+values that are at least as extreme as <span class="math inline">\(T(\boldsymbol{A}^{\rm obs})\)</span>:<br />
+<span class="math display">\[
+\hat{p}^{\rm FRT} = \frac{\sum_{b=1}^B \mathbb{I}\{T(\boldsymbol{A}^b)
+\geq T(\boldsymbol{A}^{\rm obs})\} + 1}{B + 1}.
+\]</span></p></li>
+</ol>
+</div>
+</div>
+<div id="data-1" class="section level2">
 <h2>Data</h2>
-<p>Provided with the package is a simple toy data set to facilitate
-examples, <code>intFRTToy</code>.</p>
+<p>The package provides a simple toy data set, <code>intFRTToy</code>,
+for illustration.</p>
 <pre class="r"><code>data(&quot;intFRTToy&quot;, package = &quot;intFRTKe&quot;)</code></pre>
 <p>Loading this dataset creates two <code>data.frame</code> objects in
 the environment:</p>
@@ -688,7 +1038,7 @@ n_{\text{RCT}}\)</span>, set <span class="math inline">\(A = 0\)</span>
 n_{\text{EC}}\)</span>, adjust the control outcome: <span class="math inline">\(Y(0) \leftarrow Y(0) - 10\)</span></li>
 </ul></li>
 </ol>
-The data generating code is provided in the package as an un-exported
+The data-generating code is provided in the package as an unexported
 function; it can be accessed using View(intFRT:::.generateToyData).
 </details>
 <p><br><br></p>
@@ -701,7 +1051,7 @@ requirement, a data preprocessing tool is provided,
 <code>dataInput()</code>. Though it is strongly encouraged that this
 function be used to create the required input for analysis, it is not
 required and can be created by the user manually. See Value Object Tab
-for details if the required structure.</p>
+for details of the required structure.</p>
 <p><br><br></p>
 <div id="usage-structure" class="section level3">
 <h3>Usage Structure</h3>
@@ -784,9 +1134,9 @@ model and thus the model has been augmented to include the minimum
 treatment effect term. This convenience function is used across multiple
 packages, many of which require outcome models to include a treatment
 effect.</p>
-<p>The Fisher Randomization Test and Conformal Selective Borrowing
-estimator uses only the main effects component of the outcome model, so
-this augmentated term is extraneous to the estimator.</p>
+<p>All of the estimators implemented in the package use only the main
+effects component of the outcome model, so this augmentated term is
+extraneous to the estimator.</p>
 </div>
 <p><br><br></p>
 </div>
@@ -946,14 +1296,119 @@ contain the outcome, treatment, and design matrix of the EC data.</p>
 <p><br><br></p>
 </div>
 </div>
+<div id="compute_ada_gamma" class="section level2">
+<h2><code>compute_ada_gamma()</code></h2>
+<p>Adaptively determines the threshold (<span class="math inline">\(\gamma\)</span>) to minimize the mean squared
+error when performing Conformal Selective Borrowing.</p>
+<div id="usage-structure-1" class="section level3">
+<h3>Usage Structure</h3>
+<pre class="r"><code>compute_ada_gamma(data.rct, data.ec,
+                  outcome.type = c(&quot;cont&quot;, &quot;bin&quot;),
+                  gamma.grid = seq(0.0, 1.0, by = 0.1),
+                  n.rep.gamma = 10L,
+                  n.cores = 1L,
+                  ...)</code></pre>
+<table class="table" style="margin-left: auto; margin-right: auto;">
+<thead>
+<tr>
+<th style="text-align:left;">
+Input
+</th>
+<th style="text-align:center;">
+Type
+</th>
+<th style="text-align:left;">
+Description
+</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:left;">
+data.rct
+</td>
+<td style="text-align:center;">
+dataInput
+</td>
+<td style="text-align:left;">
+The value object returned by <code>dataInput()</code> detailing the data
+and models for the RCT data set.
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+data.ec
+</td>
+<td style="text-align:center;">
+dataInput
+</td>
+<td style="text-align:left;">
+The value object returned by <code>dataInput()</code> detailing the data
+and models for the EC data set.
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+outcome.type
+</td>
+<td style="text-align:center;">
+character
+</td>
+<td style="text-align:left;">
+The type of outcome, either continuous (‘cont’) or binary (‘bin’)
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+gamma.grid
+</td>
+<td style="text-align:center;">
+numeric vector
+</td>
+<td style="text-align:left;">
+The grid of potential gamma values to search over.
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+n.rep.gamma
+</td>
+<td style="text-align:center;">
+integer
+</td>
+<td style="text-align:left;">
+The number of resampling iterations for estimating the MSE given a
+certain gamma.
+</td>
+</tr>
+<tr>
+<td style="text-align:left;">
+n.cores
+</td>
+<td style="text-align:center;">
+integer
+</td>
+<td style="text-align:left;">
+The number of cores to use. If 1, no parallelization is used.
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div id="outputs" class="section level3">
+<h3>Outputs</h3>
+<p>A numeric value representing the selected gamma that minimizes the
+empirical MSE.</p>
+</div>
+</div>
 <div id="ec_borrow" class="section level2 tabset">
 <h2 class="tabset"><code>ec_borrow()</code></h2>
 <p>The primary analysis tool of the <code>intFRT</code> package is
-<code>ec_borrow()</code>, which implements not only the Fisher
-randomization tests (FRT) and Conformal Selective Borrowing (CSB) in
-hybrid controlled trials estimator but also several classic external
-control borrowing estimators.</p>
-<div id="usage-structure-1" class="section level3">
+<code>ec_borrow()</code>, which implements both Conformal Selective
+Borrowing (CSB) and Fisher Randomization Tests (FRT) for hybrid
+controlled trial estimators and several classic external control
+borrowing estimators.</p>
+<div id="usage-structure-2" class="section level3">
 <h3>Usage Structure</h3>
 <pre class="r"><code>ec_borrow(data.rct, data.ec, 
           outcome.type = c(&quot;cont&quot;, &quot;bin&quot;), 
@@ -1060,7 +1515,7 @@ n.fisher
 integer
 </td>
 <td style="text-align:left;">
-The number of randomization for the Fisher randomization test.
+The number of randomizations for the Fisher randomization test.
 </td>
 </tr>
 <tr>
@@ -1144,214 +1599,6 @@ The number of cores to use. If 1, no parallelization is used.
 </tbody>
 </table>
 </div>
-<div id="estimators" class="section level3">
-<h3>Estimators</h3>
-<p>There are x estimators available through <code>ec_borrow()</code>.
-For convenience, we will define the following notation:</p>
-<ul>
-<li><span class="math inline">\(C_{RCT}\)</span> denotes the
-participants in RCT with <span class="math inline">\(A_i =
-0\)</span></li>
-<li><span class="math inline">\(T\)</span> denotes the participants in
-RCT with <span class="math inline">\(A_i = 1\)</span></li>
-<li><span class="math inline">\(C_{EC}\)</span> denotes the participants
-in EC</li>
-<li><span class="math inline">\(C = (C_{RCT}, C_{EC})\)</span></li>
-<li><span class="math inline">\(n_1 = \sum_{i \in T} 1\)</span></li>
-<li><span class="math inline">\(n_0 = \sum_{i \in C} 1\)</span></li>
-</ul>
-<p>Because the theory tab is currently limited to only the conformal
-estimators, I thought it would be “nice” to explicitly detail the
-expressions for the other estimators. My brain quit working shortly
-after starting this, so please fix whatever I got wrong and add whatever
-you think would be helpful.</p>
-<p>It might be easier to do this as equations rather than a table…</p>
-<table class="table table-striped table-bordered" style="margin-left: auto; margin-right: auto;">
-<thead>
-<tr>
-<th style="text-align:left;">
-Estimator
-</th>
-<th style="text-align:center;">
-Borrows from EC
-</th>
-<th style="text-align:left;">
-Long Name
-</th>
-<th style="text-align:left;">
-Expression
-</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td style="text-align:left;">
-NoDiM
-</td>
-<td style="text-align:center;">
-</td>
-<td style="text-align:left;">
-Difference in Means
-</td>
-<td style="text-align:left;">
-<span class="math inline">\(\widehat{\tau}_{DiM} = \bar{Y}_1 -
-\bar{Y}_0\)</span>
-</td>
-</tr>
-<tr>
-<td style="text-align:left;">
-NoAIPW
-</td>
-<td style="text-align:center;">
-</td>
-<td style="text-align:left;">
-Augmented Inverse Propensity Weighting
-</td>
-<td style="text-align:left;">
-<span class="math inline">\(\widehat{\mu}_{AIPW} = \frac{1}{n}
-\sum_{i=1}^{n} \left[ \frac{A_i}{\widehat{e}(X_i)} \left( Y_i -
-\widehat{Y}_i(1) \right) + \frac{1 - A_i}{1 - \widehat{e}(X_i)} \left(
-Y_i - \widehat{Y}_i(0) \right) \right]\)</span>
-</td>
-</tr>
-<tr>
-<td style="text-align:left;">
-Naive
-</td>
-<td style="text-align:center;">
-<span class="math inline">\(\surd\)</span>
-</td>
-<td style="text-align:left;">
-Naive
-</td>
-<td style="text-align:left;">
-<span class="math inline">\(\widehat{\tau}_{\text{naive}} =
-\frac{1}{n_1} \sum_{i \in T} Y_i - \frac{1}{n_0} \sum_{i \in C}
-Y_i\)</span>
-</td>
-</tr>
-<tr>
-<td style="text-align:left;">
-OM
-</td>
-<td style="text-align:center;">
-<span class="math inline">\(\surd\)</span>
-</td>
-<td style="text-align:left;">
-Outcome Modeling
-</td>
-<td style="text-align:left;">
-<span class="math inline">\(\widehat{\tau}_{\text{OM}} = \frac{1}{n_1}
-\sum_{i \in T} \left( Y_i - \widehat{m}_1(X_i) \right) - \frac{1}{n_0}
-\sum_{i \in C} \left( Y_i - \widehat{m}_0(X_i) \right) \\\)</span> <span class="math inline">\(\widehat{m}_0(X_i)\)</span> fit using C; <span class="math inline">\(\widehat{m}_1(X_i)\)</span> fit using T
-</td>
-</tr>
-<tr>
-<td style="text-align:left;">
-IPW
-</td>
-<td style="text-align:center;">
-<span class="math inline">\(\surd\)</span>
-</td>
-<td style="text-align:left;">
-Inverse Propensity Weighting
-</td>
-<td style="text-align:left;">
-<span class="math inline">\(\widehat{\tau}_{\text{IPW}} = \frac{1}{n_1}
-\sum_{i \in T} \frac{Y_i}{\widehat{p}(X_i)} - \frac{1}{n_0} \sum_{i \in
-C} \frac{Y_i}{1 - \widehat{p}(X_i)}\\\)</span> <span class="math inline">\(\widehat{p}(X_i)\)</span> fit using RCT data
-</td>
-</tr>
-<tr>
-<td style="text-align:left;">
-sIPW
-</td>
-<td style="text-align:center;">
-<span class="math inline">\(\surd\)</span>
-</td>
-<td style="text-align:left;">
-Stable Inverse Propensity Weighting
-</td>
-<td style="text-align:left;">
-<span class="math inline">\(\widehat{\tau}_{\text{IPW}} = \frac{1}{n_1}
-\sum_{i \in T} \frac{Y_i (1 - \widehat{p}(X_i))}{\widehat{p}(X_i)} -
-\frac{1}{n_0} \sum_{i \in C} \frac{Y_i \widehat{p}(X_i)}{1 -
-\widehat{p}(X_i)}\\\)</span> <span class="math inline">\(\widehat{p}(X_i)\)</span> fit using RCT data
-</td>
-</tr>
-<tr>
-<td style="text-align:left;">
-CW
-</td>
-<td style="text-align:center;">
-<span class="math inline">\(\surd\)</span>
-</td>
-<td style="text-align:left;">
-Calibration Weighting
-</td>
-<td style="text-align:left;">
-<span class="math inline">\(\widehat{\tau}_{\text{CW}} = \frac{1}{n_1}
-\sum_{i \in T} \frac{Y_i}{\widehat{p}(X_i)} - \frac{1}{n_0} \sum_{i \in
-C} \frac{Y_i}{1 - \widehat{p}(X_i)} \cdot \frac{\widehat{p}(X_i)}{1 -
-\widehat{p}(X_i)}\)</span>
-</td>
-</tr>
-<tr>
-<td style="text-align:left;">
-AIPW
-</td>
-<td style="text-align:center;">
-<span class="math inline">\(\surd\)</span>
-</td>
-<td style="text-align:left;">
-Augmented Inverse Propensity Weighting
-</td>
-<td style="text-align:left;">
-</td>
-</tr>
-<tr>
-<td style="text-align:left;">
-ACW
-</td>
-<td style="text-align:center;">
-<span class="math inline">\(\surd\)</span>
-</td>
-<td style="text-align:left;">
-Augmented Calibration Weighting
-</td>
-<td style="text-align:left;">
-</td>
-</tr>
-<tr>
-<td style="text-align:left;">
-CfAIPW
-</td>
-<td style="text-align:center;">
-<span class="math inline">\(\surd\)</span>
-</td>
-<td style="text-align:left;">
-Conformal Augmented Inverse Propensity Weighting
-</td>
-<td style="text-align:left;">
-</td>
-</tr>
-<tr>
-<td style="text-align:left;">
-CfACW
-</td>
-<td style="text-align:center;">
-<span class="math inline">\(\surd\)</span>
-</td>
-<td style="text-align:left;">
-Conformal Augmented Calibration Weighting
-</td>
-<td style="text-align:left;">
-</td>
-</tr>
-</tbody>
-</table>
-<p><br><br></p>
-</div>
 <div id="output" class="section level3">
 <h3>Output</h3>
 <p>The value object returned is an S3 object of class
@@ -1422,111 +1669,6 @@ Execution times for each stage of the procedure.
 </table>
 </div>
 </div>
-<div id="compute_ada_gamma" class="section level2">
-<h2><code>compute_ada_gamma()</code></h2>
-<p>Adaptively determines the threshold (<span class="math inline">\(\gamma\)</span>) to minimize the mean squared
-error when performing Conformal Selective Borrowing.</p>
-<div id="usage-structure-2" class="section level3">
-<h3>Usage Structure</h3>
-<pre class="r"><code>compute_ada_gamma(data.rct, data.ec,
-                  outcome.type = c(&quot;cont&quot;, &quot;bin&quot;),
-                  gamma.grid = seq(0.0, 1.0, by = 0.1),
-                  n.rep.gamma = 10L,
-                  n.cores = 1L,
-                  ...)</code></pre>
-<table class="table" style="margin-left: auto; margin-right: auto;">
-<thead>
-<tr>
-<th style="text-align:left;">
-Input
-</th>
-<th style="text-align:center;">
-Type
-</th>
-<th style="text-align:left;">
-Description
-</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td style="text-align:left;">
-data.rct
-</td>
-<td style="text-align:center;">
-dataInput
-</td>
-<td style="text-align:left;">
-The value object returned by <code>dataInput()</code> detailing the data
-and models for the RCT data set.
-</td>
-</tr>
-<tr>
-<td style="text-align:left;">
-data.ec
-</td>
-<td style="text-align:center;">
-dataInput
-</td>
-<td style="text-align:left;">
-The value object returned by <code>dataInput()</code> detailing the data
-and models for the EC data set.
-</td>
-</tr>
-<tr>
-<td style="text-align:left;">
-outcome.type
-</td>
-<td style="text-align:center;">
-character
-</td>
-<td style="text-align:left;">
-The type of outcome, either continuous (‘cont’) or binary (‘bin’)
-</td>
-</tr>
-<tr>
-<td style="text-align:left;">
-gamma.grid
-</td>
-<td style="text-align:center;">
-numeric vector
-</td>
-<td style="text-align:left;">
-The grid of potential gamma values to search over.
-</td>
-</tr>
-<tr>
-<td style="text-align:left;">
-n.rep.gamma
-</td>
-<td style="text-align:center;">
-integer
-</td>
-<td style="text-align:left;">
-The the number of resampling iterations for estimating the MSE given a
-certain gamma.
-</td>
-</tr>
-<tr>
-<td style="text-align:left;">
-n.cores
-</td>
-<td style="text-align:center;">
-integer
-</td>
-<td style="text-align:left;">
-The number of cores to use. If 1, no parallelization is used.
-</td>
-</tr>
-</tbody>
-</table>
-</div>
-<div id="outputs" class="section level3">
-<h3>Outputs</h3>
-<p>A numeric value representing the selected gamma that minimizes the
-empirical MSE.</p>
-</div>
-</div>
 <div id="examples" class="section level2 tabset">
 <h2 class="tabset">Examples</h2>
 <div id="from-git" class="section level3">
@@ -1537,18 +1679,16 @@ empirical MSE.</p>
  # 1234,
   compute_ada_gamma(data_objects[[1L]], data_objects[[2L]], n.rep.gamma = 10)</code></pre>
 <pre><code>Warning: executing %dopar% sequentially: no parallel backend registered</code></pre>
-<pre><code>Loading required package: foreach</code></pre>
-<pre><code>Loading required package: rngtools</code></pre>
 <pre><code>For gamma_sel = 0, MSE = 0.0449750170739772</code></pre>
-<pre><code>For gamma_sel = 0.1, MSE = 0.010810672727486</code></pre>
-<pre><code>For gamma_sel = 0.2, MSE = 0.00913946845302195</code></pre>
+<pre><code>For gamma_sel = 0.1, MSE = 0.0107186111488384</code></pre>
+<pre><code>For gamma_sel = 0.2, MSE = 0.0103859499055249</code></pre>
 <pre><code>For gamma_sel = 0.3, MSE = 0.0498959329910026</code></pre>
-<pre><code>For gamma_sel = 0.4, MSE = 0.0176995738561733</code></pre>
-<pre><code>For gamma_sel = 0.5, MSE = 0.0635887451645463</code></pre>
+<pre><code>For gamma_sel = 0.4, MSE = 0.0178230782682949</code></pre>
+<pre><code>For gamma_sel = 0.5, MSE = 0.0612222472786296</code></pre>
 <pre><code>For gamma_sel = 0.6, MSE = 0.0251356639163299</code></pre>
 <pre><code>For gamma_sel = 0.7, MSE = 0.0478824178217839</code></pre>
-<pre><code>For gamma_sel = 0.8, MSE = 0.0464105575232368</code></pre>
-<pre><code>For gamma_sel = 0.9, MSE = 0.0280513845730753</code></pre>
+<pre><code>For gamma_sel = 0.8, MSE = 0.0488843615536598</code></pre>
+<pre><code>For gamma_sel = 0.9, MSE = 0.0301380087732577</code></pre>
 <pre><code>For gamma_sel = 1, MSE = 0.0363374604134898</code></pre>
 <pre class="r"><code>#)
 

@@ -1,34 +1,306 @@
 ---
-title: "intFRE"
+title: "intFRT"
 author: "Ke Zhu and Shannon T. Holloway"
 date: "`r Sys.Date()`"
-output: html_document
+output: 
+  html_document:
+    mathjax: "default"
 ---
 
 ```{r setup, include=FALSE}
-knitr::opts_chunk$set(echo = TRUE, comment = NA)
+knitr::opts_chunk$set(echo = TRUE, comment = NA, cache = TRUE)
 library(intFRTKe)
 library(knitr)
 ```
 
 # {.tabset}
 
-## Theory
+## Introduction
 
-Can probably just limit this to the Conformal estimator. The goal is for 
-someone who is not terribly theory savvy to be able to link the key components
-of the estimator to the inputs of the function and understand what they set or
-influence. Immediately, I'm we need to make sure the cf.control and max.r are
-covered as well as where the model specifications come into play. Think at
-the level of a graduate student with no real-world analysis experience :-)
+Randomized controlled trials (RCTs) are the gold standard for causal inference 
+but may lack power because of small populations in rare diseases and limited 
+participation in common diseases due to equipoise concerns. Hybrid controlled 
+trials, which integrate external controls (ECs) from historical studies or 
+large observational data can improve statistical efficiency. However, 
+non-randomized ECs can introduce biases and inflate 
+the type I error rate, especially when the RCT sample size is small. 
 
-Ultimately, I will need to bring the rest of the doc's notation in line with
-what you use here so it is will be easier for a user to link input -> estimator
-choices.
+To address this, {cite} introduced a Fisher randomization test (FRT) that 
+combines data from the RCT and EC into a more efficient test statistic. The
+test keeps the risk of a false positive under control, even when EC data may be
+confounded. However, borrowing ECs that are biased can reduce the power of the
+test. To address this, they suggested a method called conformal selective borrowing 
+(CSB), which allows for borrowing only from the most "similar" ECs. 
+
+This estimator is the centerpiece of this package. It is a flexible, doubly robust 
+estimator that enables selective borrowing from ECs, balancing efficiency gains 
+with protection against bias.
+
+An adaptive procedure is also included to help determine the best threshold 
+for selecting ECs. This procedure minimizes errors in estimation and increases 
+the power of the FRT.
+
+### Causal Inference Framework for Hybrid Controlled Trials (HCT)
+
+#### Problem Setup
+
+##### Estimand
+
+The quantity of interest is the average treatment effect in the RCT population,
+defined in the potential outcomes framework as
+$$
+\tau = \mathbb{E}\{Y(1) - Y(0) \mid S = 1\},
+$$
+where $Y(1)$ and $Y(0)$ are the potential outcomes under treatment and control, 
+respectively, and $S = 1$ denotes belonging to the RCT population. Since  
+$$
+\tau = \theta_1 - \theta_0,
+$$
+where  
+$$
+\theta_a = \mathbb{E}\{Y(a) \mid S = 1\}, \quad a = 0, 1,
+$$
+we focus on estimating each $\theta_a$, then plug in to estimate $\tau$. This framework also allows for estimating more general contrasts beyond the difference between $\theta_1$ and $\theta_0$, though we focus on $\tau$ here for simplicity.
+  
+##### Data
+
+The data at our disposal to estimate $\theta_a$ can be
+summarized as follows: $\{Y_i, X_i, A_i\}_{i=1}^n$, where
+$Y$ is the observed outcome, $X$ are baseline covariates, i.e., measured confounders,
+and $A$ is the assigned treatment. In the realm of hybrid controlled trials,
+we have two sources of these data: 1) the RCT, where units are randomized to
+$A=1$ (treated, $n_1$ units) or $A = 0$ (control, $n_0$ units); and 2) the
+EC, where $A \equiv 0$ always. To denote these two data sources, we adopt the
+notation $S$, where 
+
+- RCT data: $\mathcal{R} = \{i : S_i = 1\}$, with size $n_\mathcal{R} = |\mathcal{R}|$
+- External Control (EC) data: $\mathcal{E} = \{i : S_i = 0\}$, with size $n_\mathcal{E} = |\mathcal{E}|$  
+
+
+<br><br>
+
+##### Assumptions
+
+To estimate $\tau$ under the potential outcome framework and within a hybrid
+design, we require the following assumptions:
+
+STH: Have we defined e(X) yet?
+
+- **Assumption 1** (Identification in the RCT Population, Held by RCT Design):  
+  - (Consistency): $Y = A Y(1) + (1 - A) Y(0)$, i.e., the observed outcome for units
+  that received treatment $A$ is the same as their potential outcome for that treatment.
+  - (Overlap): $0 < e(x) < 1$ for all $x$ such that $f_{X|S}(x \mid 1) > 0$, 
+  where $f_{X|S}(x \mid s)$ is the conditional density of $X$. 
+  This means there must be some overlap in the covariate
+  distributions between the RCT and EC groups for each covariate $x$.
+  - (Unconfoundedness): $Y(a) \perp A \mid (X, S = 1)$ for $a = 0, 1$. Once we 
+  control for the covariates $X$, and knowing that we are in the RCT group, 
+  the potential outcome $Y(a)$ does not depend on the treatment assignment $A$.
+
+- **Assumption 2** (Mean Exchangeability of ECs, Relaxed by Conformal Selective Borrowing):
+$$
+\mathbb{E}\{Y(0)\mid X,S=0\}=\mathbb{E}\{Y(0)\mid X,S=1\}.
+$$
+This assumption states that, on average, the potential outcome when no 
+treatment is applied ($Y(0)$) should be the same for both the EC group and the 
+RCT group, after adjusting for the covariates $X$. This allows us to borrow 
+information from the EC group, making it useful for improving statistical 
+efficiency, but the assumption is relaxed by Conformal Selective Borrowing 
+(CSB) to account for differences across the groups.
+
+<br><br>
+
+## Estimators
+
+STH: It is probably "too far" but throwing it out in case your are inspired :-)
+It would be great if we could provide a
+sentence or two about the short-comings of each estimator -- kind of build to
+the core estimator of the package highlighting aspects that overcome by
+the new method. It doesn't haven't to be much, just something that kind of
+high-level compares these estimators to one another. 
+
+To support a thorough understanding and practical use of the FRT estimator, 
+we begin with simpler estimators that provide helpful benchmarks. These include methods that 
+rely only on RCTs as well as naive estimators that borrow unadjusted 
+information from external controls. All estimators are implemented in the 
+package, making it easy to compare their behavior in different scenarios.
+
+Readers mainly interested in applying the methods may skip the mathematical
+details and focus on the usage examples provided in the subsequent tabs.
+
+<br><br>
+
+### RCT-only Analysis
+
+STH: should $\hat{e}(X)$ == the estimated propensity score under an assumed model fit using RCT data.
+
+- Additional Notation
+  - Propensity score: $e(X) = \mathbb{P}(A = 1 \mid X, S = 1)$  
+  - $\hat{e}(X)$: estimated propensity score model in RCT
+  - Outcome model: $\mu_a(X) = \mathbb{E}\{Y(a) \mid X, S = 1\}$  
+  - $\hat{\mu}_{a,\mathcal{R}}(X)$: outcome model fitted using RCT data only
+
+- No Borrowing Difference-in-Means, `method = "NbUnadj"`  
+$$
+\hat{\theta}_{1,\text{NbUnadj}} = \frac{1}{n_1} \sum_{i=1}^n S_i A_i Y_i,
+$$
+$$
+\hat{\theta}_{0,\text{NbUnadj}} = \frac{1}{n_0} \sum_{i=1}^n S_i (1 - A_i) Y_i.
+$$
+
+- No Borrowing Augmented Inverse Propensity Weighting, `method = "NbCovAdj"`  
+$$
+\hat{\theta}_{1,\text{NbCovAdj}} = \frac{1}{n_\mathcal{R}} \sum_{i=1}^n 
+S_i \left[
+      \hat{\mu}_{1,\mathcal{R}}(X_i) 
+      + \frac{A_i}{\hat{e}(X_i)} \left\{Y_i - \hat{\mu}_{1,\mathcal{R}}(X_i)\right\}
+\right],
+$$
+$$
+\hat{\theta}_{0,\text{NbCovAdj}} = \frac{1}{n_\mathcal{R}} \sum_{i=1}^n 
+S_i \left[
+      \hat{\mu}_{0,\mathcal{R}}(X_i) 
+      + \frac{1 - A_i}{1 - \hat{e}(X_i)} \left\{Y_i - \hat{\mu}_{0,\mathcal{R}}(X_i)\right\}
+\right].
+$$
+
+
+#### EC Borrowing with/without Adjusting Covariate Shift
+
+As external treatment is not available, we continue to use $\hat{\theta}_{1,\text{NbCovAdj}}$ and focus on different estimators for $\theta_0$.
+
+- Additional Notation  
+  - Sampling score: $\pi(X) = \mathbb{P}(S = 1 \mid X)$  
+  - $\hat{\pi}(X)$: estimated sampling score  
+  - Variance ratio: $r(X) = \frac{\mathbb{V}\{Y(0) \mid X, S = 1\}}{\mathbb{V}\{Y(0) \mid X, S = 0\}}$  
+  - $\hat{r}(X)$: estimated variance ratio  
+  - $\hat{\mu}_{0,\mathcal{R}+\mathcal{E}}(X)$: outcome model fitted using pooled RCT and EC data
+
+- Naive Pooling (no covariate shift adjustment, not recommended), `method = "Naive"`  
+  $$
+  \hat{\theta}_{0,\text{Naive}} = \frac{1}{n} \sum_{i=1}^n 
+  \left[
+    \hat{\mu}_{0,\mathcal{R}+\mathcal{E}}(X_i) 
+    + \frac{1 - A_i}{1 - \hat{e}(X_i)} \left\{Y_i - \hat{\mu}_{0,\mathcal{R}+\mathcal{E}}(X_i)\right\}
+  \right].
+  $$
+
+- Outcome Modeling, `method = "OM"`  
+  $$
+  \hat{\theta}_{0,\text{OM}} = \frac{1}{n_\mathcal{R}} \sum_{i=1}^n 
+  S_i \hat{\mu}_{0,\mathcal{R}+\mathcal{E}}(X_i).
+  $$
+
+- Inverse Propensity (Sampling) Score Weighting, `method = "IPW"`  
+  $$
+  \hat{\theta}_{0,\text{IPW}} = \frac{1}{n_\mathcal{R}} \sum_{i=1}^n 
+  \frac{S_i(1-A_i) + (1-S_i)\hat{r}(X_i)}{\hat{\pi}(X_i) \{1 - \hat{e}(X_i)\} + \{1 - \hat{\pi}(X_i)\} \hat{r}(X_i)} \hat{\pi}(X_i) Y_i.
+  $$
+
+- Stabilized Inverse Propensity (Sampling) Score Weighting, `method = "sIPW"`  
+  $$
+  \hat{\theta}_{0,\text{sIPW}} = \frac{1}{\sum_{i=1}^n w_i} \sum_{i=1}^n w_i Y_i,
+  $$
+  where  
+  $$
+  w_i = \frac{1}{n_\mathcal{R}} \cdot \frac{S_i(1 - A_i) + (1 - S_i) \hat{r}(X_i)}{\hat{\pi}(X_i) \{1 - \hat{e}(X_i)\} + \{1 - \hat{\pi}(X_i)\} \hat{r}(X_i)} \hat{\pi}(X_i).
+  $$
+
+- Calibration Weighting, `method = "CW"`  
+  $$
+  \hat{\theta}_{0,\text{CW}} = \frac{1}{n_\mathcal{R}} \sum_{i=1}^n 
+  \frac{S_i(1 - A_i) + (1 - S_i) \hat{r}(X_i)}{\hat{q}(X_i) \{1 - \hat{e}(X_i)\} + \hat{r}(X_i)} \hat{q}(X_i) Y_i,
+  $$
+  where $\hat{q}(X)$ is the estimated density ratio $q(X) = \pi(X) / \{1 - \pi(X)\}$ using entropy balancing (via the `WeightIt` package).
+
+- Augmented Inverse Propensity Weighting, `method = "AIPW"`  
+  $$
+  \hat{\theta}_{0,\text{AIPW}} = \frac{1}{n_\mathcal{R}} \sum_{i=1}^n 
+  \left[
+    S_i \hat{\mu}_{0,\mathcal{R}+\mathcal{E}}(X_i) +
+    \frac{S_i(1 - A_i) + (1 - S_i) \hat{r}(X_i)}{\hat{\pi}(X_i) \{1 - \hat{e}(X_i)\} + \{1 - \hat{\pi}(X_i)\} \hat{r}(X_i)} \hat{\pi}(X_i) \left\{Y_i - \hat{\mu}_{0,\mathcal{R}+\mathcal{E}}(X_i)\right\}
+  \right].
+  $$
+
+- Augmented Calibration Weighting, `method = "ACW"`  
+  $$
+  \hat{\theta}_{0,\text{ACW}} = \frac{1}{n_\mathcal{R}} \sum_{i=1}^n 
+  \left[
+    S_i \hat{\mu}_{0,\mathcal{R}+\mathcal{E}}(X_i) +
+    \frac{S_i(1 - A_i) + (1 - S_i) \hat{r}(X_i)}{\hat{q}(X_i) \{1 - \hat{e}(X_i)\} + \hat{r}(X_i)} \hat{q}(X_i) \left\{Y_i - \hat{\mu}_{0,\mathcal{R}+\mathcal{E}}(X_i)\right\}
+  \right].
+  $$
+
+
+### Conformal Selective Borrowing (CSB) for Mitigating Hidden Bias
+
+Even after adjusting for covariate shift (selection bias) in ECs using weighting or matching on measured confounders, hidden biases (violations of Assumption 2) may still persist in ECs due to:
+
+- unmeasured confounding  
+- lack of concurrency  
+- measurement error  
+- outcome validity issues
+
+The conditional outcome bias collectively captures these biases:
+$$
+b_j = Y_j - \mathbb{E}\{Y(0) \mid X, \text{RCT}\}, \quad j \in \text{EC}.
+$$
+
+Motivated by real data scenarios where some ECs are biased ($b_j \neq 0$) while others are not ($b_j = 0$), we aim to borrow comparable ECs for efficiency gains while avoiding bias selectively. To achieve this, we individually test the conditional outcome comparability $b_j = 0$ for *each external control* using conformal $p$-values.
+
+1. **Split the RCT controls** into a calibration set ${C}_1$ and a training set ${C} \setminus {C}_1$.
+
+2. **Train a predictive model** $\hat{f}_{-{C}_1}(x)$ on the training set ${C} \setminus {C}_1$ to predict outcomes for comparable ECs.
+
+3. **Compute the conformal score** (using absolute residuals) for each EC unit $j$:
+$$
+s_j = |Y_j - \hat{f}_{-{C}_1}(X_j)|.
+$$
+
+4. **Calibrate the score** using the calibration set ${C}_1$:
+$$
+p_j = \frac{\sum_{i \in {C}_1} \mathbb{I}(s_i \geq s_j) + 1}{|{C}_1| + 1}.
+$$
+
+You can further customize this procedure with the `cf.control` argument:
+
+- Use cross-validation plus (`type = "cv+"`) instead of split conformal (`type = "split"`) to improve efficiency in distinguishing between biased and unbiased ECs.
+- Use conformal quantile regression (`score = "CQR"`) instead of absolute residuals (`score = "AR"`), which is better suited for heavy-tailed outcome distributions.
+
+After obtaining the $p_j$ for each EC, larger values indicate ECs that should be borrowed, while smaller values suggest they should not. But how do we determine the selection threshold $\gamma$? The key idea is to minimize the empirical MSE of a class of CSB AIPW estimators $\hat{\tau}_{\gamma}$, indexed by $\gamma$, using `compute_ada_gamma()`.
+
+We then apply the data-adaptive threshold $\hat{\gamma}$ to select ECs:  
+$$
+\hat{\mathcal{E}} = \{j \in \mathcal{E} : p_j \geq \hat{\gamma}\}.
+$$  
+By replacing $\mathcal{E}$ with $\hat{\mathcal{E}}$ in $\hat{\theta}_{0,\text{AIPW}}$ and $\hat{\theta}_{0,\text{ACW}}$, we obtain the conformal variants $\hat{\theta}_{0,\text{CfAIPW}}$ and $\hat{\theta}_{0,\text{CfACW}}$, implemented by setting `method = "CfAIPW"` or `method = "CfACW"` in `ec_borrowing()`.
+
+
+
+### Fisher Randomization Test (FRT)
+
+In addition to the estimator $\hat{\tau}_{\hat{\gamma}}$ and its asymptotic inference results, another key feature of `intFRT` is the Fisher Randomization Test, which provides finite-sample exact type I error control for testing the sharp null hypothesis:
+$$
+H_0: Y_i(0) = Y_i(1), \quad \forall i \in \text{RCT}.
+$$
+
+1. **Test statistic:** Determine a test statistic (e.g., `method = "CfAIPW"`) and compute its value under the observed assignment, $T(\boldsymbol{A}^{\rm obs})$.
+
+2. **Analyze as you randomize:**  
+   - For RCT patients, generate random assignments $A_i^b$ according to the original randomization scheme.  
+   - For EC units, keep $A_i^b \equiv 0$ since their treatment status remains fixed during randomization.  
+   - Repeat the randomization $B$ times and calculate $T(\boldsymbol{A}^b)$.  
+   - Key reminder: if using $\hat{\theta}_{0,\text{CfAIPW}}$, the selected EC set $\hat{\mathcal{E}}$ will change with $\boldsymbol{A}^b$ to accommodate selection uncertainty.  
+
+3. **Compute the Fisher $p$-value:** Calculate the proportion of $T(\boldsymbol{A}^b)$ values that are at least as extreme as $T(\boldsymbol{A}^{\rm obs})$:  
+$$
+\hat{p}^{\rm FRT} = \frac{\sum_{b=1}^B \mathbb{I}\{T(\boldsymbol{A}^b) \geq T(\boldsymbol{A}^{\rm obs})\} + 1}{B + 1}.
+$$
+
 
 ## Data
 
-Provided with the package is a simple toy data set to facilitate examples, `intFRTToy`.
+The package provides a simple toy data set, `intFRTToy`, for illustration.
 
 ```{r load_data}
 data("intFRTToy", package = "intFRTKe")
@@ -92,7 +364,7 @@ For each $i = 1, \dots, n$:
 5. **Introduce Bias in EC Dataset:**  
    - If $i \geq n_{\text{RCT}} + \frac{1}{2} n_{\text{EC}}$, adjust the control outcome: $Y(0) \leftarrow Y(0) - 10$
    
-The data generating code is provided in the package as an un-exported function;
+The data-generating code is provided in the package as an unexported function;
 it can be accessed using View(intFRT:::.generateToyData).
 </details>
 
@@ -104,7 +376,7 @@ The estimators implemented by `intFRT` are often complex, requiring specificatio
 several models. To facilitate this input requirement, a data preprocessing tool
 is provided, `dataInput()`. Though it is strongly encouraged that this function
 be used to create the required input for analysis, it is not required and can
-be created by the user manually. See Value Object Tab for details if the required structure.
+be created by the user manually. See Value Object Tab for details of the required structure.
 
 <br><br>
 
@@ -157,8 +429,8 @@ the model has been augmented to include the minimum treatment effect term.
 This convenience function is used across multiple packages, many of which 
 require outcome models to include a treatment effect. 
 
-The Fisher Randomization Test and Conformal Selective Borrowing 
-estimator uses only the main effects component of the outcome model, so this
+All of the estimators implemented in the package use only the main effects 
+component of the outcome model, so this
 augmentated term is extraneous to the estimator.
 </div>
 <br><br>
@@ -212,12 +484,42 @@ the outcome, treatment, and design matrix of the EC data.
 
 <br><br>
 
+## `compute_ada_gamma()` 
+
+Adaptively determines the threshold ($\gamma$) to minimize the
+mean squared error when performing Conformal Selective Borrowing.
+
+### Usage Structure
+
+```{r eval = FALSE}
+compute_ada_gamma(data.rct, data.ec,
+                  outcome.type = c("cont", "bin"),
+                  gamma.grid = seq(0.0, 1.0, by = 0.1),
+                  n.rep.gamma = 10L,
+                  n.cores = 1L,
+                  ...)
+```
+
+```{r echo = FALSE}
+df <- data.frame("Input" = c("data.rct", "data.ec", "outcome.type", "gamma.grid", 
+                             "n.rep.gamma", "n.cores"),
+                 "Type" = c("dataInput", "dataInput", "character", "numeric vector", "integer", "integer"),
+                 "Description" = c("The value object returned by `dataInput()` detailing the data and models for the RCT data set.",
+                                   "The value object returned by `dataInput()` detailing the data and models for the EC data set.",
+                                   "The type of outcome, either continuous ('cont') or binary ('bin')",
+                                   "The grid of potential gamma values to search over.",
+                                   "The number of resampling iterations for estimating the MSE given a certain gamma.",
+                                   "The number of cores to use. If 1, no parallelization is used."))
+kable(df, align = c("l", "c", "l")) |> kableExtra::kable_styling()
+```
+
+### Outputs
+
+A numeric value representing the selected gamma that minimizes the empirical MSE.
+
 ## `ec_borrow()` {.tabset}
 
-The primary analysis tool of the `intFRT` package is `ec_borrow()`, which
-implements not only the Fisher randomization tests (FRT) and Conformal
-Selective Borrowing (CSB) in hybrid controlled trials estimator but also several
-classic external control borrowing estimators. 
+The primary analysis tool of the `intFRT` package is `ec_borrow()`, which implements both Conformal Selective Borrowing (CSB) and Fisher Randomization Tests (FRT) for hybrid controlled trial estimators and several classic external control borrowing estimators.
 
 ### Usage Structure
 
@@ -249,7 +551,7 @@ df <- data.frame("Input" = c("data.rct", "data.ec", "outcome.type", "method",
                                    "The estimator to use. See 'Estimators' tab for details.",
                                    "The classification or regression model to use to estimate the main effects model.",
                                    "The classification or regression model to use to estimate the propensity score model.",
-                                   "The number of randomization for the Fisher randomization test.",
+                                   "The number of randomizations for the Fisher randomization test.",
                                    "The number of bootstrap samples for computing standard errors.",
                                    "The conformal selective borrowing threshold.",
                                    "Conformal procedure control variables",
@@ -259,58 +561,6 @@ df <- data.frame("Input" = c("data.rct", "data.ec", "outcome.type", "method",
                                    "The number of cores to use. If 1, no parallelization is used."))
 kable(df, align = c("l", "c", "l")) |> kableExtra::kable_styling()
 ```
-
-### Estimators
-
-There are x estimators available through `ec_borrow()`. For convenience,
-we will define the following notation:
-
-- $C_{RCT}$ denotes the participants in RCT with $A_i = 0$
-- $T$ denotes the participants in RCT with $A_i = 1$
-- $C_{EC}$ denotes the participants in EC
-- $C = (C_{RCT}, C_{EC})$
-- $n_1 = \sum_{i \in T} 1$
-- $n_0 = \sum_{i \in C} 1$
-
-Because the theory tab is currently limited to only the conformal estimators,
-I thought it would be "nice" to explicitly detail the expressions for the
-other estimators. My brain quit working shortly after starting this, so 
-please fix whatever I got wrong and add whatever you think would be helpful.
-
-It might be easier to do this as equations rather than a table...
-
-```{r echo = FALSE}
-df <- data.frame("Estimator" = c("NoDiM", "NoAIPW", "Naive", "OM", "IPW", "sIPW",
-                                 "CW", "AIPW", "ACW", "CfAIPW", "CfACW"),
-                 "Borrows From EC" = c("", "", "$\\surd$", "$\\surd$", "$\\surd$", "$\\surd$", "$\\surd$", "$\\surd$", "$\\surd$", "$\\surd$", "$\\surd$" ),
-                 "Long Name" = c("Difference in Means",
-                                 "Augmented Inverse Propensity Weighting",
-                                 "Naive",
-                                 "Outcome Modeling",
-                                 "Inverse Propensity Weighting",
-                                 "Stable Inverse Propensity Weighting",
-                                 "Calibration Weighting",
-                                 "Augmented Inverse Propensity Weighting",
-                                 "Augmented Calibration Weighting",
-                                 "Conformal Augmented Inverse Propensity Weighting",
-                                 "Conformal Augmented Calibration Weighting"),
-                 "Eq" = c("$\\widehat{\\tau}_{DiM} = \\bar{Y}_1 - \\bar{Y}_0$",
-                          "$\\widehat{\\mu}_{AIPW} = \\frac{1}{n} \\sum_{i=1}^{n} \\left[ \\frac{A_i}{\\widehat{e}(X_i)} \\left( Y_i - \\widehat{Y}_i(1) \\right) + \\frac{1 - A_i}{1 - \\widehat{e}(X_i)} \\left( Y_i - \\widehat{Y}_i(0) \\right) \\right]$",
-                          "$\\widehat{\\tau}_{\\text{naive}} = \\frac{1}{n_1} \\sum_{i \\in T} Y_i - \\frac{1}{n_0} \\sum_{i \\in C} Y_i$",
-                          "$\\widehat{\\tau}_{\\text{OM}} = \\frac{1}{n_1} \\sum_{i \\in T} \\left( Y_i - \\widehat{m}_1(X_i) \\right) - \\frac{1}{n_0} \\sum_{i \\in C} \\left( Y_i - \\widehat{m}_0(X_i) \\right) \\\\$ $\\widehat{m}_0(X_i)$ fit using C; $\\widehat{m}_1(X_i)$ fit using T",
-                          "$\\widehat{\\tau}_{\\text{IPW}} = \\frac{1}{n_1} \\sum_{i \\in T} \\frac{Y_i}{\\widehat{p}(X_i)} - \\frac{1}{n_0} \\sum_{i \\in C} \\frac{Y_i}{1 - \\widehat{p}(X_i)}\\\\$ $\\widehat{p}(X_i)$ fit using RCT data ",
-                          "$\\widehat{\\tau}_{\\text{IPW}} = \\frac{1}{n_1} \\sum_{i \\in T} \\frac{Y_i (1 - \\widehat{p}(X_i))}{\\widehat{p}(X_i)} - \\frac{1}{n_0} \\sum_{i \\in C} \\frac{Y_i \\widehat{p}(X_i)}{1 - \\widehat{p}(X_i)}\\\\$ $\\widehat{p}(X_i)$ fit using RCT data",
-                          "$\\widehat{\\tau}_{\\text{CW}} = \\frac{1}{n_1} \\sum_{i \\in T} \\frac{Y_i}{\\widehat{p}(X_i)} - \\frac{1}{n_0} \\sum_{i \\in C} \\frac{Y_i}{1 - \\widehat{p}(X_i)} \\cdot \\frac{\\widehat{p}(X_i)}{1 - \\widehat{p}(X_i)}$",
-                          "",
-                          "",
-                          "",
-                          ""))
-
-kable(df, align = c("l", "c", "l"), col.names = c("Estimator", "Borrows from EC", "Long Name", "Expression"), escape = FALSE) |> 
-  kableExtra::kable_styling(protect_latex = TRUE, bootstrap_options = c("striped", "bordered"))
-```
-
-<br><br>
 
 ### Output
 
@@ -329,37 +579,7 @@ kable(df, escape = FALSE) |>
   kableExtra::kable_styling(protect_latex = TRUE, bootstrap_options = c("striped", "bordered"))
 ```
 
-## `compute_ada_gamma()` 
 
-Adaptively determines the threshold ($\gamma$) to minimize the
-mean squared error when performing Conformal Selective Borrowing.
-
-### Usage Structure
-
-```{r eval = FALSE}
-compute_ada_gamma(data.rct, data.ec,
-                  outcome.type = c("cont", "bin"),
-                  gamma.grid = seq(0.0, 1.0, by = 0.1),
-                  n.rep.gamma = 10L,
-                  n.cores = 1L,
-                  ...)
-```
-
-```{r echo = FALSE}
-df <- data.frame("Input" = c("data.rct", "data.ec", "outcome.type", "gamma.grid", 
-                             "n.rep.gamma", "n.cores"),
-                 "Type" = c("dataInput", "dataInput", "character", "numeric vector", "integer", "integer"),
-                 "Description" = c("The value object returned by `dataInput()` detailing the data and models for the RCT data set.",
-                                   "The value object returned by `dataInput()` detailing the data and models for the EC data set.",
-                                   "The type of outcome, either continuous ('cont') or binary ('bin')",
-                                   "The grid of potential gamma values to search over.",
-                                   "The the number of resampling iterations for estimating the MSE given a certain gamma.",
-                                   "The number of cores to use. If 1, no parallelization is used."))
-kable(df, align = c("l", "c", "l")) |> kableExtra::kable_styling()
-```
-### Outputs
-
-A numeric value representing the selected gamma that minimizes the empirical MSE.
 
 ## Examples {.tabset}
 
