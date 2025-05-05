@@ -776,7 +776,6 @@ withCallingHandlers(
   }
 )
 
-# Display as a single HTML block
 cat("<pre>", paste(all_output, collapse = "\n"), "</pre>")
 ```
 
