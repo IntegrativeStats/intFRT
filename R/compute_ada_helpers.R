@@ -10,7 +10,7 @@
   n_rct <- nrow(data.rct$X)
   n_full <- nrow(data.ec$X) + n_rct
   g <- NULL
-  print("HERE")
+
   est_grid <- foreach::foreach(g = gamma.grid, 
     .packages = "intFRTKe") %dorng% {
       
