@@ -141,6 +141,6 @@ test_that("compare original to new for a few cases", {
   expect_equal(new$CfAIPW$tau.hat, orig$res$est[1L])
   expect_equal(new$CfAIPW$sd.hat, orig$res$se[1L])
   expect_equal(new$CfAIPW$p.value, orig$res$p_value[1L])
-  expect_equal(new$"CfAIPW+FRT"$p.value, orig$res$p_value[2L])
+  expect_equal(unname(new$"CfAIPW+FRT"$p.value[2L]), orig$res$p_value[2L])
   
 })

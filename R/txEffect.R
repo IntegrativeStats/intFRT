@@ -71,3 +71,38 @@
   attr(d0, "ESS") <- .ess(w0)
   d0
 }
+
+.estOfInterest <- function(d1, d0, outcome.type) {
+
+  d1_hat <- mean(d1)
+  d0_hat <- mean(d0)
+  
+  if (outcome.type == "cont") {
+    tau_hat <- d1_hat - d0_hat
+  } else {
+    tau_hat <- c("RD" = d1_hat - d0_hat,
+                 "RR" = d1_hat / d0_hat,
+                 "OR" = {d1_hat / (1.0 - d1_hat)} / {d0_hat / (1.0 - d0_hat)})
+  }
+  tau_hat
+}
+
+.seOfInterest <- function(d1, d0, tau.hat, n.rct, n.ec) {
+
+  if (length(tau.hat) == 1L) {
+    se_i <- d1 - d0
+    se <- sum({d1 - d0 - tau.hat}^2) |> sqrt()
+  } else {
+    d1_hat <- mean(d1)
+    d0_hat <- mean(d0)
+    S <- c(rep(1.0, n.rct), rep(0.0, n.ec)) * (n.rct + n.ect)/n.rct
+    se_i <- cbind("RD" = d1 - d0 - S * tau.hat[1L],
+                  "RR" = {d1 - d0 * tau.hat[2L]} / d0_hat,
+                  "OR" = (1.0 - d0_hat) / d0_hat * {
+                    {d1 - S * d1_hat} / {1.0 - d1_hat}^2 - 
+                      {d0 - S * d0_hat} / {1.0 - d0_hat}^2 * tau.hat[3L]})
+    se <- apply(se_i, 2L, function(x) sum({x - mean(x)}^2))
+    
+  }
+  se
+}

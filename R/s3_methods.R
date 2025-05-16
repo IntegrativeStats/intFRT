@@ -82,7 +82,9 @@ print.ecBorrow <- function(x, ...) {
     p.value = x[[method]]$p.value,
     n.sel = x[[method]]$n.sel,
     ess.sel = x[[method]]$ess.sel,
-    FRT_p.value = x[[paste0(method, "+FRT")]]$p.value
+    FRT_p.value.lower = x[[paste0(method, "+FRT")]]$p.value["lower"],
+    FRT_p.value = x[[paste0(method, "+FRT")]]$p.value["est"],
+    FRT_p.value.upper = x[[paste0(method, "+FRT")]]$p.value["upper"]
   )
   print(res_tibble)
 }

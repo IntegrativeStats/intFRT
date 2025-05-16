@@ -27,10 +27,11 @@
   )
   
   score_pred <- switch(cf.control$score,
-                       "AR" = .cfScore.AR(train, test, method = cf.control$method, ...),
-                       "localAR" = .cfScore.localAR(train, test, method = cf.control$method, ...),
+                       "stdAR" = .cfScore.localAR(train, test, method = cf.control$method, cfScore = cf.control$score, ...),
+                       "localAR" = .cfScore.localAR(train, test, method = cf.control$method, cfScore = cf.control$score, ...),
                        "CQR" = .cfScore.CQR(train, test, method = cf.control$method, tau = cf.control$tau, ...),
-                       "NN" = .cfScore.NN(train, test, k = cf.control$k, ...))
+                       "NN" = .cfScore.NN(train, test, k = cf.control$k, cfScore = cf.control$score, ...),
+                       .cfScore.general(train, test, method = cf.control$method, cfScore = cf.control$score, ...))
 
   score_test <- utils::head(score_pred, n.test)
   score_cal <- utils::tail(score_pred, n.cal)

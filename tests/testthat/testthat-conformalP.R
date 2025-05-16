@@ -259,8 +259,8 @@ test_that("`.conformalP_iteration()` returns expected errors", {
 })
 
 test_that("`.conformalP_iteration()` returns expected results with AR", {
-  cf_score <- .cfScore.AR(data_test, data_test, outcome.type = "cont",
-                          method = "glm")
+  cf_score <- .cfScore.general(data_test, data_test, outcome.type = "cont",
+                               method = "glm", cfScore = "AR")
 
   score_test <- cf_score[1L:450L]
   score_cal <- cf_score[451L:n]
@@ -279,7 +279,7 @@ test_that("`.conformalP_iteration()` returns expected results with AR", {
 
 test_that("`.conformalP_iteration()` returns expected results localAR", {
   cf_score <- .cfScore.localAR(data_test, data_test, outcome.type = "cont",
-                               method = "glm")
+                               method = "glm", cfScore = "localAR")
   
   score_test <- cf_score[1L:450L]
   score_cal <- cf_score[451L:n]
@@ -345,7 +345,7 @@ test_that("`.conformalP_iteration()` returns expected results NN", {
   
   cf_score <- withr::with_seed(
     123,
-    .cfScore.NN(data_test, data_test, k = 2))
+    .cfScore.NN(data_test, data_test, k = 2, cfScore = "NN"))
   
   score_test <- cf_score[1L:450L]
   score_cal <- cf_score[451L:n]

@@ -590,6 +590,7 @@ ec_borrow_orig <- function(
       )
 
       bias_ec <- ifelse(p_cf >= gamma_sel, 0, 1)
+
       if (sum(bias_ec == 0) < 5) {
         rct_aipw(dat, family, outcome_model, small_n_adj) %>%
           mutate(

@@ -34,11 +34,13 @@ estFun <- function(data.rct, ...) {
 #' @importFrom stats t.test
 #' @include dataInput.R
 #' @keywords internal
-estFun.NoBorrowDiM <- function(data.rct, ...) {
+estFun.NoBorrowDiM <- function(data.rct, outcome.type, ...) {
   
   stopifnot(
     "`data.rct` must be a dataInput object" = !missing(data.rct) && 
-      .isDIProcessed(data.rct)
+      .isDIProcessed(data.rct),
+    "`outcome.type` must be a character object" = !missing(outcome.type) &&
+      .isCharacterVector(outcome.type, 1L) && outcome.type %in% c("cont", "bin")
   )
   
   fit <- tryCatch(
@@ -53,10 +55,17 @@ estFun.NoBorrowDiM <- function(data.rct, ...) {
            "p.value" = NA_real_)
     })
 
-  fit <- fit[c("estimate", "stderr", "conf.int", "p.value")]
-  names(fit) <- c("tau.hat", "sd.hat", "ci", "p.value")
-  fit$tau.hat <- diff(fit$tau.hat) |> unname()
-  if (!is.na(fit$tau.hat)) fit$ci <- sort(-fit$ci)
+  tau_hat <- .estOfInterest(fit$estimate[2L], fit$estimate[1L], outcome.type)
+
+  if (outcome.type == "cont") {
+    fit <- fit[c("stderr", "conf.int", "p.value")]
+    names(fit) <- c("sd.hat", "ci", "p.value")
+    fit$tau.hat <- tau_hat |> unname()
+    if (!is.na(fit$tau.hat)) fit$ci <- sort(-fit$ci)
+    fit <- fit[c("tau.hat", "sd.hat", "ci", "p.value")]
+  } else {
+    fit <- list("tau.hat" = tau_hat)
+  }
   fit$ess.sel <- 0L
   fit$id.sel <- list(NULL)
 
@@ -167,9 +176,11 @@ estFun.BorrowOM <- function(data.rct, data.ec, ...) {
                              model.name = "mainName",
                              comp = TRUE)
   
-  d <- utils::head(m1$outcome.hat - m0$outcome.hat, nrow(data.rct$X))
-  
-  list("tau.hat" = mean(d),
+  tau_hat <- .estOfInterest(utils::head(m1$outcome.hat, nrow(data.rct$X)), 
+                            utils::head(m0$outcome.hat, nrow(data.rct$X)), 
+                            args$outcome.type)
+
+  list("tau.hat" = tau_hat,
        "ess.sel" = nrow(data.ec$X),
        "id.sel" = seq_len(nrow(data.ec$X)))
 }

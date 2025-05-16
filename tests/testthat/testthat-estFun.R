@@ -10,7 +10,7 @@ test_that("estFun.NoBorrowDiM returns expected errors", {
   dt <- data_rct
   dt$A <- dt$A[-1L]
   
-  expect_warning(out <- estFun.NoBorrowDiM(dt),
+  expect_warning(out <- estFun.NoBorrowDiM(dt, outcome.type = "cont"),
                  "unable to perform t-test for NoBorrowDiM estimating function\n\t")
 
   expect_equal(out, list("tau.hat" = NA_real_, "sd.hat" = NA_real_, 
@@ -30,7 +30,7 @@ test_that("estFun.NoBorrowDiM returns expected results", {
                    "p.value" = fit$p.value,
                    "ess.sel" = 0L,
                    "id.sel" = list(NULL))
-  expect_equal(estFun.NoBorrowDiM(data_rct),
+  expect_equal(estFun.NoBorrowDiM(data_rct, outcome.type = "cont"),
                expected)
 })
 
@@ -46,7 +46,7 @@ test_that("estFun.NoBorrowDiM returns expected results", {
                    "p.value" = fit$p.value,
                    "ess.sel" = 0L,
                    "id.sel" = list(NULL))
-  expect_equal(estFun.NoBorrowDiM(dt),
+  expect_equal(estFun.NoBorrowDiM(dt, outcome.type = "cont"),
                expected)
   
   original <- function(dat) {
@@ -68,7 +68,7 @@ test_that("estFun.NoBorrowDiM returns expected results", {
   
   org <- original(tibble(A = data_rct$A, Y = data_rct$Y, 
                          X = data_rct$X, S = rep(1.0, nrow(data_rct$X))))
-  cur <- estFun.NoBorrowDiM(data_rct)
+  cur <- estFun.NoBorrowDiM(data_rct, outcome.type = "cont")
   expect_equal(org$est, cur$tau.hat)
   expect_equal(org$se, cur$sd.hat)
   expect_equal(c(org$ci_l, org$ci_u), as.numeric(cur$ci))

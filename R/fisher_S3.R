@@ -3,38 +3,38 @@
 }
 
 #' @importFrom stats fisher.test
-.fisher.NoBorrowDiM <- function(data.rct, outcome.type, n.fisher, ...) {
-
-  stopifnot(
-    "`data.rct` must be a dataInput object" = !missing(data.rct) &&
-      .isDIProcessed(data.rct),
-    "`outcome.type` must be one of cont/bin" = !missing(outcome.type) &&
-      .isCharacterVector(outcome.type, 1L) && outcome.type %in% c("cont", "bin"),
-    "`n.fisher` must be an integer" = !missing(n.fisher) &&
-      .isIntegerVector(n.fisher, 1L) && n.fisher >= 0L
-  )
-  
-  if (n.fisher == 0L) { return(NULL) }
-  
-  if (outcome.type == "bin") {
-    
-    n_a0_y1 <- sum(data.rct$A == 0L & data.rct$Y == 1L)
-    n_a0_y0 <- sum(data.rct$A == 0L & data.rct$Y == 0L)
-
-    n_a1_y1 <- sum(data.rct$A == 1L & data.rct$Y == 1L)
-    n_a1_y0 <- sum(data.rct$A == 1L & data.rct$Y == 0L)
-    
-    fit <- matrix(c(n_a1_y1, n_a0_y1, n_a1_y0, n_a0_y0), 2L, 2L,
-                  dimnames = list(c("t", "c"), c("Event", "No Event"))) |> fisher.test()
-    
-    list("method" = paste0(class(data.rct)[1L], "+FRT"),
-         "p.value" = fit$p.value)
-  } else {
-    .fisher.default(data.rct, outcome.type = outcome.type, 
-                    n.fisher = n.fisher, ...)
-  }
-  
-}
+# .fisher.NoBorrowDiM <- function(data.rct, outcome.type, n.fisher, ...) {
+# 
+#   stopifnot(
+#     "`data.rct` must be a dataInput object" = !missing(data.rct) &&
+#       .isDIProcessed(data.rct),
+#     "`outcome.type` must be one of cont/bin" = !missing(outcome.type) &&
+#       .isCharacterVector(outcome.type, 1L) && outcome.type %in% c("cont", "bin"),
+#     "`n.fisher` must be an integer" = !missing(n.fisher) &&
+#       .isIntegerVector(n.fisher, 1L) && n.fisher >= 0L
+#   )
+#   
+#   if (n.fisher == 0L) { return(NULL) }
+#   
+#   if (outcome.type == "bin") {
+#     
+#     n_a0_y1 <- sum(data.rct$A == 0L & data.rct$Y == 1L)
+#     n_a0_y0 <- sum(data.rct$A == 0L & data.rct$Y == 0L)
+# 
+#     n_a1_y1 <- sum(data.rct$A == 1L & data.rct$Y == 1L)
+#     n_a1_y0 <- sum(data.rct$A == 1L & data.rct$Y == 0L)
+#     
+#     fit <- matrix(c(n_a1_y1, n_a0_y1, n_a1_y0, n_a0_y0), 2L, 2L,
+#                   dimnames = list(c("t", "c"), c("Event", "No Event"))) |> fisher.test()
+#     
+#     list("method" = paste0(class(data.rct)[1L], "+FRT"),
+#          "p.value" = fit$p.value)
+#   } else {
+#     .fisher.default(data.rct, outcome.type = outcome.type, 
+#                     n.fisher = n.fisher, ...)
+#   }
+#   
+# }
 
 #' @importFrom withr with_seed
 .fisher.default <- function(data.rct, data.ec, n.fisher, n.cores, est.result, seed = NULL, ...) {
@@ -59,7 +59,7 @@
     prog_bar <- progressr::progressor(along = seq_len(n.fisher))
     
     out_frt <- foreach::foreach(
-      i = seq_len(n.fisher), .packages = "intFRTKe") %dopar% {
+      i = seq_len(n.fisher), .packages = "intFRTKe", .combine = cbind) %dopar% {
         
         data_rct <- data.rct
         data_rct$A <- unname(withr::with_seed(seeds[i], sample(data.rct$A)))
@@ -72,17 +72,32 @@
       }
   })
   
-  out_frt <- unlist(out_frt)
-
-  if (length(out_frt) < n.fisher) {
-    warning("length(out_frt) is ", length(out_frt), " for ", class(data.rct)[1L], "+FRT")
+  if (ncol(out_frt) < n.fisher) {
+    warning("nrow(out_frt) is ", nrow(out_frt), " for ", class(data.rct)[1L], "+FRT")
   }
   if (any(is.na(out_frt))) {
     warning("There are ", sum(is.na(out_frt)), " NA in ", class(data.rct)[1L], "+FRT")
   }
-
+  
+  tmp_frt <- out_frt
+  tmp_frt[-1L, ] <- tmp_frt[-1L, ] - 1.0
+  tmp_est <- est.result$tau.hat
+  tmp_est[-1L] <- tmp_est[-1L] - 1.0
+  
+  count <- abs(out_frt) >= abs(tmp_est)
+  count_upper <- tmp_frt - tmp_est >= 0.0
+  count_lower <- tmp_frt - tmp_est <= 0.0
+    
+  count <- cbind(rep(TRUE, nrow(tmp_frt)), count)
+  count_upper <- cbind(rep(TRUE, nrow(tmp_frt)), count_upper)
+  count_lower <- cbind(rep(TRUE, nrow(tmp_frt)), count_lower)
+  rm(tmp_frt, tmp_est)
+  
+  frtp_t <- rowMeans(count, na.rm = TRUE)
+  frtp_tu <- rowMeans(count_upper, na.rm = TRUE)
+  frtp_tl <- rowMeans(count_lower, na.rm = TRUE)
+    
   list("method" = paste0(class(data.rct)[1L], "+FRT"),
        "est" = out_frt,
-       "p.value" = mean(c(abs(out_frt) >= abs(est.result$tau.hat), 1.0), 
-                        na.rm = TRUE))
+       "p.value" = c("lower" = frtp_tl, "est" = frtp_t, "upper" = frtp_tu))
 }

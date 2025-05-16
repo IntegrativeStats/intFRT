@@ -74,10 +74,10 @@
     # Have to fool caret sometimes for the intercept only models
     df$XXXX1111 <- 1.0
   }
-  
+
   args <- list("form" = form,
                "data" = df)
-  args <- c(args, trControl$MoreArgs)
+  args <- c(args, trControl$MoreArgs, list(...))
   trControl$MoreArgs <- NULL
   if (args$method %in% c("lm", "glm")) {
     # Caret is significantly slower than just calling lm/glm straight
@@ -86,6 +86,8 @@
     func <- args$method
     args$method <- NULL
     names(args)[1L] <- "formula"
+    
+    args <- args[names(args) %in% names(formals(func))]
 
     fit_outcome <- tryCatch(
       withCallingHandlers(

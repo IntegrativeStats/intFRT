@@ -48,9 +48,15 @@
             stable = stable, 
             Y.hat = rep(0.0, n_all), ...)
   
-  d <- d1 - d0
+  args <- list(...)
+  if (!all(c("outcome.type") %in% names(args))) {
+    stop("required inputs not provided to .ipw; contact maintainer",
+         call. = FALSE)
+  }
+  
+  tau_hat <- .estOfInterest(d1, d0, args$outcome.type)
 
-  list("tau.hat" = mean(d),
+  list("tau.hat" = tau_hat,
        "ess.sel" = max(0.0, attr(d0, "ESS") - n_rct_a0),
        "id.sel" = seq_len(n_ec))
 }
@@ -132,13 +138,13 @@
             stable = stable, 
             Y.hat = m0$outcome.hat, ...)
   
-  d <- d1 - d0
-  est <- mean(d)
+  tau_hat <- .estOfInterest(d1, d0, args$outcome.type)
+  se_hat <-  .seOfInterest(d1, d0, tau_hat, n_rct, n_ec)
   
   dof <- ifelse(small.n.adj, max(n_all - {m0$df + m1$df}, 1), n_all)
 
-  list("tau.hat" = est,
-       "sd.hat" = sqrt(sum((d - est)^2)) / dof,
+  list("tau.hat" = tau_hat,
+       "sd.hat" = se_hat / dof,
        "ess.sel" = max(0.0, attr(d0, "ESS") - n_rct_a0))
 }
 
@@ -212,11 +218,11 @@
             stable = FALSE, 
             Y.hat = m0$outcome.hat, ...)
   
-  d <- d1 - d0
-  est <- mean(d)
+  tau_hat <- .estOfInterest(d1, d0, args$outcome.type)
+  se_hat <-  .seOfInterest(d1, d0, tau_hat, n_rct, n_ec)
   
   dof <- ifelse(small.n.adj, max(n_rct - {m0$df + m1$df}, 1), n_rct)
 
-  list("tau.hat" = est,
-       "sd.hat" = sqrt(sum((d - est)^2)) / dof)
+  list("tau.hat" = tau_hat,
+       "sd.hat" = se_hat / dof)
 }

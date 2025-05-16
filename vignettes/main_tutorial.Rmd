@@ -131,7 +131,7 @@ library(kableExtra)
 
 df <- data.frame(
   Method = c(
-    "RCTmean", "RCTaipw", "Naive", "OM", "IPW",
+    "NbUnadj", "NbCovAdj", "Naive", "OM", "IPW",
     "sIPW", "CW", "AIPW", "ACW", "CfAIPW", "CfACW"
   ),
   Uses.EC = c(
@@ -190,35 +190,35 @@ kable(df, "html", escape = FALSE,
 
 <div style="border: 1px solid #ddd; padding: 1em; margin-bottom: 1em; border-radius: 5px; background-color: #f9f9f9;">
 
-##### No Borrowing Difference-in-Means, `method = "RCTmean"`
+##### No Borrowing Difference-in-Means, `method = "NbUnadj"`
 
 A simple difference-in-means estimator using only RCT data. This estimator
 is unbiased but may be inefficient, especially in small RCTs.
 
 $$
-\hat{\theta}_{1,\text{RCTmean}} = \frac{1}{n_1} \sum_{i=1}^n S_i A_i Y_i,
+\hat{\theta}_{1,\text{NbUnadj}} = \frac{1}{n_1} \sum_{i=1}^n S_i A_i Y_i,
 $$
 $$
-\hat{\theta}_{0,\text{RCTmean}} = \frac{1}{n_0} \sum_{i=1}^n S_i (1 - A_i) Y_i.
+\hat{\theta}_{0,\text{NbUnadj}} = \frac{1}{n_0} \sum_{i=1}^n S_i (1 - A_i) Y_i.
 $$
 </div>
 
 <div style="border: 1px solid #ddd; padding: 1em; margin-bottom: 1em; border-radius: 5px; background-color: #ffffff;">
 
-##### No Borrowing Augmented Inverse Propensity Weighting, `method = "RCTaipw"`  
+##### No Borrowing Augmented Inverse Propensity Weighting, `method = "NbCovAdj"`  
 
 Augmented inverse propensity weighting improves efficiency by adjusting for 
 covariates, but still discards all EC data.
 
 $$
-\hat{\theta}_{1,\text{RCTaipw}} = \frac{1}{n_\mathcal{R}} \sum_{i=1}^n 
+\hat{\theta}_{1,\text{NbCovAdj}} = \frac{1}{n_\mathcal{R}} \sum_{i=1}^n 
 S_i \left[
       \hat{\mu}_{1,\mathcal{R}}(X_i) 
       + \frac{A_i}{\hat{e}(X_i)} \left\{Y_i - \hat{\mu}_{1,\mathcal{R}}(X_i)\right\}
 \right],
 $$
 $$
-\hat{\theta}_{0,\text{RCTaipw}} = \frac{1}{n_\mathcal{R}} \sum_{i=1}^n 
+\hat{\theta}_{0,\text{NbCovAdj}} = \frac{1}{n_\mathcal{R}} \sum_{i=1}^n 
 S_i \left[
       \hat{\mu}_{0,\mathcal{R}}(X_i) 
       + \frac{1 - A_i}{1 - \hat{e}(X_i)} \left\{Y_i - \hat{\mu}_{0,\mathcal{R}}(X_i)\right\}
@@ -229,7 +229,7 @@ $$
 </div>
 #### EC Borrowing with/without Adjusting Covariate Shift
 
-As external treatment is not available, we continue to use $\hat{\theta}_{1,\text{RCTaipw}}$ and focus on different estimators for $\theta_0$
+As external treatment is not available, we continue to use $\hat{\theta}_{1,\text{NbCovAdj}}$ and focus on different estimators for $\theta_0$
 (since EC contribute only to the control arm).
 
 - Additional Notation  

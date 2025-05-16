@@ -13,7 +13,7 @@
 #'   data from an external control. See \link{dataInput} for
 #'   further details.
 #' @param method A character object. The method for estimation. Must be one of:
-#'   "NoDiM", "NoAIPW", "Naive", OM", "IPW", "sIPW",
+#'   "NbUnadj", "NbCovAdj", "Naive", OM", "IPW", "sIPW",
 #'   "CW", "AIPW", "ACW", "CfAIPW", or "CfACW". See Details.
 #' @param outcome.type A character object. The type of outcome. Must be one of
 #'   "cont", "bin" indicating continuous or binary, respectively.
@@ -130,7 +130,7 @@
 #' # recommend n_fisher = 5000 for more powerful results
 #' result_nb <- ec_borrow(data.rct = data_rct, data.ec = data_ec, 
 #'                        outcome.type = "cont",
-#'                        method = "NoAIPW",
+#'                        method = "NbCovAdj",
 #'                        n.fisher = 10L)
 #'
 #' # View results
@@ -150,7 +150,7 @@
 #' @export
 ec_borrow <- function(data.rct, data.ec, 
                       outcome.type = c("cont", "bin"),
-                      method = c("NoDiM", "NoAIPW",
+                      method = c("NbUnadj", "NbCovAdj",
                                  "Naive", "OM",
                                  "IPW", "sIPW", 
                                  "CW", "AIPW", "ACW",
@@ -209,8 +209,8 @@ ec_borrow <- function(data.rct, data.ec,
   
   # convert input method string to internal coding
   estFun_class <- switch(method,
-                         "NoDiM" = "NoBorrowDiM", 
-                         "NoAIPW" = "NoBorrowAIPW",
+                         "NbUnadj" = "NoBorrowDiM", 
+                         "NbCovAdj" = "NoBorrowAIPW",
                          "Naive" = "BorrowNaive", 
                          "OM" = "BorrowOM",
                          "IPW" = "BorrowIPW", 
@@ -241,7 +241,7 @@ ec_borrow <- function(data.rct, data.ec,
                                  list("data.rct" = data.rct,
                                       "data.ec" = data.ec)))
     )[3] |> unname()
-  
+
   runtime_boot <- system.time(
     result_boot <- do.call(".boot",
                            append(est_args,

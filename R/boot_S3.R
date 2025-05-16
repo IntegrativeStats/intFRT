@@ -19,11 +19,29 @@
 #'   \item{ess.sel}{The effective sample size of the borrowed subset.}
 #' @importFrom stats pnorm qnorm
 .boot.default <- function(data.rct, est.result, sig.level, ...) {
+  sig <- stats::qnorm(1.0 - sig.level / 2.0)
+  if (length(est.result$tau.hat) == 3L) {
+    ci <- matrix(0.0, nrow = 3L, ncol = 2L)
+    ci[1L, ] <- c(est.result$tau.hat[1L] - sig * est.result$sd.hat[1L],
+                  est.result$tau.hat[1L] + sig * est.result$sd.hat[1L])
+    ci[2L:3L, ] <- cbind(est.result$tau.hat[2L:3L] * exp(-sig * est.result$sd.hat[2L:3L] / est.result$tau.hat[2L:3L]),
+                         est.result$tau.hat[2L:3L] * exp( sig * est.result$sd.hat[2L:3L] / est.result$tau.hat[2L:3L]))
+    z_score <- c(est.result$tau.hat[1L] / est.result$sd.hat[1L],
+                 log(est.result$tau.hat[2L:3L] / {est.result$sd.hat[2L:3L] / est.result$tau.hat[2L:3L]}))
+    p_value <- cbind("lower" = stats::pnorm(z_score),
+                     "est" = (1.0 - stats::pnorm(abs(z_score))) * 2.0,
+                     "upper" = 1.0 - stats::pnorm(z_score))
+  } else {
+    ci <- c(est.result$tau.hat - sig * est.result$sd.hat,
+            est.result$tau.hat + sig * est.result$sd.hat)
+    z_score <- est.result$tau.hat / est.result$sd.hat
+    p_value <- (1.0 - stats::pnorm(abs(z_score))) * 2.0
+  }
+  
   list("tau.hat" = est.result$tau.hat,
        "sd.hat" = est.result$sd.hat,
-       "ci" = c(est.result$tau.hat - stats::qnorm(1.0 - sig.level / 2.0) * est.result$sd.hat,
-                est.result$tau.hat + stats::qnorm(1.0 - sig.level / 2.0) * est.result$sd.hat),
-       "p.value" = (1.0 - stats::pnorm(abs(est.result$tau.hat / est.result$sd.hat))) * 2.0,
+       "ci" = ci,
+       "p.value" = p_value,
        "n.sel" = length(est.result$id.sel),
        "ess.sel" = est.result$ess.sel)
   
@@ -86,7 +104,7 @@
   progressr::with_progress({
     prog_bar <- progressr::progressor(along = seq_len(n.boot))
     out_boot <- foreach::foreach(
-      i = seq_len(n.boot), .packages = "intFRTKe") %dorng% {
+      i = seq_len(n.boot), .packages = "intFRTKe", .combine = rbind) %dorng% {
         rct_a1 <- sample(which(data.rct$A == 1L), replace = TRUE)
         rct_a0 <- sample(which(data.rct$A == 0L), replace = TRUE)
         data_rct <- .subset(data.rct, c(rct_a1, rct_a0))
@@ -104,7 +122,7 @@
     
   if (n.cores > 1L) foreach::registerDoSEQ()
 
-  est.result$sd.hat <- stats::sd(unlist(out_boot), na.rm = TRUE)
+  est.result$sd.hat <- apply(out_boot, 2L, stats::sd, na.rm = TRUE)
   
   if (any(is.na(out_boot))) {
     warning(paste0("There are ", sum(is.na(out_boot)),
