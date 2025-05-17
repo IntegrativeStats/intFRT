@@ -219,7 +219,7 @@
             Y.hat = m0$outcome.hat, ...)
   
   tau_hat <- .estOfInterest(d1, d0, args$outcome.type)
-  se_hat <-  .seOfInterest(d1, d0, tau_hat, n_rct, n_ec)
+  se_hat <-  .seOfInterest(d1, d0, tau_hat, n_rct, 0L)
   
   dof <- ifelse(small.n.adj, max(n_rct - {m0$df + m1$df}, 1), n_rct)
 

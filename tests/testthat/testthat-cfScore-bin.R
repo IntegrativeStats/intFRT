@@ -1,6 +1,6 @@
-original <- function(x, y, s, family, cf_score, cf_model, sig_level) {
+original <- function(x, y, s, family, cf_score, cf_model, sig_level, sd_est = "model") {
   
-  fit_cf_model_mean <- function(dat_train, dat_pred, family, cf_model) {
+  fit_cf_model_mean <-function(dat_train, dat_pred, family, cf_model) {
     if (cf_model == "glm") {
       fit <- glm(y ~ x, family = family, data = dat_train)
       predict(fit, newdata = dat_pred, type = "response")
@@ -18,8 +18,8 @@ original <- function(x, y, s, family, cf_score, cf_model, sig_level) {
   fit_cf_model_mean_sd <- function(dat_train, dat_pred) { 
     # mean model
     fit1 <- glm(y ~ x, family = "binomial", data = dat_train)
-    ar_train <- abs(resid(fit1, type = "response")) # STH ASK ABOUT THIS!
-
+    ar_train <-abs(resid(fit1, type = "response")) # STH ASK ABOUT THIS!
+    
     # absolute residual model
     fit2 <- glm(ar_train ~ x, family = gaussian(link = "log"), # ar are skewed, log is more helpful
                 data = dat_train %>% mutate(ar_train))
@@ -30,8 +30,13 @@ original <- function(x, y, s, family, cf_score, cf_model, sig_level) {
   
   fit_cf_model_quantile <- function(dat_train, dat_pred, a, cf_model) { # family = "binomial"
     if (cf_model == "glm") {
-      fit_low <- quantreg::rq(y ~ x, tau = a/2, data = dat_train)
-      fit_up <- quantreg::rq(y ~ x, tau = 1 - a/2, data = dat_train)
+      if (abs(sd(dat_train$x)) < 1e-8) {
+        form <- y ~ 1
+      } else {
+        form <- y ~ x
+      }
+      fit_low <- quantreg::rq(form, tau = a/2, data = dat_train)
+      fit_up <- quantreg::rq(form, tau = 1 - a/2, data = dat_train)
       cbind(
         predict(fit_low, newdata = dat_pred),
         predict(fit_up, newdata = dat_pred)
@@ -45,8 +50,8 @@ original <- function(x, y, s, family, cf_score, cf_model, sig_level) {
   
   id_rc <- which(s == 1) # train & cal
   id_pred <- which(s == 0) # test
-
-  dat_train <- tibble(y = y[id_rc], x = x[id_rc, , drop = FALSE])
+  
+  dat_train <-tibble(y = y[id_rc], x = x[id_rc, , drop = FALSE])
   dat_pred <- tibble(y = y[id_pred], x = x[id_pred, , drop = FALSE])
   # conformal score
   if (cf_score == "AR") {
@@ -68,7 +73,7 @@ original <- function(x, y, s, family, cf_score, cf_model, sig_level) {
     # 1-nearest-neighbor
     d1 <- RANN::nn2(dat_train$x[dat_train$y == 1L, , drop = FALSE],
                     dat_pred$x[dat_pred$y == 1L, , drop = FALSE],
-      k = 1
+                    k = 1
     )$nn.dists %>% as.vector()
     d0 <- RANN::nn2(
       dat_train$x[dat_train$y == 0L, , drop = FALSE],
@@ -172,7 +177,7 @@ original <- function(x, y, s, family, cf_score, cf_model, sig_level) {
   
 }
 
-n <- 1000L
+n <-1000L
 data_test <- suppressWarnings(dataInput(
   data = withr::with_seed(
     2342,
@@ -188,192 +193,104 @@ data_test <- suppressWarnings(dataInput(
 data_test <- .processDataInput(data_test, "Y", "A")
 
 test_that("general", {
-  o <- original(x = rbind(data_test$X, data_test$X), 
-                y = c(data_test$Y, data_test$Y), 
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                family = "binomial", 
-                cf_score = "AR", 
-                cf_model = "glm", 
-                sig_level = 0.05)
   
-  n <- .cfScore.general(data_test, data_test, outcome.type = "bin",
-                        method = "glm", family = "binomial", cfScore = "AR")
-  expect_equal(o, n)
-
-  o <- original(x = rbind(data_test$X, data_test$X), 
-                y = c(data_test$Y, data_test$Y), 
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                family = "binomial", 
-                cf_score = "HPS", 
-                cf_model = "glm", 
-                sig_level = 0.05)
-
-  n <- .cfScore.general(data_test, data_test, outcome.type = "bin",
-                        method = "glm", family = "binomial", cfScore = "HPS")
-  expect_equal(o, n)
-  
-  o <- original(x = rbind(data_test$X, data_test$X), 
-                y = c(data_test$Y, data_test$Y), 
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                family = "binomial", 
-                cf_score = "APS", 
-                cf_model = "glm", 
-                sig_level = 0.05)
-  
-  n <- .cfScore.general(data_test, data_test, outcome.type = "bin",
-                        method = "glm", family = "binomial", cfScore = "APS")
-  expect_equal(o, n)
-  
-  o <- original(x = rbind(data_test$X, data_test$X), 
-                y = c(data_test$Y, data_test$Y), 
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                family = "binomial", 
-                cf_score = "RANK", 
-                cf_model = "glm", 
-                sig_level = 0.05)
-  
-  n <- .cfScore.general(data_test, data_test, outcome.type = "bin",
-                        method = "glm", family = "binomial", cfScore = "RANK")
-  expect_equal(o, n)
-  
-  o <- original(x = rbind(data_test$X, data_test$X), 
-                y = c(data_test$Y, data_test$Y), 
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                family = "binomial", 
-                cf_score = "BCE", 
-                cf_model = "glm", 
-                sig_level = 0.05)
-  
-  n <- .cfScore.general(data_test, data_test, outcome.type = "bin",
-                        method = "glm", family = "binomial", cfScore = "BCE")
-  expect_equal(o, n)
-  
-  o <- original(x = rbind(data_test$X, data_test$X), 
-                y = c(data_test$Y, data_test$Y), 
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                family = "binomial", 
-                cf_score = "HL", 
-                cf_model = "glm", 
-                sig_level = 0.05)
-  
-  n <- .cfScore.general(data_test, data_test, outcome.type = "bin",
-                        method = "glm", family = "binomial", cfScore = "HL")
-  expect_equal(o, n)
-  
-  o <- original(x = rbind(data_test$X, data_test$X), 
-                y = c(data_test$Y, data_test$Y), 
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                family = "binomial", 
-                cf_score = "SHL", 
-                cf_model = "glm", 
-                sig_level = 0.05)
-  
-  n <- .cfScore.general(data_test, data_test, outcome.type = "bin",
-                        method = "glm", family = "binomial", cfScore = "SHL")
-  expect_equal(o, n)
-  
-  o <- original(x = rbind(data_test$X, data_test$X), 
-                y = c(data_test$Y, data_test$Y), 
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                family = "binomial", 
-                cf_score = "MSE", 
-                cf_model = "glm", 
-                sig_level = 0.05)
-  
-  n <- .cfScore.general(data_test, data_test, outcome.type = "bin",
-                        method = "glm", family = "binomial", cfScore = "MSE")
-  expect_equal(o, n)
-  
-  o <- original(x = rbind(data_test$X, data_test$X), 
-                y = c(data_test$Y, data_test$Y), 
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                family = "binomial", 
-                cf_score = "EL", 
-                cf_model = "glm", 
-                sig_level = 0.05)
-  
-  n <- .cfScore.general(data_test, data_test, outcome.type = "bin",
-                        method = "glm", family = "binomial", cfScore = "EL")
-  expect_equal(o, n)
-  
+  for (cf in c("AR", "HPS", "APS", "RANK", "BCE", "HL", "SHL", "MSE", "EL")) {
+    orig <- original(x = rbind(data_test$X, data_test$X), 
+                     y = c(data_test$Y, data_test$Y), 
+                     s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
+                     family = "binomial", 
+                     cf_score = cf, 
+                     cf_model = "glm", 
+                     sig_level = 0.05)
+    
+    new <-.cfScore.general(data_test, data_test, outcome.type = "bin",
+                           method = "glm", family = "binomial", cfScore = cf)
+    expect_equal(orig, new)
+    
+  }
 })
 
-test_that("local AR", {
-  o <- original(x = rbind(data_test$X, data_test$X), 
-                y = c(data_test$Y, data_test$Y), 
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                family = "binomial", 
-                cf_score = "local AR", 
-                cf_model = "glm", 
-                sig_level = 0.05)
+test_that("localAR", {
   
-  n <- .cfScore.localAR(data_test, data_test, outcome.type = "bin",
-                        method = "glm", family = "binomial", cfScore = "localAR")
-  expect_equal(o, n)
+  orig <- original(x = rbind(data_test$X, data_test$X), 
+                   y = c(data_test$Y, data_test$Y), 
+                   s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
+                   family = "binomial", 
+                   cf_score = "local AR", 
+                   cf_model = "glm", 
+                   sig_level = 0.05)
+  
+  new <-.cfScore.localAR(data_test, data_test, outcome.type = "bin",
+                         method = "glm", family = "binomial", cfScore = "localAR")
+  expect_equal(orig, new)
+  
+  orig <- original(x = rbind(data_test$X, data_test$X), 
+                   y = c(data_test$Y, data_test$Y), 
+                   s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
+                   family = "binomial", 
+                   cf_score = "Standardized AR", 
+                   cf_model = "glm", 
+                   sig_level = 0.05)
+  
+  new <-.cfScore.localAR(data_test, data_test, outcome.type = "bin",
+                         method = "glm", family = "binomial", cfScore = "localAR")
+  expect_equal(orig, new)
+  
+  orig <- original(x = rbind(data_test$X, data_test$X), 
+                   y = c(data_test$Y, data_test$Y), 
+                   s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
+                   family = "binomial", 
+                   cf_score = "Standardized AR", 
+                   cf_model = "glm", 
+                   sig_level = 0.05,
+                   sd_est = "direct")
+  
+  new <-.cfScore.localAR(data_test, data_test, outcome.type = "bin",
+                         method = "glm", family = "binomial", cfScore = "stdAR")
+  expect_equal(orig, new)
+  
 })
 
 test_that("CQR glm", {
-  o <- original(x = rbind(data_test$X, data_test$X), 
-                y = c(data_test$Y, data_test$Y), 
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                family = "binomial", 
-                cf_score = "CQR", 
-                cf_model = "glm", 
-                sig_level = 0.05)
   
-  n <- .cfScore.CQR(data_test, data_test, method = "rq", tau = 0.05)
-  expect_equal(o, n)
-})
-
-test_that("CQR rf", {
-  o <- withr::with_seed(123,
-                        original(x = rbind(data_test$X, data_test$X), 
-                                 y = c(data_test$Y, data_test$Y), 
-                                 s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                                 family = "binomial", 
-                                 cf_score = "CQR", 
-                                 cf_model = "rf", 
-                                 sig_level = 0.05))
-  
-  n <- withr::with_seed(123,
-                        .cfScore.CQR(data_test, data_test, method = "rf", tau = 0.05))
-  
-  expect_equal(o, n)
+  for (model in c("glm", "rf")) {
+    orig <- original(x = rbind(data_test$X, data_test$X), 
+                     y = c(data_test$Y, data_test$Y), 
+                     s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
+                     family = "binomial", 
+                     cf_score = "CQR", 
+                     cf_model = model, 
+                     sig_level = 0.05)
+    
+    new <-.cfScore.CQR(data_test, data_test, method = ifelse(model == "glm", "rq", "rf"), tau = 0.05)
+    expect_equal(orig, new)
+  }
 })
 
 test_that("NN", {
-  o <- withr::with_seed(123,
-                        original(x = cbind(1, rbind(data_test$X, data_test$X)), 
-                                 y = c(data_test$Y, data_test$Y), 
-                                 s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                                 family = "bin", 
-                                 cf_score = "NN", 
-                                 cf_model = "rf", 
-                                 sig_level = 0.05))
-  n <- withr::with_seed(123,
-                        .cfScore.NN(data_test, data_test, outcome.type = "bin",
-                                    method = "rf", k = 1, cfScore = "NN"))
   
-  expect_equal(o, n)
+  for (score in c("NN", "NNR")) {
+    orig <- withr::with_seed(
+      123,
+      original(x = cbind(1, rbind(data_test$X, data_test$X)), 
+               y = c(data_test$Y, data_test$Y), 
+               s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
+               family = "bin", 
+               cf_score = score, 
+               cf_model = "rf", 
+               sig_level = 0.05))
+    
+    new <-withr::with_seed(
+      123,
+      .cfScore.NN(data_test, data_test, outcome.type = "bin",
+                  method = "rf", k = 1, cfScore = score))
+    
+    expect_equal(orig, new)
+  }
 })
 
-test_that("NNR", {
-  
-  o <- withr::with_seed(123,
-                        original(x = rbind(data_test$X, data_test$X), 
-                                 y = c(data_test$Y, data_test$Y), 
-                                 s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                                 family = "bin", 
-                                 cf_score = "NNR", 
-                                 cf_model = "rf", 
-                                 sig_level = 0.05))
-  
-  n <- withr::with_seed(123,
-                        .cfScore.NN(data_test, data_test, outcome.type = "bin",
-                                    method = "rf", k = 1, cfScore = "NNR"))
-  
-  expect_equal(o, n)
-})
+
+### Intercept only communicated as an empty X matrix w/ NULL model
 
 data_test$X <- matrix(1, n, 0L)
 data_test$cfName <- NULL
@@ -383,189 +300,109 @@ data_test$psName <- NULL
 data_test$response.name <- "Y"
 data_test$tx.name <- "A"
 
-test_that("AR intercept only", {
-
-  o <- original(x = cbind(1, rbind(data_test$X, data_test$X)), 
-                y = c(data_test$Y, data_test$Y), 
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                family = "binomial", 
-                cf_score = "AR", 
-                cf_model = "glm", 
-                sig_level = 0.05)
+test_that("general - intercept only v1", {
   
-  n <- .cfScore.general(data_test, data_test, outcome.type = "bin",
-                        method = "glm", family = "binomial", cfScore = "AR")
-  expect_equal(o, n)
-  
-  o <- original(x = cbind(1, rbind(data_test$X, data_test$X)), 
-                y = c(data_test$Y, data_test$Y), 
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                family = "binomial", 
-                cf_score = "HPS", 
-                cf_model = "glm", 
-                sig_level = 0.05)
-  
-  n <- .cfScore.general(data_test, data_test, outcome.type = "bin",
-                        method = "glm", family = "binomial", cfScore = "HPS")
-  expect_equal(o, n)
-  
-  o <- original(x = cbind(1, rbind(data_test$X, data_test$X)), 
-                y = c(data_test$Y, data_test$Y), 
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                family = "binomial", 
-                cf_score = "APS", 
-                cf_model = "glm", 
-                sig_level = 0.05)
-  
-  n <- .cfScore.general(data_test, data_test, outcome.type = "bin",
-                        method = "glm", family = "binomial", cfScore = "APS")
-  expect_equal(o, n)
-  
-  o <- original(x = cbind(1, rbind(data_test$X, data_test$X)), 
-                y = c(data_test$Y, data_test$Y), 
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                family = "binomial", 
-                cf_score = "RANK", 
-                cf_model = "glm", 
-                sig_level = 0.05)
-  
-  n <- .cfScore.general(data_test, data_test, outcome.type = "bin",
-                        method = "glm", family = "binomial", cfScore = "RANK")
-  expect_equal(o, n)
-  
-  o <- original(x = cbind(1, rbind(data_test$X, data_test$X)), 
-                y = c(data_test$Y, data_test$Y), 
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                family = "binomial", 
-                cf_score = "BCE", 
-                cf_model = "glm", 
-                sig_level = 0.05)
-  
-  n <- .cfScore.general(data_test, data_test, outcome.type = "bin",
-                        method = "glm", family = "binomial", cfScore = "BCE")
-  expect_equal(o, n)
-  
-  o <- original(x = cbind(1, rbind(data_test$X, data_test$X)), 
-                y = c(data_test$Y, data_test$Y), 
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                family = "binomial", 
-                cf_score = "HL", 
-                cf_model = "glm", 
-                sig_level = 0.05)
-  
-  n <- .cfScore.general(data_test, data_test, outcome.type = "bin",
-                        method = "glm", family = "binomial", cfScore = "HL")
-  expect_equal(o, n)
-  
-  o <- original(x = cbind(1, rbind(data_test$X, data_test$X)), 
-                y = c(data_test$Y, data_test$Y), 
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                family = "binomial", 
-                cf_score = "SHL", 
-                cf_model = "glm", 
-                sig_level = 0.05)
-  
-  n <- .cfScore.general(data_test, data_test, outcome.type = "bin",
-                        method = "glm", family = "binomial", cfScore = "SHL")
-  expect_equal(o, n)
-  
-  o <- original(x = cbind(1, rbind(data_test$X, data_test$X)), 
-                y = c(data_test$Y, data_test$Y), 
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                family = "binomial", 
-                cf_score = "MSE", 
-                cf_model = "glm", 
-                sig_level = 0.05)
-  
-  n <- .cfScore.general(data_test, data_test, outcome.type = "bin",
-                        method = "glm", family = "binomial", cfScore = "MSE")
-  expect_equal(o, n)
-  
-  o <- original(x = cbind(1, rbind(data_test$X, data_test$X)), 
-                y = c(data_test$Y, data_test$Y), 
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                family = "binomial", 
-                cf_score = "EL", 
-                cf_model = "glm", 
-                sig_level = 0.05)
-  
-  n <- .cfScore.general(data_test, data_test, outcome.type = "bin",
-                        method = "glm", family = "binomial", cfScore = "EL")
-  expect_equal(o, n)
+  for (cf in c("AR", "HPS", "APS", "RANK", "BCE", "HL", "SHL", "MSE", "EL")) {
+    orig <- original(x = matrix(1.0, 2*n, 1L), 
+                     y = c(data_test$Y, data_test$Y), 
+                     s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
+                     family = "binomial", 
+                     cf_score = cf, 
+                     cf_model = "glm", 
+                     sig_level = 0.05)
+    
+    new <- .cfScore.general(data_test, data_test, outcome.type = "bin",
+                            method = "glm", family = "binomial", cfScore = cf)
+    expect_equal(orig, new)
+    
+  }
 })
 
-test_that("local AR intercept only", {
-  o <- original(x = matrix(1.0, 2*n, 1L), 
-                y = c(data_test$Y, data_test$Y), 
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                family = "binomial", 
-                cf_score = "local AR", 
-                cf_model = "glm", 
-                sig_level = 0.05)
+test_that("localAR - intercept only v1", {
   
-  n <- .cfScore.localAR(data_test, data_test, outcome.type = "bin",
-                        method = "glm", cfScore = "localAR")
-  expect_equal(o, n)
+  orig <- original(x = matrix(1.0, 2*n, 1L), 
+                   y = c(data_test$Y, data_test$Y), 
+                   s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
+                   family = "binomial", 
+                   cf_score = "local AR", 
+                   cf_model = "glm", 
+                   sig_level = 0.05)
+  
+  new <- .cfScore.localAR(data_test, data_test, outcome.type = "bin",
+                          method = "glm", family = "binomial", cfScore = "localAR")
+  expect_equal(orig, new)
+  
+  orig <- original(x = matrix(1.0, 2*n, 1L), 
+                   y = c(data_test$Y, data_test$Y), 
+                   s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
+                   family = "binomial", 
+                   cf_score = "Standardized AR", 
+                   cf_model = "glm", 
+                   sig_level = 0.05)
+  
+  new <-.cfScore.localAR(data_test, data_test, outcome.type = "bin",
+                         method = "glm", family = "binomial", cfScore = "localAR")
+  expect_equal(orig, new)
+  
+  orig <- original(x = matrix(1.0, 2*n, 1L), 
+                   y = c(data_test$Y, data_test$Y), 
+                   s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
+                   family = "binomial", 
+                   cf_score = "Standardized AR", 
+                   cf_model = "glm", 
+                   sig_level = 0.05,
+                   sd_est = "direct")
+  
+  new <-.cfScore.localAR(data_test, data_test, outcome.type = "bin",
+                         method = "glm", family = "binomial", cfScore = "stdAR")
+  expect_equal(orig, new)
+  
 })
 
-test_that("CQR glm intercept only", {
-  # original version does not work with intercept only model
-  expect_warning(n <- .cfScore.CQR(data_test, data_test, method = "rq", tau = 0.05))
+test_that("CQR - intercept only v1", {
+  
+  for (model in c("glm", "rf")) {
+    ## warnings are generated by rq when intercept only
+    orig <- suppressWarnings(
+      original(x = matrix(1.0, 2*n, 1L),
+               y = c(data_test$Y, data_test$Y), 
+               s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
+               family = "binomial", 
+               cf_score = "CQR", 
+               cf_model = model, 
+               sig_level = 0.05))
+    
+    new <- suppressWarnings(
+      .cfScore.CQR(data_test, data_test, 
+                   method = ifelse(model == "glm", "rq", "rf"), 
+                   tau = 0.05))
+    expect_equal(orig, new)
+  }
 })
 
-test_that("CQR rf intercept only", {
-  o <- withr::with_seed(123,
-                        original(x = matrix(1, 2*n, 1L), 
-                                 y = c(data_test$Y, data_test$Y), 
-                                 s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                                 family = "binomial", 
-                                 cf_score = "CQR", 
-                                 cf_model = "rf", 
-                                 sig_level = 0.05))
+test_that("NN - intercept only v1", {
   
-  n <- withr::with_seed(123,
-                        .cfScore.CQR(data_test, data_test, method = "rf", tau = 0.05))
-  
-  expect_equal(o, n)
+  for (score in c("NN", "NNR")) {
+    orig <- withr::with_seed(
+      123,
+      original(x = matrix(1.0, 2*n, 1L), 
+               y = c(data_test$Y, data_test$Y), 
+               s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
+               family = "bin", 
+               cf_score = score, 
+               cf_model = "rf", 
+               sig_level = 0.05))
+    
+    new <-withr::with_seed(
+      123,
+      .cfScore.NN(data_test, data_test, outcome.type = "bin",
+                  method = "rf", k = 1, cfScore = score))
+    
+    expect_equal(orig, new)
+  }
 })
 
-test_that("NN intercept only", {
-  
-  data_test$Y <- withr::with_seed(2341, stats::rbinom(n, 1, 0.6))
-  o <- withr::with_seed(123,
-                        original(x = matrix(1, 2*n, 1L), 
-                                 y = c(data_test$Y, data_test$Y), 
-                                 s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                                 family = "bin", 
-                                 cf_score = "NN", 
-                                 cf_model = "rf", 
-                                 sig_level = 0.05))
-  
-  n <- withr::with_seed(123,
-                        .cfScore.NN(data_test, data_test, outcome.type = "bin",
-                                    method = "rf", k = 1, cfScore = "NN"))
-  
-  expect_equal(o, n)
-})
-
-test_that("NNR intercept only", {
-  
-  data_test$Y <- withr::with_seed(2341, stats::rbinom(n, 1, 0.6))
-  o <- withr::with_seed(123,
-                        original(x = matrix(1, 2*n, 1L), 
-                                 y = c(data_test$Y, data_test$Y), 
-                                 s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                                 family = "bin", 
-                                 cf_score = "NNR", 
-                                 cf_model = "rf", 
-                                 sig_level = 0.05))
-  
-  n <- withr::with_seed(123,
-                        .cfScore.NN(data_test, data_test, outcome.type = "bin",
-                                    method = "rf", k = 1, cfScore = "NNR"))
-  
-  expect_equal(o, n)
-})
+### Intercept only communicated through model
 
 data_test <- suppressWarnings(dataInput(
   data = withr::with_seed(
@@ -581,186 +418,104 @@ data_test <- suppressWarnings(dataInput(
 
 data_test <- .processDataInput(data_test, "Y", "A")
 
-test_that("AR intercept only2", {
-
-  o <- original(x = matrix(1.0, 2*n, 1L), 
-                y = c(data_test$Y, data_test$Y), 
-                s = c(rep(1L, n), rep(0L,n)), 
-                family = "binomial", 
-                cf_score = "AR", 
-                cf_model = "glm", 
-                sig_level = 0.05)
+test_that("general - intercept only v2", {
   
-  n2 <- .cfScore.general(data_test, data_test, outcome.type = "bin",
-                        method = "glm", cfScore = "AR")
-  expect_equal(o, n2)
-  
-  o <- original(x = matrix(1.0, 2*n, 1L), 
-                y = c(data_test$Y, data_test$Y), 
-                s = c(rep(1L, n), rep(0L,n)), 
-                family = "binomial", 
-                cf_score = "HPS", 
-                cf_model = "glm", 
-                sig_level = 0.05)
-  
-  n2 <- .cfScore.general(data_test, data_test, outcome.type = "bin",
-                        method = "glm", family = "binomial", cfScore = "HPS")
-  expect_equal(o, n2)
-  
-  o <- original(x = matrix(1.0, 2*n, 1L), 
-                y = c(data_test$Y, data_test$Y), 
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                family = "binomial", 
-                cf_score = "APS", 
-                cf_model = "glm", 
-                sig_level = 0.05)
-  
-  n2 <- .cfScore.general(data_test, data_test, outcome.type = "bin",
-                        method = "glm", family = "binomial", cfScore = "APS")
-  expect_equal(o, n2)
-  
-  o <- original(x = matrix(1.0, 2*n, 1L), 
-                y = c(data_test$Y, data_test$Y), 
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                family = "binomial", 
-                cf_score = "RANK", 
-                cf_model = "glm", 
-                sig_level = 0.05)
-  
-  n2 <- .cfScore.general(data_test, data_test, outcome.type = "bin",
-                        method = "glm", family = "binomial", cfScore = "RANK")
-  expect_equal(o, n2)
-  
-  o <- original(x = matrix(1.0, 2*n, 1L), 
-                y = c(data_test$Y, data_test$Y), 
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                family = "binomial", 
-                cf_score = "BCE", 
-                cf_model = "glm", 
-                sig_level = 0.05)
-  
-  n2 <- .cfScore.general(data_test, data_test, outcome.type = "bin",
-                        method = "glm", family = "binomial", cfScore = "BCE")
-  expect_equal(o, n2)
-  
-  o <- original(x = matrix(1.0, 2*n, 1L), 
-                y = c(data_test$Y, data_test$Y), 
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                family = "binomial", 
-                cf_score = "HL", 
-                cf_model = "glm", 
-                sig_level = 0.05)
-  
-  n2 <- .cfScore.general(data_test, data_test, outcome.type = "bin",
-                        method = "glm", family = "binomial", cfScore = "HL")
-  expect_equal(o, n2)
-  
-  o <- original(x = matrix(1.0, 2*n, 1L), 
-                y = c(data_test$Y, data_test$Y), 
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                family = "binomial", 
-                cf_score = "SHL", 
-                cf_model = "glm", 
-                sig_level = 0.05)
-  
-  n2 <- .cfScore.general(data_test, data_test, outcome.type = "bin",
-                        method = "glm", family = "binomial", cfScore = "SHL")
-  expect_equal(o, n2)
-  
-  o <- original(x = matrix(1.0, 2*n, 1L), 
-                y = c(data_test$Y, data_test$Y), 
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                family = "binomial", 
-                cf_score = "MSE", 
-                cf_model = "glm", 
-                sig_level = 0.05)
-  
-  n2 <- .cfScore.general(data_test, data_test, outcome.type = "bin",
-                        method = "glm", family = "binomial", cfScore = "MSE")
-  expect_equal(o, n2)
-  
-  o <- original(x = matrix(1.0, 2*n, 1L), 
-                y = c(data_test$Y, data_test$Y), 
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                family = "binomial", 
-                cf_score = "EL", 
-                cf_model = "glm", 
-                sig_level = 0.05)
-  
-  n2 <- .cfScore.general(data_test, data_test, outcome.type = "bin",
-                        method = "glm", family = "binomial", cfScore = "EL")
-  expect_equal(o, n2)
+  for (cf in c("AR", "HPS", "APS", "RANK", "BCE", "HL", "SHL", "MSE", "EL")) {
+    orig <- original(x = matrix(1.0, 2*n, 1L), 
+                     y = c(data_test$Y, data_test$Y), 
+                     s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
+                     family = "binomial", 
+                     cf_score = cf, 
+                     cf_model = "glm", 
+                     sig_level = 0.05)
+    
+    new <- .cfScore.general(data_test, data_test, outcome.type = "bin",
+                            method = "glm", family = "binomial", cfScore = cf)
+    expect_equal(orig, new)
+    
+  }
 })
 
-test_that("local AR intercept only2", {
-  o <- original(x = matrix(1.0, 2*n, 1L), 
-                y = c(data_test$Y, data_test$Y), 
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                family = "binomial", 
-                cf_score = "local AR", 
-                cf_model = "glm", 
-                sig_level = 0.05)
+test_that("localAR - intercept only v2", {
   
-  n <- .cfScore.localAR(data_test, data_test, outcome.type = "bin",
-                        method = "glm", cfScore = "localAR")
-  expect_equal(o, n)
+  orig <- original(x = matrix(1.0, 2*n, 1L), 
+                   y = c(data_test$Y, data_test$Y), 
+                   s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
+                   family = "binomial", 
+                   cf_score = "local AR", 
+                   cf_model = "glm", 
+                   sig_level = 0.05)
+  
+  new <- .cfScore.localAR(data_test, data_test, outcome.type = "bin",
+                          method = "glm", family = "binomial", cfScore = "localAR")
+  expect_equal(orig, new)
+  
+  orig <- original(x = matrix(1.0, 2*n, 1L), 
+                   y = c(data_test$Y, data_test$Y), 
+                   s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
+                   family = "binomial", 
+                   cf_score = "Standardized AR", 
+                   cf_model = "glm", 
+                   sig_level = 0.05)
+  
+  new <-.cfScore.localAR(data_test, data_test, outcome.type = "bin",
+                         method = "glm", family = "binomial", cfScore = "localAR")
+  expect_equal(orig, new)
+  
+  orig <- original(x = matrix(1.0, 2*n, 1L), 
+                   y = c(data_test$Y, data_test$Y), 
+                   s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
+                   family = "binomial", 
+                   cf_score = "Standardized AR", 
+                   cf_model = "glm", 
+                   sig_level = 0.05,
+                   sd_est = "direct")
+  
+  new <-.cfScore.localAR(data_test, data_test, outcome.type = "bin",
+                         method = "glm", family = "binomial", cfScore = "stdAR")
+  expect_equal(orig, new)
+  
 })
 
-test_that("CQR glm intercept only2", {
-  # original version does not work with intercept only model
-  expect_warning(n <- .cfScore.CQR(data_test, data_test, method = "rq", tau = 0.05))
+test_that("CQR - intercept only v2", {
+  
+  for (model in c("glm", "rf")) {
+    ## warnings are generated by rq when intercept only
+    orig <- suppressWarnings(
+      original(x = matrix(1.0, 2*n, 1L),
+               y = c(data_test$Y, data_test$Y), 
+               s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
+               family = "binomial", 
+               cf_score = "CQR", 
+               cf_model = model, 
+               sig_level = 0.05))
+    
+    new <- suppressWarnings(
+      .cfScore.CQR(data_test, data_test, 
+                   method = ifelse(model == "glm", "rq", "rf"), 
+                   tau = 0.05))
+    expect_equal(orig, new)
+  }
 })
 
-test_that("CQR rf intercept only2", {
-  o <- withr::with_seed(123,
-                        original(x = matrix(1, 2*n, 1L), 
-                                 y = c(data_test$Y, data_test$Y), 
-                                 s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                                 family = "binomial", 
-                                 cf_score = "CQR", 
-                                 cf_model = "rf", 
-                                 sig_level = 0.05))
+test_that("NN - intercept only v2", {
   
-  n <- withr::with_seed(123,
-                        .cfScore.CQR(data_test, data_test, method = "rf", tau = 0.05))
-  
-  expect_equal(o, n)
-})
-
-test_that("NN intercept only2", {
-  
-  data_test$Y <- withr::with_seed(2341, stats::rbinom(n, 1, 0.6))
-  o <- withr::with_seed(123,
-                        original(x = matrix(1, 2*n, 1L), 
-                                 y = c(data_test$Y, data_test$Y), 
-                                 s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                                 family = "bin", 
-                                 cf_score = "NN", 
-                                 cf_model = "rf", 
-                                 sig_level = 0.05))
-  
-  n <- withr::with_seed(123,
-                        .cfScore.NN(data_test, data_test, outcome.type = "bin",
-                                    method = "rf", k = 1, cfScore = "NN"))
-  
-  expect_equal(o, n)
-})
-
-test_that("NNR intercept only2", {
-  
-  data_test$Y <- withr::with_seed(2341, stats::rbinom(n, 1, 0.6))
-  o <- withr::with_seed(123,
-                        original(x = matrix(1, 2*n, 1L), 
-                                 y = c(data_test$Y, data_test$Y), 
-                                 s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                                 family = "bin", 
-                                 cf_score = "NNR", 
-                                 cf_model = "rf", 
-                                 sig_level = 0.05))
-  
-  n <- withr::with_seed(123,
-                        .cfScore.NN(data_test, data_test, outcome.type = "bin",
-                                    method = "rf", k = 1, cfScore = "NNR"))
-  
-  expect_equal(o, n)
+  for (score in c("NN", "NNR")) {
+    orig <- withr::with_seed(
+      123,
+      original(x = matrix(1.0, 2*n, 1L), 
+               y = c(data_test$Y, data_test$Y), 
+               s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
+               family = "bin", 
+               cf_score = score, 
+               cf_model = "rf", 
+               sig_level = 0.05))
+    
+    new <-withr::with_seed(
+      123,
+      .cfScore.NN(data_test, data_test, outcome.type = "bin",
+                  method = "rf", k = 1, cfScore = score))
+    
+    expect_equal(orig, new)
+  }
 })
