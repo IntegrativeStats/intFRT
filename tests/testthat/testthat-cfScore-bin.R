@@ -195,7 +195,7 @@ data_test <- .processDataInput(data_test, "Y", "A")
 test_that("general", {
   
   for (cf in c("AR", "HPS", "APS", "RANK", "BCE", "HL", "SHL", "MSE", "EL")) {
-    orig <- original(x = rbind(data_test$X, data_test$X), 
+    orig <- original(x = cbind(1.0, rbind(data_test$X, data_test$X)), 
                      y = c(data_test$Y, data_test$Y), 
                      s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
                      family = "binomial", 
@@ -204,7 +204,10 @@ test_that("general", {
                      sig_level = 0.05)
     
     new <-.cfScore.general(data_test, data_test, outcome.type = "bin",
-                           method = "glm", family = "binomial", cfScore = cf)
+                           rct.trControl = append(caret::trainControl(method = "none"), 
+                                                  list("MoreArgs" = list("method" = "glm",
+                                                                         family = "binomial"))), 
+                           method = "glm", cfScore = cf)
     expect_equal(orig, new)
     
   }
@@ -221,7 +224,10 @@ test_that("localAR", {
                    sig_level = 0.05)
   
   new <-.cfScore.localAR(data_test, data_test, outcome.type = "bin",
-                         method = "glm", family = "binomial", cfScore = "localAR")
+                         rct.trControl = append(caret::trainControl(method = "none"), 
+                                                list("MoreArgs" = list("method" = "glm",
+                                                                       family = "binomial"))), 
+                         method = "glm", cfScore = "localAR")
   expect_equal(orig, new)
   
   orig <- original(x = rbind(data_test$X, data_test$X), 
@@ -233,7 +239,10 @@ test_that("localAR", {
                    sig_level = 0.05)
   
   new <-.cfScore.localAR(data_test, data_test, outcome.type = "bin",
-                         method = "glm", family = "binomial", cfScore = "localAR")
+                         rct.trControl = append(caret::trainControl(method = "none"), 
+                                                list("MoreArgs" = list("method" = "glm",
+                                                                       family = "binomial"))), 
+                         method = "glm", cfScore = "localAR")
   expect_equal(orig, new)
   
   orig <- original(x = rbind(data_test$X, data_test$X), 
@@ -246,7 +255,10 @@ test_that("localAR", {
                    sd_est = "direct")
   
   new <-.cfScore.localAR(data_test, data_test, outcome.type = "bin",
-                         method = "glm", family = "binomial", cfScore = "stdAR")
+                         rct.trControl = append(caret::trainControl(method = "none"), 
+                                                list("MoreArgs" = list("method" = "glm",
+                                                                       family = "binomial"))), 
+                         method = "glm", cfScore = "stdAR")
   expect_equal(orig, new)
   
 })
@@ -312,7 +324,10 @@ test_that("general - intercept only v1", {
                      sig_level = 0.05)
     
     new <- .cfScore.general(data_test, data_test, outcome.type = "bin",
-                            method = "glm", family = "binomial", cfScore = cf)
+                            rct.trControl = append(caret::trainControl(method = "none"), 
+                                                   list("MoreArgs" = list("method" = "glm",
+                                                                          family = "binomial"))), 
+                            method = "glm", cfScore = cf)
     expect_equal(orig, new)
     
   }
@@ -329,7 +344,10 @@ test_that("localAR - intercept only v1", {
                    sig_level = 0.05)
   
   new <- .cfScore.localAR(data_test, data_test, outcome.type = "bin",
-                          method = "glm", family = "binomial", cfScore = "localAR")
+                          rct.trControl = append(caret::trainControl(method = "none"), 
+                                                 list("MoreArgs" = list("method" = "glm",
+                                                                        family = "binomial"))), 
+                          method = "glm", cfScore = "localAR")
   expect_equal(orig, new)
   
   orig <- original(x = matrix(1.0, 2*n, 1L), 
@@ -341,7 +359,10 @@ test_that("localAR - intercept only v1", {
                    sig_level = 0.05)
   
   new <-.cfScore.localAR(data_test, data_test, outcome.type = "bin",
-                         method = "glm", family = "binomial", cfScore = "localAR")
+                         rct.trControl = append(caret::trainControl(method = "none"), 
+                                                list("MoreArgs" = list("method" = "glm",
+                                                                       family = "binomial"))), 
+                         method = "glm", cfScore = "localAR")
   expect_equal(orig, new)
   
   orig <- original(x = matrix(1.0, 2*n, 1L), 
@@ -354,7 +375,10 @@ test_that("localAR - intercept only v1", {
                    sd_est = "direct")
   
   new <-.cfScore.localAR(data_test, data_test, outcome.type = "bin",
-                         method = "glm", family = "binomial", cfScore = "stdAR")
+                         rct.trControl = append(caret::trainControl(method = "none"), 
+                                                list("MoreArgs" = list("method" = "glm",
+                                                                       family = "binomial"))), 
+                         method = "glm", cfScore = "stdAR")
   expect_equal(orig, new)
   
 })
@@ -430,7 +454,10 @@ test_that("general - intercept only v2", {
                      sig_level = 0.05)
     
     new <- .cfScore.general(data_test, data_test, outcome.type = "bin",
-                            method = "glm", family = "binomial", cfScore = cf)
+                            rct.trControl = append(caret::trainControl(method = "none"), 
+                                                   list("MoreArgs" = list("method" = "glm",
+                                                                          family = "binomial"))), 
+                            method = "glm", cfScore = cf)
     expect_equal(orig, new)
     
   }
@@ -447,7 +474,10 @@ test_that("localAR - intercept only v2", {
                    sig_level = 0.05)
   
   new <- .cfScore.localAR(data_test, data_test, outcome.type = "bin",
-                          method = "glm", family = "binomial", cfScore = "localAR")
+                          rct.trControl = append(caret::trainControl(method = "none"), 
+                                                 list("MoreArgs" = list("method" = "glm",
+                                                                        family = "binomial"))), 
+                          method = "glm", cfScore = "localAR")
   expect_equal(orig, new)
   
   orig <- original(x = matrix(1.0, 2*n, 1L), 
@@ -459,7 +489,10 @@ test_that("localAR - intercept only v2", {
                    sig_level = 0.05)
   
   new <-.cfScore.localAR(data_test, data_test, outcome.type = "bin",
-                         method = "glm", family = "binomial", cfScore = "localAR")
+                         rct.trControl = append(caret::trainControl(method = "none"), 
+                                                list("MoreArgs" = list("method" = "glm",
+                                                                       family = "binomial"))), 
+                         method = "glm", cfScore = "localAR")
   expect_equal(orig, new)
   
   orig <- original(x = matrix(1.0, 2*n, 1L), 
@@ -472,7 +505,10 @@ test_that("localAR - intercept only v2", {
                    sd_est = "direct")
   
   new <-.cfScore.localAR(data_test, data_test, outcome.type = "bin",
-                         method = "glm", family = "binomial", cfScore = "stdAR")
+                         rct.trControl = append(caret::trainControl(method = "none"), 
+                                                list("MoreArgs" = list("method" = "glm",
+                                                                       family = "binomial"))), 
+                         method = "glm", cfScore = "stdAR")
   expect_equal(orig, new)
   
 })

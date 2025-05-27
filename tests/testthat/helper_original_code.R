@@ -42,12 +42,12 @@ compute_cw <- function(S, X) {
     data = dat_df, estimand = "ATT", method = "ebal", include.obj = T
   )
   w <- W.out$weights / n_ec
-  
+  X <- X[, -1L, drop = FALSE]
   Xscale <- WeightIt:::.make_closer_to_1(X)
   Xtarget <- map(1:ncol(Xscale), function(j) {
     Xscale[,j] - colMeans(Xscale[S == 1, , drop=F])[j]
   }) %>% sapply(function(x) x)
-  ww_init <- exp(-Xtarget %*% W.out$obj$`0`$par)
+  ww_init <- exp(-Xtarget[, tail(1:ncol(Xtarget), length(W.out$obj$`0`$par))] %*% W.out$obj$`0`$par)
   ww <- ww_init / sum(ww_init[S == 0])
   w[S == 1] <- ww[S == 1]
   qhat <- w * n_rct
@@ -135,7 +135,7 @@ rct_ec_aipw_acw <- function(dat, family, outcome_model, max_r, small_n_adj, cw =
     dat,
     (n_all / n_rct) * (S * m0 +  w0 * (Y - m0))
   )
-  
+
   d <- d1 - d0
   est <- mean(d)
   if (small_n_adj) {
@@ -218,11 +218,11 @@ conformal_p <- function(x, y, s, family, cf, cf_score, cf_model,
       } else if (cf_score == "NN") {
         rlang::check_installed("RANN", reason = "to use `nn2()`")
         d1 <- RANN::nn2(
-          dat_train %>% filter(y == 1) %>% pull(x),
+          dat_train$x[dat_train$y == 1, , drop = FALSE],
           k = 2
         )$nn.dists[,2]
         d0 <- RANN::nn2(
-          dat_train %>% filter(y == 0) %>% pull(x),
+          dat_train$x[dat_train$y == 1, , drop = FALSE],
           k = 2
         )$nn.dists[,2]
         score_pred <- rep(0, nrow(dat_pred))
@@ -256,13 +256,13 @@ conformal_p <- function(x, y, s, family, cf, cf_score, cf_model,
       score_pred <- pmax(qhat_pred[,1] - y[id_pred], y[id_pred] - qhat_pred[,2])
     } else if (cf_score == "NN") {
       d1 <- RANN::nn2(
-        dat_train %>% filter(y == 1) %>% pull(x),
-        dat_pred %>% filter(y == 1) %>% pull(x),
+        dat_train$x[dat_train$y == 1, , drop = FALSE],
+        dat_pred$x[dat_pred$y == 1, , drop = FALSE],
         k = 1
       )$nn.dists %>% as.vector()
       d0 <- RANN::nn2(
-        dat_train %>% filter(y == 0) %>% pull(x),
-        dat_pred %>% filter(y == 0) %>% pull(x),
+        dat_train$x[dat_train$y == 0, , drop = FALSE],
+        dat_pred$x[dat_pred$y == 0, , drop = FALSE],
         k = 1
       )$nn.dists %>% as.vector()
       score_pred <- rep(0, nrow(dat_pred))
@@ -295,13 +295,13 @@ conformal_p <- function(x, y, s, family, cf, cf_score, cf_model,
         score_pred <- pmax(qhat_pred[,1] - y[id_pred], y[id_pred] - qhat_pred[,2])
       } else if (cf_score == "NN") {
         d1 <- RANN::nn2(
-          dat_train %>% filter(y == 1) %>% pull(x),
-          dat_pred %>% filter(y == 1) %>% pull(x),
+          dat_train$x[dat_train$y == 1, , drop = FALSE],
+          dat_pred$x[dat_pred$y == 1, , drop = FALSE],
           k = 1
         )$nn.dists %>% as.vector()
         d0 <- RANN::nn2(
-          dat_train %>% filter(y == 0) %>% pull(x),
-          dat_pred %>% filter(y == 0) %>% pull(x),
+          dat_train$x[dat_train$y == 0, , drop = FALSE],
+          dat_pred$x[dat_pred$y == 0, , drop = FALSE],
           k = 1
         )$nn.dists %>% as.vector()
         score_pred <- rep(0, nrow(dat_pred))
@@ -348,17 +348,24 @@ ec_borrow_orig <- function(
     small_n_adj = TRUE,
     parallel = FALSE,
     n_cores = parallel::detectCores(logical = FALSE),
-    output_frt = FALSE
+    output_frt = FALSE,
+    sd_est = NULL,
+    seed = NULL
 ) {
   
+  if (missing(seed) || is.null(seed)) {
+    seed <- sample.int(.Machine$integer.max, size = 1L)
+  }
+  seeds_steps <- withr::with_seed(seed,
+                                  sample.int(.Machine$integer.max, size = 3L))
   dat_origin <- tibble(Y, A, S, X)
   rm(Y, A, S, X)
   
   if (identical(method, "No Borrow DiM")) {
     est_fun <- function(dat) {
       fit <- t.test(
-        x = dat %>% filter(A == 1, S == 1) %>% pull(Y),
-        y = dat %>% filter(A == 0, S == 1) %>% pull(Y)
+        x = dat$Y[dat$A == 1 & dat$S == 1],
+        y = dat$Y[dat$A == 0 & dat$S == 1]
       )
       tibble(
         est = -(fit$estimate %>% diff %>% unname),
@@ -388,7 +395,7 @@ ec_borrow_orig <- function(
   
   if (identical(method, "Borrow Naive")) {
     est_fun <- function(dat) {
-      n_ec <- dat %>% filter(A == 0, S == 0) %>% nrow
+      n_ec <- sum(dat$A == 0 & dat$S == 0)
       dat_naive <- dat %>% mutate(S = 1)
       rct_aipw(dat_naive, family, outcome_model, small_n_adj) %>%
         # borrow no EC
@@ -402,15 +409,12 @@ ec_borrow_orig <- function(
   
   if (identical(method, "Borrow OM")) {
     est_fun <- function(dat) {
-      n_ec <- dat %>% filter(A == 0, S == 0) %>% nrow
+      n_ec <- sum(dat$A == 0 & dat$S == 0)
       
       m10 <- fit_outcome_model(dat, family, outcome_model)
       m1 <- m10$m1
       m0 <- m10$m0
-      d <- dat %>%
-        mutate(d_i = m1 - m0) %>%
-        filter(S == 1) %>%
-        pull(d_i)
+      d <- m1[dat$S == 1L] - m0[dat$S == 1L]
       tibble(
         est = mean(d),
         # borrow all ECs
@@ -423,9 +427,9 @@ ec_borrow_orig <- function(
   
   if (identical(method, "Borrow IPW")) {
     est_fun <- function(dat) {
-      n_rt <- dat %>% filter(A == 1, S == 1) %>% nrow
-      n_rc <- dat %>% filter(A == 0, S == 1) %>% nrow
-      n_rct <- dat %>% filter(S == 1) %>% nrow
+      n_rt <- sum(dat$A == 1 & dat$S == 1)
+      n_rc <- sum(dat$A == 0 & dat$S == 1)
+      n_rct <- sum(dat$S == 1)
       n_all <- dat %>% nrow
       
       pA <- n_rt / n_rct
@@ -439,9 +443,9 @@ ec_borrow_orig <- function(
       )
       
       if (family == "gaussian") {
-        r1 <- glm(Y ~ X, family = family, dat %>% filter(A == 0, S == 1)) %>%
+        r1 <- glm(Y ~ X, family = family, dat, subset = dat$A == 0 & dat$S == 1) %>%
           resid(type = "response") %>% var
-        r0 <- glm(Y ~ X, family = family, dat %>% filter(S == 0)) %>%
+        r0 <- glm(Y ~ X, family = family, dat, subset = dat$S == 0) %>%
           resid(type = "response") %>% var
         r <- min(r1 / r0, max_r)
       } else if (family == "binomial") {
@@ -470,9 +474,9 @@ ec_borrow_orig <- function(
   
   if (identical(method, "Borrow staIPW")) {
     est_fun <- function(dat) {
-      n_rt <- dat %>% filter(A == 1, S == 1) %>% nrow
-      n_rc <- dat %>% filter(A == 0, S == 1) %>% nrow
-      n_rct <- dat %>% filter(S == 1) %>% nrow
+      n_rt <- sum(dat$A == 1 & dat$S == 1)
+      n_rc <- sum(dat$A == 0 & dat$S == 1)
+      n_rct <- sum(dat$S == 1)
       n_all <- dat %>% nrow
       
       pA <- n_rt / n_rct
@@ -486,9 +490,9 @@ ec_borrow_orig <- function(
       )
       
       if (family == "gaussian") {
-        r1 <- glm(Y ~ X, family = family, dat %>% filter(A == 0, S == 1)) %>%
+        r1 <- glm(Y ~ X, family = family, dat, subset = dat$A == 0 & dat$S == 1) %>%
           resid(type = "response") %>% var
-        r0 <- glm(Y ~ X, family = family, dat %>% filter(S == 0)) %>%
+        r0 <- glm(Y ~ X, family = family, dat, subset = dat$S == 0) %>%
           resid(type = "response") %>% var
         r <- min(r1 / r0, max_r)
       } else if (family == "binomial") {
@@ -518,9 +522,9 @@ ec_borrow_orig <- function(
   
   if (identical(method, "Borrow CW")) {
     est_fun <- function(dat) {
-      n_rt <- dat %>% filter(A == 1, S == 1) %>% nrow
-      n_rc <- dat %>% filter(A == 0, S == 1) %>% nrow
-      n_rct <- dat %>% filter(S == 1) %>% nrow
+      n_rt <- sum(dat$A == 1 & dat$S == 1)
+      n_rc <- sum(dat$A == 0 & dat$S == 1)
+      n_rct <- sum(dat$S == 1)
       n_all <- dat %>% nrow
       
       pA <- n_rt / n_rct
@@ -534,9 +538,9 @@ ec_borrow_orig <- function(
       )
       
       if (family == "gaussian") {
-        r1 <- glm(Y ~ X, family = family, dat %>% filter(A == 0, S == 1)) %>%
+        r1 <- glm(Y ~ X, family = family, dat, subset = dat$A == 0 & dat$S == 1) %>%
           resid(type = "response") %>% var
-        r0 <- glm(Y ~ X, family = family, dat %>% filter(S == 0)) %>%
+        r0 <- glm(Y ~ X, family = family, dat, subset = dat$S == 0) %>%
           resid(type = "response") %>% var
         r <- min(r1 / r0, max_r)
       } else if (family == "binomial") {
@@ -612,14 +616,16 @@ ec_borrow_orig <- function(
   
   if (identical(method, c("Conformal Selective Borrow ACW"))) { # proposed method
     est_fun <- function(dat) {
-      x <- dat %>% filter(A == 0) %>% pull(X)
-      y <- dat %>% filter(A == 0) %>% pull(Y)
-      s <- dat %>% filter(A == 0) %>% pull(S)
+      x <- dat$X[dat$A == 0, , drop = FALSE]
+      y <- dat$Y[dat$A == 0]
+      s <- dat$S[dat$A == 0]
       p_cf <- conformal_p(
         x, y, s, family,
         cf, cf_score, cf_model, split_train, cv_fold, sig_level
       )
+
       bias_ec <- ifelse(p_cf >= gamma_sel, 0, 1)
+
       if (sum(bias_ec == 0) < 5) {
         rct_aipw(dat, family, outcome_model, small_n_adj) %>%
           mutate(
@@ -629,7 +635,10 @@ ec_borrow_orig <- function(
       } else {
         bias <- rep(0, nrow(dat))
         bias[dat$S == 0] <- bias_ec
-        dat_sel <- dat %>% filter(bias == 0)
+        dat_sel <- tibble(Y = dat$Y[bias == 0],
+                          A = dat$A[bias == 0],
+                          S = dat$S[bias == 0],
+                          X = dat$X[bias == 0, , drop = FALSE])
         rct_ec_aipw_acw(dat_sel, family, outcome_model, max_r, small_n_adj, cw = TRUE) %>%
           mutate(id_sel = list(which(dat$S == 0 & bias == 0)))
       }
@@ -637,12 +646,12 @@ ec_borrow_orig <- function(
   }
   
   runtime <- system.time(
-    out <- est_fun(dat_origin)
+    out <- withr::with_seed(seeds_steps[1L], est_fun(dat_origin))
   )[3] %>% unname
   
-  if (method %in% c("Borrow OM", "Borrow IPW", "Borrow staIPW", "Borrow CW")) {
+  if (method %in% c("Borrow OM", "Borrow IPW", "Borrow staIPW", "Borrow CW", "No Borrow DiM")) {
     if (!is.null(n_boot)) {
-      runtime_boot <- system.time(
+      runtime_boot <- system.time(withr::with_seed(seeds_steps[2L], {
         if (parallel) {
           cat(paste0("parallel computing enabled with ", n_cores,
                      " cores for bootstrap SE of ", method, "\n\n"))
@@ -659,18 +668,31 @@ ec_borrow_orig <- function(
           }, mc.cores = n_cores) %>%
             map_dbl(~.)
         } else {
-          out_boot <- map_dbl(1:n_boot, ~ {
-            dat_boot <- dat_origin %>%
-              group_by(A, S) %>%
-              slice_sample(prop = 1, replace = TRUE) %>%
-              ungroup()
-            tryCatch({
-              est_fun(dat_boot)$est
-            }, error = function(e) {
-              NA
-            })
-          })
-        }
+          seed_boot <- sample.int(.Machine$integer.max, size = 1L)
+          
+          seeds <- withr::with_seed(seed_boot,
+                                    sample.int(.Machine$integer.max, size = n_boot))
+          # five estimands
+          out_boot <- list()
+          for (i in 1L:n_boot) {
+            out_boot[[i]] <- withr::with_seed(
+              seeds[i],
+              {
+                rct_a1 <- sample(which(dat_origin$A == 1L & dat_origin$S == 1L), replace = TRUE)
+                rct_a0 <- sample(which(dat_origin$A == 0L & dat_origin$S == 1L), replace = TRUE)
+                ec_a0 <- sample(which(dat_origin$S == 0L), replace = TRUE)
+                
+                dat_boot <- dat_origin %>% slice(c(rct_a1, rct_a0, ec_a0))
+                
+                tryCatch({
+                  est_fun(dat_boot)$est  # Returns a vector of length 5
+                }, error = function(e) {
+                  rep(NA, 5)  # Ensure error handling returns a vector of length 5
+                })
+              })
+          } 
+          out_boot <-  do.call(rbind, out_boot)
+        }})
       )[3] %>% unname
       out$se <- sd(out_boot, na.rm = TRUE)
       if (any(is.na(out_boot))) {
@@ -739,7 +761,7 @@ ec_borrow_orig <- function(
         runtime = runtime_frt
       )
     } else {
-      runtime_frt <- system.time(
+      runtime_frt <- system.time(withr::with_seed(seeds_steps[3L], {
         if (parallel) {
           cat(paste0("parallel computing enabled with ", n_cores,
                      " cores for ", method, "+FRT\n\n"))
@@ -757,17 +779,26 @@ ec_borrow_orig <- function(
               cond = floor(map_dbl(id_sel, length) / 10) == floor(res$n_sel / 10)
             )
         } else {
-          out_frt <- map_dfr(1:n_fisher, ~{
-            dat_rand <- dat_origin %>%
-              mutate(A = {A[S == 1] <- sample(A[S == 1]); A})
-            tryCatch({
-              est_fun(dat_rand)
-            }, error = function(e) {
-              NULL
-            })
-          })
+          seed_fisher <- sample.int(.Machine$integer.max, size = 1L)
+          
+          seeds <- withr::with_seed(seed_fisher,
+                                    sample.int(.Machine$integer.max, size = n_fisher))
+          
+          out_frt <- list()
+          for (i in seq_along(seeds)) {
+            withr::with_seed(
+              seeds[i], 
+              {
+                dat_rand <- dat_origin
+                dat_rand$A[dat_rand$S == 1] <- sample(dat_origin$A[dat_rand$S == 1])
+                out_frt[[i]] <- est_fun(dat_rand)
+              })
+          }
         }
+      })
       )[3] %>% unname
+      out_frt <- lapply(out_frt, "[[", "est") |> unlist()
+      out_frt <- data.frame("est" = matrix(out_frt, ncol = 1))
       if (nrow(out_frt) < n_fisher) {
         warning(paste0("nrow(out_frt) is ", nrow(out_frt), " for ",
                        method, "+FRT"))

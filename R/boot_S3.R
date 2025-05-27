@@ -20,6 +20,7 @@
 #' @importFrom stats pnorm qnorm
 .boot.default <- function(data.rct, est.result, sig.level, ...) {
   sig <- stats::qnorm(1.0 - sig.level / 2.0)
+
   if (length(est.result$tau.hat) == 3L) {
     ci <- matrix(0.0, nrow = 3L, ncol = 2L)
     ci[1L, ] <- c(est.result$tau.hat[1L] - sig * est.result$sd.hat[1L],
@@ -27,7 +28,7 @@
     ci[2L:3L, ] <- cbind(est.result$tau.hat[2L:3L] * exp(-sig * est.result$sd.hat[2L:3L] / est.result$tau.hat[2L:3L]),
                          est.result$tau.hat[2L:3L] * exp( sig * est.result$sd.hat[2L:3L] / est.result$tau.hat[2L:3L]))
     z_score <- c(est.result$tau.hat[1L] / est.result$sd.hat[1L],
-                 log(est.result$tau.hat[2L:3L] / {est.result$sd.hat[2L:3L] / est.result$tau.hat[2L:3L]}))
+                 log(est.result$tau.hat[2L:3L]) / {est.result$sd.hat[2L:3L] / est.result$tau.hat[2L:3L]})
     p_value <- cbind("lower" = stats::pnorm(z_score),
                      "est" = (1.0 - stats::pnorm(abs(z_score))) * 2.0,
                      "upper" = 1.0 - stats::pnorm(z_score))
@@ -35,9 +36,11 @@
     ci <- c(est.result$tau.hat - sig * est.result$sd.hat,
             est.result$tau.hat + sig * est.result$sd.hat)
     z_score <- est.result$tau.hat / est.result$sd.hat
-    p_value <- (1.0 - stats::pnorm(abs(z_score))) * 2.0
+    p_value <- cbind("lower" = stats::pnorm(z_score),
+                     "est" = (1.0 - stats::pnorm(abs(z_score))) * 2.0,
+                     "upper" = 1.0 - stats::pnorm(z_score))
   }
-  
+
   list("tau.hat" = est.result$tau.hat,
        "sd.hat" = est.result$sd.hat,
        "ci" = ci,
@@ -70,10 +73,11 @@
 #' @import foreach
 #' @import progressr
 #' @include estFun_S3.R
-.boot.BorrowOM <-
+.boot.NoBorrowDiM <-
+  .boot.BorrowOM <-
   .boot.BorrowIPW <-
   .boot.BorrowStableIPW <-
-  .boot.BorrowCW <- function(data.rct, data.ec, est.result, n.boot, n.cores, ...) {
+  .boot.BorrowCW <- function(data.rct, data.ec, est.result, n.boot, n.cores, seed = NULL, ...) {
 
   stopifnot(
     "`data.rct` must be a dataInput object" = !missing(data.rct) && 
@@ -101,25 +105,36 @@
   message("Running bootstrap")
   #progressr::handlers(global = TRUE)
 
+  if (is.null(seed)) seed <- sample.int(.Machine$integer.max, size = 1L)
+
+  seeds <- withr::with_seed(seed,
+                            sample.int(.Machine$integer.max, size = n.boot))
+    
+  i <- NULL
   progressr::with_progress({
     prog_bar <- progressr::progressor(along = seq_len(n.boot))
     out_boot <- foreach::foreach(
-      i = seq_len(n.boot), .packages = "intFRTKe", .combine = rbind) %dorng% {
-        rct_a1 <- sample(which(data.rct$A == 1L), replace = TRUE)
-        rct_a0 <- sample(which(data.rct$A == 0L), replace = TRUE)
-        data_rct <- .subset(data.rct, c(rct_a1, rct_a0))
+      i = seq_len(n.boot), .packages = "intFRTKe", .combine = rbind) %dopar% {
+        withr::with_seed(
+          seeds[i],
+          {
+            rct_a1 <- sample(which(data.rct$A == 1L), replace = TRUE)
+            rct_a0 <- sample(which(data.rct$A == 0L), replace = TRUE)
+            data_rct <- .subset(data.rct, c(rct_a1, rct_a0))
         
-        ec_a0 <- sample(seq_len(nrow(data.ec$X)), replace = TRUE)
-        data_ec <- .subset(data.ec, ec_a0)
-        
-        prog_bar()
-          
-        tryCatch(estFun("data.rct" = data_rct,
-                        "data.ec" = data_ec, ...)$tau.hat,
-                 error = function(e) { NA_real_ })
+            ec_a0 <- sample(seq_len(nrow(data.ec$X)), replace = TRUE)
+            data_ec <- .subset(data.ec, ec_a0)
+            
+            prog_bar()
+            
+            
+            tryCatch(estFun("data.rct" = data_rct,
+                            "data.ec" = data_ec, ...)$tau.hat,
+                     error = function(e) { NA_real_ })
+          })
       }
   })
-    
+
   if (n.cores > 1L) foreach::registerDoSEQ()
 
   est.result$sd.hat <- apply(out_boot, 2L, stats::sd, na.rm = TRUE)

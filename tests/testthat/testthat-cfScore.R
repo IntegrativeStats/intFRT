@@ -107,6 +107,9 @@ test_that("AR", {
            sig_level = 0.05)
 
   n <- .cfScore.general(data_test, data_test, outcome.type = "cont",
+                        rct.trControl = append(caret::trainControl(method = "none"), 
+                                               list("MoreArgs" = list("method" = "glm",
+                                                                      family = "gaussian"))), 
                         method = "glm", cfScore = "AR")
   expect_equal(o, n)
 })
@@ -121,6 +124,9 @@ test_that("local AR", {
                 sig_level = 0.05)
   
   n <- .cfScore.localAR(data_test, data_test, outcome.type = "cont",
+                        rct.trControl = append(caret::trainControl(method = "none"), 
+                                               list("MoreArgs" = list("method" = "glm",
+                                                                      family = "gaussian"))), 
                         method = "glm", family = "gaussian", cfScore = "localAR")
   expect_equal(o, n)
 })
@@ -140,7 +146,7 @@ test_that("CQR glm", {
 
 test_that("CQR rf", {
   o <- withr::with_seed(123,
-                        original(x = rbind(data_test$X, data_test$X), 
+                        original(x = cbind(1, rbind(data_test$X, data_test$X)), 
                                  y = c(data_test$Y, data_test$Y), 
                                  s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
                                  family = "gaussian", 
@@ -191,6 +197,9 @@ test_that("AR intercept only", {
                 sig_level = 0.05)
   
   n <- .cfScore.general(data_test, data_test, outcome.type = "cont",
+                        rct.trControl = append(caret::trainControl(method = "none"), 
+                                               list("MoreArgs" = list("method" = "glm",
+                                                                      family = "gaussian"))), 
                         method = "glm", cfScore = "AR")
   expect_equal(o, n)
 })
@@ -205,6 +214,9 @@ test_that("local AR intercept only", {
                 sig_level = 0.05)
   
   n <- .cfScore.localAR(data_test, data_test, outcome.type = "cont",
+                        rct.trControl = append(caret::trainControl(method = "none"), 
+                                               list("MoreArgs" = list("method" = "glm",
+                                                                      family = "gaussian"))), 
                         method = "glm", cfScore = "localAR")
   expect_equal(o, n)
 })
@@ -273,6 +285,9 @@ test_that("AR intercept only2", {
                 sig_level = 0.05)
   
   n <- .cfScore.general(data_test, data_test, outcome.type = "cont",
+                        rct.trControl = append(caret::trainControl(method = "none"), 
+                                               list("MoreArgs" = list("method" = "glm",
+                                                                      family = "gaussian"))), 
                         method = "glm", cfScore = "AR")
   expect_equal(o, n)
 })
@@ -287,6 +302,9 @@ test_that("local AR intercept only2", {
                 sig_level = 0.05)
   
   n <- .cfScore.localAR(data_test, data_test, outcome.type = "cont",
+                        rct.trControl = append(caret::trainControl(method = "none"), 
+                                               list("MoreArgs" = list("method" = "glm",
+                                                                      family = "gaussian"))), 
                         method = "glm", cfScore = "localAR")
   expect_equal(o, n)
 })

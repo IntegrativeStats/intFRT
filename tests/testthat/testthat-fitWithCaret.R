@@ -79,7 +79,8 @@ test_that("`.fitWithCaret_1model()` returns expected results multiple covariates
   
   expected <- list("outcome.hat" = predict(fit, as.data.frame(cbind("Y" = data_test$Y, "A" = data_test$A, data_test$X)),
                                            type = "prob")[, 2L],
-                   "df" = 4)
+                   "df" = 4,
+                   "fitted.values" = unname(fitted.values(fit)))
   
   expect_equal(.fitWithCaret_1model(data_test, data_test, outcome.type = "bin", 
                                     trControl = append(caret::trainControl(method = "none"), 
@@ -109,7 +110,8 @@ test_that("`.fitWithCaret_1model()` returns expected results intercept only mode
   
   expected <- list(outcome.hat = predict(fit, cbind("Y" = data_test$Y, "A" = data_test$A, "TT1" = 1, as.data.frame(data_test$X)),
                                          type = "prob")[, 2L],
-                   df = 1)
+                   df = 1,
+                   fitted.values = unname(fitted.values(fit)))
   
   expect_equal(.fitWithCaret_1model(data_test, data_test, "bin", 
                                     trControl = append(caret::trainControl(method = "none"), 
@@ -145,7 +147,8 @@ test_that("`.fitWithCaret_1model()` returns expected results intercept only mode
   
   expected <- list("outcome.hat" = unname(predict(fit, as.data.frame(cbind("Y" = data.rct$Y, "X11" = 1.0, "A" = data.rct$A, data.rct$X)),
                            type = "raw")),
-                   "df" = 1)
+                   "df" = 1,
+                   "fitted.values" = unname(fitted.values(fit)))
   
   data.rct$response.name <- "Y"
   expect_equal(.fitWithCaret_1model(data.rct, data.rct, "cont", 

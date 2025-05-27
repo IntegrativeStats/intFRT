@@ -48,11 +48,12 @@
   }
   
   message("Running Fisher Information procedure")
-  if (is.null(seed)) seed <- sample.int(.Machine$integer.max, size = 1L)
   
+  if (is.null(seed)) seed <- sample.int(.Machine$integer.max, size = 1L)
+
   seeds <- withr::with_seed(seed,
                             sample.int(.Machine$integer.max, size = n.fisher))
-
+  
   i <- NULL
   
   progressr::with_progress({
@@ -62,16 +63,25 @@
       i = seq_len(n.fisher), .packages = "intFRTKe", .combine = cbind) %dopar% {
         
         data_rct <- data.rct
-        data_rct$A <- unname(withr::with_seed(seeds[i], sample(data.rct$A)))
-        prog_bar()
-
-        tryCatch(estFun("data.rct" = data_rct,
-                        "data.ec" = data.ec, ...)$tau.hat,
-                 error = function(e) { NA_real_ })
+        withr::with_seed(
+          seeds[i], 
+          {
+            data_rct$A <- unname(sample(data.rct$A))
+            
+            prog_bar()
+            
+            tryCatch(estFun("data.rct" = data_rct,
+                            "data.ec" = data.ec, ...)$tau.hat,
+                     error = function(e) { NA_real_ })
+            
+          }
+        )
         
       }
   })
   
+  if (!is.matrix(out_frt)) out_frt <- matrix(out_frt, ncol = 1L)
+
   if (ncol(out_frt) < n.fisher) {
     warning("nrow(out_frt) is ", nrow(out_frt), " for ", class(data.rct)[1L], "+FRT")
   }
@@ -84,10 +94,10 @@
   tmp_est <- est.result$tau.hat
   tmp_est[-1L] <- tmp_est[-1L] - 1.0
   
-  count <- abs(out_frt) >= abs(tmp_est)
-  count_upper <- tmp_frt - tmp_est >= 0.0
-  count_lower <- tmp_frt - tmp_est <= 0.0
-    
+  count <- abs(tmp_frt) >= abs(tmp_est)
+  count_upper <- {tmp_frt - tmp_est} >= 0.0
+  count_lower <- {tmp_frt - tmp_est} <= 0.0
+  
   count <- cbind(rep(TRUE, nrow(tmp_frt)), count)
   count_upper <- cbind(rep(TRUE, nrow(tmp_frt)), count_upper)
   count_lower <- cbind(rep(TRUE, nrow(tmp_frt)), count_lower)
@@ -96,8 +106,8 @@
   frtp_t <- rowMeans(count, na.rm = TRUE)
   frtp_tu <- rowMeans(count_upper, na.rm = TRUE)
   frtp_tl <- rowMeans(count_lower, na.rm = TRUE)
-    
+
   list("method" = paste0(class(data.rct)[1L], "+FRT"),
        "est" = out_frt,
-       "p.value" = c("lower" = frtp_tl, "est" = frtp_t, "upper" = frtp_tu))
+       "p.value" = cbind("lower" = frtp_tl, "est" = frtp_t, "upper" = frtp_tu))
 }

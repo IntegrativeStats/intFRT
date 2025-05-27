@@ -10,7 +10,7 @@ ec_borrow(
   data.rct,
   data.ec,
   outcome.type = c("cont", "bin"),
-  method = c("NoDiM", "NoAIPW", "Naive", "OM", "IPW", "sIPW", "CW", "AIPW", "ACW",
+  method = c("NbUnadj", "NbCovAdj", "Naive", "OM", "IPW", "sIPW", "CW", "AIPW", "ACW",
     "CfAIPW", "CfACW"),
   me.method = "glm",
   ps.method = "glm",
@@ -21,7 +21,9 @@ ec_borrow(
   max.r = Inf,
   sig.level = 0.05,
   small.n.adj = TRUE,
-  n.cores = 1L
+  n.cores = 1L,
+  seed = NULL,
+  ...
 )
 
 \method{plot}{ecBorrow}(x, y, data.rct, data.ec, cf.method = "rq", ...)
@@ -41,19 +43,23 @@ further details.}
 "cont", "bin" indicating continuous or binary, respectively.}
 
 \item{method}{A character object. The method for estimation. Must be one of:
-"NoDiM", "NoAIPW", "Naive", OM", "IPW", "sIPW",
+"NbUnadj", "NbCovAdj", "Naive", OM", "IPW", "sIPW",
 "CW", "AIPW", "ACW", "CfAIPW", or "CfACW". See Details.}
 
 \item{me.method}{A character object. The classification or regression model
-\code{\link[caret:train]{caret::train()}} will use to estimate the main effects model. Note that
-though caret::train is used to allow for generality
-of methods, the controls are set internally as caret::train(method = 'none')
+used to estimate the main effects model.
+If "glm" or "lm", stats functions are used and when required,
+family is set according to
+'outcome.type' ("cont" -> "gaussian"; "bin" -> "binomial"). Other
+methods available through \code{\link[caret:train]{caret::train()}} can also be selected; however,
+the controls are set internally as caret::trainControl(method = 'none')
 and cannot be changed.}
 
 \item{ps.method}{A character object. The classification or regression model
-\code{\link[caret:train]{caret::train()}} will use to estimate the propensity score model. Note that
-though caret::train is used to allow for generality
-of methods, the controls are set internally as caret::train(method = 'none')
+used to estimate the propensity score model.
+If "glm", the stats function is used with family is set as "binomial". Other
+methods available through \code{\link[caret:train]{caret::train()}} can also be selected; however,
+the controls are set internally as caret::trainControl(method = 'none')
 and cannot be changed.}
 
 \item{n.fisher}{Integer specifying the number of randomizations for the
@@ -62,8 +68,8 @@ to avoid long computation times without the user's permission. For reliable
 FRT, set \code{n.fisher > 5000}.}
 
 \item{n.boot}{Integer specifying the number of bootstrap samples for
-computing standard errors (SE), only applicable for method = 'BorrowOM',
-'BorrowIPW', 'BorrowStableIPW', and 'BorrowCW'
+computing standard errors (SE), only applicable for method = 'NbUnadj',
+'BorrowOM', 'BorrowIPW', 'BorrowStableIPW', and 'BorrowCW'
 Default is 0, meaning no bootstrap sampling is performed. To obtain
 reliable SE, set \code{n.boot > 5000}.}
 
@@ -96,19 +102,38 @@ number of folds, i.e., the number of RCT participants.}
 Default is 10}
 \item{split.train}{The proportion of the RCT data used for training if
 type = 'split'. Default is 0.75.}
+\item{n.min}{The minimum number of participants with A = 0 in each outcome
+category (Y = 1/0). Used only for binary outcomes. Default is 3.}
 \item{score}{The Score function. Must be one of
 \describe{
 \item{'AR'}{Absolute residuals. Default. Adjust regression method w/ 'method'}
 \item{'localAR'}{Local absolute residuals. Adjust regression method w/ 'method'.}
+\item{'stdAR'}{Standardized local absolute residuals. Adjust regression method w/ 'method'.}
 \item{'CQR'}{Conformal quantile regression. Adjust quantile w/ 'tau'.}
+\item{Binary outcomes only:}{}
+\describe{
 \item{'NN'}{Nearest Neighbor. Adjust # of nearest neighbors w/ 'k'}
+\item{'NNR'}{Nearest Neighbor Ratio. Adjust # of nearest neighbors w/ 'k'}
+\item{'HPS'}{High Probability Score. Adjust regression method w/ 'method'}
+\item{'APS'}{Adaptive Prediction Sets. Adjust regression method w/ 'method'}
+\item{'RANK'}{Rank based. Adjust regression method w/ 'method'}
+\item{'BCE'}{Binary Cross Entropy. Adjust regression method w/ 'method'}
+\item{'HL'}{Hinge Loss. Adjust regression method w/ 'method'}
+\item{'SHL'}{Square Hinge Loss. Adjust regression method w/ 'method'}
+\item{'MSE'}{Mean Squared Error. Adjust regression method w/ 'method'}
+\item{'EL'}{Exponential Loss. Adjust regression method w/ 'method'}
+}
 }}
-\item{method}{The regression method used for training. For score = 'AR'
-or 'localAR', caret::train is used to perform regression and this input
-is equivalent to formal argument 'method' of caret::train(). The default
-is 'glm'; see ?caret::train for available options.
-For 'CQR', must be one of 'rf' (uses grf::quantile_forest) or
-'rq' (uses quantreg::rq). Ignored if score = 'NN'.}
+\item{method}{The regression method used for training under the cfScore model.
+For \code{cfScore = 'CQR'}, must be one of 'rf' (uses grf::quantile_forest) or
+'rq' (uses quantreg::rq). Ignored if score = 'NN'. For all other values
+of \code{cfScore}, stats::lm, stats::glm, or caret::train is used to
+perform the regression. Package caret is used if method != 'lm' or 'glm';
+thus this input is equivalent to formal argument 'method' of caret::train().
+The default is 'glm'; when appropriate the family argument of the
+regression method is set according to 'outcome.type'
+("cont" -> "gaussian"; "bin" -> "binomial").
+}
 \item{k}{The maximum number of nearest neighbors if score = 'NN'.
 Default is 2.}
 \item{tau}{The quantile to be estimated if score = 'CQR'.
@@ -130,30 +155,18 @@ units used to compute the sandwich variance estimator. Default is \code{TRUE}.}
 \item{n.cores}{Integer specifying the number of cores to use for parallel
 computing. Default is 1 indicating no parallelization.}
 
+\item{...}{Ignored.}
+
 \item{x}{An object of class ecBorrow as returned by 'ec_borrow()'.}
 
 \item{y}{Ignored.}
 
 \item{cf.method}{The regression tools. Must be one of 'rf' (uses grf::quantile_forest) or
 'rq' (uses quantreg::rq).}
-
-\item{...}{Ignored.}
 }
 \value{
 A list containing the following elements:
 \itemize{
-\item \code{res}: A tibble containing estimation and inference results:
-\itemize{
-\item \code{tau.hat}: ATE estimate.
-\item \code{sd.hat}: Standard error.
-\item \code{ci}: Confidence interval.
-\item \code{p.value} (first row): P-value based on asymptotic normality.
-\item \code{p.value} (second row): P-value based on FRT (If \code{n_fisher != NULL}).
-\item \code{n.sel}: The number of borrowed external controls.
-\item \code{ess.sel}: The effective sample size of borrowed external controls.
-\item \code{runtime}: The computation time.
-}
-\item \code{id.sel}: The row numbers of selected external controls.
 \item \code{data.info}: A tibble containing main information about the original data:
 \itemize{
 \item \code{n.rct.A1}: The number of units under randomized treatment.
@@ -161,9 +174,27 @@ A list containing the following elements:
 \item \code{n.rct}: The total number of units in the randomized controlled trial.
 \item \code{n.ec}: The number of all external controls.
 }
+\item \verb{<method>}: A list containing estimation and inference results:
+\itemize{
+\item \code{tau.hat}: ATE estimate.
+\item \code{sd.hat}: Standard error.
+\item \code{ci}: Confidence interval.
+\item \code{p.value}: P-value based on asymptotic normality.
+\item \code{n.sel}: The number of borrowed external controls.
+\item \code{ess.sel}: The effective sample size of borrowed external controls.
+}
+\item \verb{<method>+FRT}: A list containing the results of the FRT:
+\itemize{
+\item \code{est}: ATE estimates.
+\item \code{p.value}: P-value based on FRT.
+}
 \item \code{gamma.select}: Conformal selection threshold.
-\item \code{out}: A tibble containing raw output.
-\item \code{out.frt}: A tibble containing output of FRT.
+\item \code{id.sel}: The row numbers of selected external controls.
+\item \code{times}: A vector of computation times for each step (estimator; bootstrap; FRT).
+\item \code{seed}: Random seed for the analysis.
+where \if{html}{\out{<method>}} is the name of the estimator requested through input \code{method}.
+If outcome.type = "bin", results for 3 estimators are returned
+("RD" = relative difference; "RR" = relative risk; and "OR" = odds ratio)
 }
 }
 \description{
@@ -196,7 +227,7 @@ data_ec <- dataInput(intFRTToy.ec, outcome.model = Y ~ A*X1,
 # recommend n_fisher = 5000 for more powerful results
 result_nb <- ec_borrow(data.rct = data_rct, data.ec = data_ec, 
                        outcome.type = "cont",
-                       method = "NoAIPW",
+                       method = "NbCovAdj",
                        n.fisher = 10L)
 
 # View results

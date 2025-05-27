@@ -81,8 +81,8 @@
     tau_hat <- d1_hat - d0_hat
   } else {
     tau_hat <- c("RD" = d1_hat - d0_hat,
-                 "RR" = d1_hat / d0_hat,
-                 "OR" = {d1_hat / (1.0 - d1_hat)} / {d0_hat / (1.0 - d0_hat)})
+                 "RR" = d1_hat / {d0_hat + 1e-12},
+                 "OR" = {d1_hat / {(1.0 - d1_hat) + 1e-12}} / {d0_hat / {(1.0 - d0_hat) + 1e-12}})
   }
   tau_hat
 }
@@ -98,10 +98,10 @@
     S <- c(rep(1.0, n.rct), rep(0.0, n.ec)) * (n.rct + n.ec)/n.rct
 
     se_i <- cbind("RD" = d1 - d0 - S * tau.hat[1L],
-                  "RR" = {d1 - d0 * tau.hat[2L]} / d0_hat,
-                  "OR" = (1.0 - d0_hat) / d0_hat * {
-                    {d1 - S * d1_hat} / {1.0 - d1_hat}^2 - 
-                      {d0 - S * d0_hat} / {1.0 - d0_hat}^2 * tau.hat[3L]})
+                  "RR" = {d1 - d0 * tau.hat[2L]} / {d0_hat + 1e-12},
+                  "OR" = (1.0 - d0_hat) / {d0_hat + 1e-12} * {
+                    {d1 - S * d1_hat} / {{1.0 - d1_hat}^2 + 1e-12} - 
+                      {d0 - S * d0_hat} / {{1.0 - d0_hat}^2 + 1e-12} * tau.hat[3L]})
     se <- apply(se_i, 2L, function(x) sum({x - mean(x)}^2)) |> sqrt()
     
   }

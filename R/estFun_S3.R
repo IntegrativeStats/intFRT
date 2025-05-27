@@ -67,7 +67,7 @@ estFun.NoBorrowDiM <- function(data.rct, outcome.type, ...) {
     fit <- list("tau.hat" = tau_hat)
   }
   fit$ess.sel <- 0L
-  fit$id.sel <- list(NULL)
+  fit$id.sel <- list()
 
   fit
 }
@@ -94,7 +94,7 @@ estFun.NoBorrowAIPW <- function(data.rct, ...) {
   
   res <- .aipw(data.rct, ...)
   res$ess.sel <- 0L
-  res$id.sel <- list(NULL)
+  res$id.sel <- list()
   
   res
 }
@@ -257,26 +257,51 @@ estFun.BorrowAIPW <-
 #' @include dataInput.R conformalP.R
 #' @keywords internal
 estFun.ConformalBorrowAIPW <- 
-  estFun.ConformalBorrowACW <- function(data.rct, data.ec, gamma.sel, cf.control, ...) {
+  estFun.ConformalBorrowACW <- function(data.rct, data.ec, 
+                                        gamma.sel, cf.control, 
+                                        outcome.type,
+                                        ...) {
   
   stopifnot(
     "`data.rct` must be a dataInput object" = !missing(data.rct) && 
       .isDIProcessed(data.rct),
     "`data.ec` must be a dataInput object" = !missing(data.ec) &&
-      .isDIProcessed(data.ec)
+      .isDIProcessed(data.ec),
+    "`gamma.sel` must be a scalar numeric" = !missing(gamma.sel) &&
+      .isNumericVector(gamma.sel, 1L),
+    "`cf.control` must be a list" = !missing(cf.control) && is.list(cf.control),
+    "`outcome.type` must be a character" = !missing(outcome.type) &&
+      .isCharacterVector(outcome.type, 1L) && outcome.type %in% c("cont", "bin")
   )
+  
+  run_conformal <- TRUE
+  if (outcome.type == "bin") {
+    if (!{"n.min" %in% names(cf.control)}) 
+      stop("cf.control mal-formed; contact developer", call. = FALLSE)
     
-  p_cf <- .conformalP(data.rct = .subset(data.rct, data.rct$A == 0L), 
-                      data.ec = data.ec, 
-                      cf.control = cf.control, ...)
+    if ({sum(data.rct$A == 0L & data.rct$Y == 1L) < cf.control$n.min} ||
+        {sum(data.rct$A == 0L & data.rct$Y == 0L) < cf.control$n.min}) {
+      run_conformal <- FALSE
+    }
+  }
 
-  bias_ec <- ifelse(p_cf >= gamma.sel, 0L, 1L)
+  if (run_conformal) {
+    p_cf <- .conformalP(data.rct = .subset(data.rct, data.rct$A == 0L), 
+                        data.ec = data.ec, 
+                        cf.control = cf.control, 
+                        outcome.type = outcome.type,
+                        ...)
 
-  if (sum(bias_ec == 0L) < 5L) {
-    res <- estFun.NoBorrowAIPW(data.rct = data.rct, ...)
+    bias_ec <- ifelse(p_cf >= gamma.sel, 0L, 1L)
+  }
+
+  if (!run_conformal || sum(bias_ec == 0L) < 5L) {
+    res <- estFun.NoBorrowAIPW(data.rct = data.rct, 
+                               outcome.type = outcome.type, ...)
   } else {
     res <- estFun.BorrowACW(data.rct = data.rct, 
-                            data.ec = .subset(data.ec, bias_ec == 0L), ...)
+                            data.ec = .subset(data.ec, bias_ec == 0L), 
+                            outcome.type = outcome.type, ...)
     res$id.sel <- which(bias_ec == 0L)
   }
   res

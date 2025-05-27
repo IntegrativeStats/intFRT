@@ -25,12 +25,13 @@
     "`n.cal` must be an integer" = !missing(n.cal) && 
       .isIntegerVector(n.cal, 1L) && n.cal > 0L
   )
-  
+
   score_pred <- switch(cf.control$score,
                        "stdAR" = .cfScore.localAR(train, test, method = cf.control$method, cfScore = cf.control$score, ...),
                        "localAR" = .cfScore.localAR(train, test, method = cf.control$method, cfScore = cf.control$score, ...),
                        "CQR" = .cfScore.CQR(train, test, method = cf.control$method, tau = cf.control$tau, ...),
                        "NN" = .cfScore.NN(train, test, k = cf.control$k, cfScore = cf.control$score, ...),
+                       "NNR" = .cfScore.NN(train, test, k = cf.control$k, cfScore = cf.control$score, ...),
                        .cfScore.general(train, test, method = cf.control$method, cfScore = cf.control$score, ...))
 
   score_test <- utils::head(score_pred, n.test)
@@ -176,6 +177,7 @@
   }
 
   compare_all <- do.call(cbind, compare_all)
+
   res <-{{rowSums(compare_all) + 1.0}} |> unname()
   res <- res / {n_rct + 1L}
   res

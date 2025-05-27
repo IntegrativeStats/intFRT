@@ -17,23 +17,27 @@
 #'   "CW", "AIPW", "ACW", "CfAIPW", or "CfACW". See Details.
 #' @param outcome.type A character object. The type of outcome. Must be one of
 #'   "cont", "bin" indicating continuous or binary, respectively.
-#' @param me.method A character object. The classification or regression model 
-#'   [caret::train()] will use to estimate the main effects model. Note that 
-#'   though caret::train is used to allow for generality
-#'   of methods, the controls are set internally as caret::train(method = 'none')
+#' @param me.method A character object. The classification or regression model
+#'   used to estimate the main effects model.
+#'   If "glm" or "lm", stats functions are used and when required, 
+#'   family is set according to
+#'   'outcome.type' ("cont" -> "gaussian"; "bin" -> "binomial"). Other
+#'   methods available through [caret::train()] can also be selected; however,
+#'   the controls are set internally as caret::trainControl(method = 'none')
 #'   and cannot be changed.
 #' @param ps.method A character object. The classification or regression model 
-#'   [caret::train()] will use to estimate the propensity score model. Note that 
-#'   though caret::train is used to allow for generality
-#'   of methods, the controls are set internally as caret::train(method = 'none')
+#'   used to estimate the propensity score model. 
+#'   If "glm", the stats function is used with family is set as "binomial". Other
+#'   methods available through [caret::train()] can also be selected; however,
+#'   the controls are set internally as caret::trainControl(method = 'none')
 #'   and cannot be changed.
 #' @param n.fisher Integer specifying the number of randomizations for the
 #'   Fisher randomization test (FRT). Default is 0, meaning FRT is skipped
 #'   to avoid long computation times without the user's permission. For reliable
 #'   FRT, set `n.fisher > 5000`.
 #' @param n.boot Integer specifying the number of bootstrap samples for
-#'   computing standard errors (SE), only applicable for method = 'BorrowOM', 
-#'   'BorrowIPW', 'BorrowStableIPW', and 'BorrowCW'
+#'   computing standard errors (SE), only applicable for method = 'NbUnadj',
+#'   'BorrowOM', 'BorrowIPW', 'BorrowStableIPW', and 'BorrowCW'
 #'   Default is 0, meaning no bootstrap sampling is performed. To obtain
 #'   reliable SE, set `n.boot > 5000`.
 #' @param gamma.select Numeric value controlling the conformal selective borrowing
@@ -64,19 +68,38 @@
 #'     Default is 10}
 #'   \item{split.train}{The proportion of the RCT data used for training if
 #'     type = 'split'. Default is 0.75.}
+#'   \item{n.min}{The minimum number of participants with A = 0 in each outcome
+#'     category (Y = 1/0). Used only for binary outcomes. Default is 3.}
 #'   \item{score}{The Score function. Must be one of 
 #'   \describe{
 #'     \item{'AR'}{Absolute residuals. Default. Adjust regression method w/ 'method'}
 #'     \item{'localAR'}{Local absolute residuals. Adjust regression method w/ 'method'.}
+#'     \item{'stdAR'}{Standardized local absolute residuals. Adjust regression method w/ 'method'.}
 #'     \item{'CQR'}{Conformal quantile regression. Adjust quantile w/ 'tau'.}
-#'     \item{'NN'}{Nearest Neighbor. Adjust # of nearest neighbors w/ 'k'}
+#'     \item{Binary outcomes only:}{}
+#'     \describe{
+#'       \item{'NN'}{Nearest Neighbor. Adjust # of nearest neighbors w/ 'k'}
+#'       \item{'NNR'}{Nearest Neighbor Ratio. Adjust # of nearest neighbors w/ 'k'}
+#'       \item{'HPS'}{High Probability Score. Adjust regression method w/ 'method'}
+#'       \item{'APS'}{Adaptive Prediction Sets. Adjust regression method w/ 'method'}
+#'       \item{'RANK'}{Rank based. Adjust regression method w/ 'method'}
+#'       \item{'BCE'}{Binary Cross Entropy. Adjust regression method w/ 'method'}
+#'       \item{'HL'}{Hinge Loss. Adjust regression method w/ 'method'}
+#'       \item{'SHL'}{Square Hinge Loss. Adjust regression method w/ 'method'}
+#'       \item{'MSE'}{Mean Squared Error. Adjust regression method w/ 'method'}
+#'       \item{'EL'}{Exponential Loss. Adjust regression method w/ 'method'}
+#'     }
 #'     }}
-#'   \item{method}{The regression method used for training. For score = 'AR'
-#'     or 'localAR', caret::train is used to perform regression and this input
-#'     is equivalent to formal argument 'method' of caret::train(). The default 
-#'     is 'glm'; see ?caret::train for available options.
-#'     For 'CQR', must be one of 'rf' (uses grf::quantile_forest) or 
-#'     'rq' (uses quantreg::rq). Ignored if score = 'NN'.}
+#'   \item{method}{The regression method used for training under the cfScore model. 
+#'     For \code{cfScore = 'CQR'}, must be one of 'rf' (uses grf::quantile_forest) or 
+#'     'rq' (uses quantreg::rq). Ignored if score = 'NN'. For all other values
+#'     of \code{cfScore}, stats::lm, stats::glm, or caret::train is used to 
+#'     perform the regression. Package caret is used if method != 'lm' or 'glm';
+#'     thus this input is equivalent to formal argument 'method' of caret::train(). 
+#'     The default is 'glm'; when appropriate the family argument of the
+#'     regression method is set according to 'outcome.type' 
+#'     ("cont" -> "gaussian"; "bin" -> "binomial").
+#'     }
 #'   \item{k}{The maximum number of nearest neighbors if score = 'NN'.
 #'     Default is 2.}
 #'   \item{tau}{The quantile to be estimated if score = 'CQR'.
@@ -95,25 +118,29 @@
 #'   computing. Default is 1 indicating no parallelization.
 #'
 #' @return A list containing the following elements:
-#'    * `res`: A tibble containing estimation and inference results:
-#'      - `tau.hat`: ATE estimate.
-#'      - `sd.hat`: Standard error.
-#'      - `ci`: Confidence interval.
-#'      - `p.value` (first row): P-value based on asymptotic normality.
-#'      - `p.value` (second row): P-value based on FRT (If `n_fisher != NULL`).
-#'      - `n.sel`: The number of borrowed external controls.
-#'      - `ess.sel`: The effective sample size of borrowed external controls.
-#'      - `runtime`: The computation time.
-#'    * `id.sel`: The row numbers of selected external controls.
 #'    * `data.info`: A tibble containing main information about the original data:
 #'      - `n.rct.A1`: The number of units under randomized treatment.
 #'      - `n.rct.A0`: The number of units under randomized control.
 #'      - `n.rct`: The total number of units in the randomized controlled trial.
 #'      - `n.ec`: The number of all external controls.
+#'    * `<method>`: A list containing estimation and inference results:
+#'      - `tau.hat`: ATE estimate.
+#'      - `sd.hat`: Standard error.
+#'      - `ci`: Confidence interval.
+#'      - `p.value`: P-value based on asymptotic normality.
+#'      - `n.sel`: The number of borrowed external controls.
+#'      - `ess.sel`: The effective sample size of borrowed external controls.
+#'    * `<method>+FRT`: A list containing the results of the FRT:
+#'      - `est`: ATE estimates.
+#'      - `p.value`: P-value based on FRT.
 #'    * `gamma.select`: Conformal selection threshold.
-#'    * `out`: A tibble containing raw output.
-#'    * `out.frt`: A tibble containing output of FRT.
-#'
+#'    * `id.sel`: The row numbers of selected external controls.
+#'    * `times`: A vector of computation times for each step (estimator; bootstrap; FRT).
+#'    * `seed`: Random seed for the analysis.
+#' where <method> is the name of the estimator requested through input `method`.
+#' If outcome.type = "bin", results for 3 estimators are returned 
+#' ("RD" = relative difference; "RR" = relative risk; and "OR" = odds ratio)
+#' 
 #' @examples
 #' # This example illustrates the use of the Fisher Randomization Test (FRT)
 #' # and different borrowing methods for hybrid controlled trials.
@@ -164,7 +191,8 @@ ec_borrow <- function(data.rct, data.ec,
                       max.r = Inf,
                       sig.level = 0.05,
                       small.n.adj = TRUE,
-                      n.cores = 1L) {
+                      n.cores = 1L, 
+                      seed = NULL, ...) {
   
   outcome.type <- match.arg(outcome.type)
   method <- match.arg(method)
@@ -182,6 +210,12 @@ ec_borrow <- function(data.rct, data.ec,
       max.r > 0.0,
     "`cf.control` must be a list" = is.vector(cf.control, "list")
   )
+  
+  if (missing(seed) || is.null(seed)) {
+    seed <- sample.int(.Machine$integer.max, size = 1L)
+  }
+  seeds <- withr::with_seed(seed,
+                            sample.int(.Machine$integer.max, size = 3L))
   
   n.fisher <- as.integer(n.fisher)
   n.boot <- as.integer(n.boot)
@@ -205,8 +239,8 @@ ec_borrow <- function(data.rct, data.ec,
   }
   
   # verify conformal procedure controls
-  cf.control <- .conformalControls(cf.control)
-  
+  cf.control <- .conformalControls(cf.control, outcome.type = outcome.type)
+
   # convert input method string to internal coding
   estFun_class <- switch(method,
                          "NbUnadj" = "NoBorrowDiM", 
@@ -227,54 +261,66 @@ ec_borrow <- function(data.rct, data.ec,
   est_args <- list("cf.control" = cf.control,
                    "outcome.type" = outcome.type,
                    "rct.trControl" = append(caret::trainControl(method = "none"), 
-                                            list("MoreArgs" = list("method" = me.method))),
+                                            list("MoreArgs" = list("method" = me.method,
+                                                                   family = ifelse(outcome.type == "cont",
+                                                                                   "gaussian", "binomial")))),
                    "ec.trControl" = append(caret::trainControl(method = "none"), 
-                                           list("MoreArgs" = list("method" = me.method))),
+                                           list("MoreArgs" = list("method" = me.method,
+                                                                  family = ifelse(outcome.type == "cont",
+                                                                                  "gaussian", "binomial")))),
                    "max.r" = max.r,
                    "small.n.adj" = small.n.adj,
                    "gamma.sel" = gamma.select,
                    "ps.method" = ps.method)
 
   runtime_est <- system.time(
-    result_est <- do.call(what = "estFun", 
-                          append(est_args,
-                                 list("data.rct" = data.rct,
-                                      "data.ec" = data.ec)))
+    result_est <- withr::with_seed(
+      seeds[1L],
+      do.call(what = "estFun", 
+              append(est_args,
+                     list("data.rct" = data.rct,
+                          "data.ec" = data.ec))))
     )[3] |> unname()
 
   runtime_boot <- system.time(
-    result_boot <- do.call(".boot",
-                           append(est_args,
-                                  list("data.rct" = data.rct,
-                                       "data.ec" = data.ec,
-                                       "est.result" = result_est,
-                                       "n.boot" = n.boot,
-                                       "n.core" = n.cores,
-                                       "sig.level" = sig.level)))
+    result_boot <- withr::with_seed(
+      seeds[2L],
+      do.call(".boot",
+              append(est_args,
+                     list("data.rct" = data.rct,
+                          "data.ec" = data.ec,
+                          "est.result" = result_est,
+                          "n.boot" = n.boot,
+                          "n.core" = n.cores,
+                          "sig.level" = sig.level))))
   )[3] |> unname()
 
+  args <- list(...)
   runtime_fisher <- system.time(
-    result_fisher <- do.call(".fisher",
-                             append(est_args,
-                                    list("data.rct" = data.rct,
-                                         "data.ec" = data.ec,
-                                         "est.result" = result_est,
-                                         "n.fisher" = n.fisher,
-                                         "n.core" = n.cores)))
+    result_fisher <- withr::with_seed(
+      seeds[3L],
+      do.call(".fisher",
+              append(est_args,
+                     list("data.rct" = data.rct,
+                          "data.ec" = data.ec,
+                          "est.result" = result_est,
+                          "n.fisher" = n.fisher,
+                          "n.core" = n.cores))))
   )[3] |> unname()
 
-  data_counts <- c("rct.a1" = sum(data.rct$A),
-                   "rct.a0" = sum(data.rct$A == 0L),
-                   "rct" = nrow(data.rct$X),
-                   "ec" = nrow(data.ec$X))
-  res <- list("n" = data_counts)
+  data_counts <- c("n.rct.a1" = sum(data.rct$A),
+                   "n.rct.a0" = sum(data.rct$A == 0L),
+                   "n.rct" = nrow(data.rct$X),
+                   "n.ec" = nrow(data.ec$X))
+  res <- list("data.info" = data_counts)
   res[[method]] <- result_boot
   res[[paste0(method, "+FRT")]] <- result_fisher[c("est", "p.value")]
   res$gamma.select <- gamma.select
-  res$id.sel <- if(is.list(result_est$id.sel)) {
+  res$id.sel <- if(is.list(result_est$id.sel) && length(result_est$id.sel) > 0L) {
     result_est$id.sel[[1L]]
     } else { result_est$id.sel }
   res$times <- c("est" = runtime_est, "boot" = runtime_boot, "fisher" = runtime_fisher)
+  res$seed <- seed
 
   class(res) <- c("ecBorrow", class(res))
   attr(res, "method") <- method

@@ -1,8 +1,9 @@
 #' @noRd
 #' @param train A dataInput object.
 #' @param test A dataInput oject.
-#' @param trControl A list object as defined by caret::trainControl with possible
-#'   additional arguments set in MoreArgs.
+#' @param method A character object. The method to use for fitting the cf model.
+#' @param rct.trControl A list object as defined by caret::trainControl with possible
+#'   additional arguments set in MoreArgs. This is used to retrieve the family
 #' @param ... Additional arguments passed to .fitWithCaret_1model()
 #' 
 #' @returns A numeric vector
@@ -10,7 +11,7 @@
 #' @importFrom caret trainControl
 #' @importFrom stats gaussian
 #' @include dataInput.R fitWithCaret.R stopTests.R
-.cfMeanSD <- function(train, test, method, ...) {
+.cfMeanSD <- function(train, test, method, rct.trControl, ...) {
   
   stopifnot(
     "`train` must be a dataInput object" = !missing(train) && 
@@ -19,27 +20,35 @@
       .isDIProcessed(test)
   )
 
+  cf.trControl = append(caret::trainControl(method = "none"), 
+                        list("MoreArgs" = list("method" = method,
+                                               "family" = rct.trControl$MoreArgs$family)))
+  
   fit <- .fitWithCaret_1model(data.train = train, 
                               data.test = test, 
-                              trControl = append(caret::trainControl(method = "none"), 
-                                                list("MoreArgs" = list(method = method))),
+                              trControl = cf.trControl,
                               outcome.name = "response.name",
                               model.name = "cfName",
                               ...)
-  
-  train$Y <- abs(fit$outcome.hat - test$Y)
+
+  train$Y <- abs(fit$fitted.values - train$Y)
 
   args <- list(...)
-  if ("family" %in% names(args)) args$family <- gaussian(link = "log")
   args$data.train <- train
   args$data.test <- test
-  args$trControl <- append(caret::trainControl(method = "none"), 
-                           list("MoreArgs" = list(method = method)))
+  
+  cf.trControl$MoreArgs$family <- gaussian(link = "log")
+  args$trControl <- cf.trControl
+  
   args$outcome.name = "response.name"
   args$model.name <- "cfName"
-  sd_fit <- do.call(.fitWithCaret_1model, args)
+  outcome.type <- args$outcome.type
+  args$outcome.type <- "cont"
   
-  list("Y.hat" = fit$outcome.hat, "sd.hat" = sd_fit$outcome.hat)
+  sd_fit <- do.call(.fitWithCaret_1model, args)
+
+  list("Y.hat" = fit$outcome.hat, 
+       "sd.hat" = sd_fit$outcome.hat)
 }
 
 #' @noRd
@@ -108,11 +117,11 @@
   )
 
   args <- list()
-  args$X <- stats::model.matrix(stats::update.formula(formula, .~-1+.), data)
+  args$X <- stats::model.matrix(formula, data)
   args$Y <- stats::model.response(stats::model.frame(formula, data))
   args$quantiles <- c(tau, 1.0 - tau)
   
-  test <- stats::model.matrix(stats::update.formula(formula, .~-1+.), test)
+  test <- stats::model.matrix(formula, test)
   
   tryCatch(
     withCallingHandlers({
@@ -149,7 +158,7 @@
     "`method` must be provided" = !missing(method),
     "`tau` must be provided" = !missing(tau) && .isNumericVector(tau, 1L)
   )
-  
+
   form <- paste(train$response.name, "~", 
                 ifelse(is.null(train$cfName), "1",
                        paste(train$cfName, collapse = " + "))) |> 
@@ -189,7 +198,7 @@
   )
   
   fit <- .cfMeanSD(train = train, test = test, method = method, ...)
-  
+
   switch(cfScore,
          "localAR" = abs(fit$Y.hat - test$Y) / fit$sd.hat,
          "stdAR" = abs(fit$Y.hat - test$Y) / sqrt(fit$Y.hat * {1.0 - fit$Y.hat}))
@@ -291,27 +300,36 @@
 #' @param train A dataInput object.
 #' @param test A dataInput oject.
 #' @param method A character object. The regression/classification method of caret::train
+#' @param cfScore A character object. The Score function.
+#' @param outcome.type A character object. Type of response variable
+#' @param rct.trControl A list object as defined by caret::trainControl with possible
+#'   additional arguments set in MoreArgs. This is used to retrieve the family
 #' 
 #' @returns A numeric matrix with 2 columns
 #'
 #' @importFrom caret trainControl
 #' @include dataInput.R
-.cfScore.general <- function(train, test, method, cfScore, ...) {
+.cfScore.general <- function(train, test, method, cfScore, outcome.type, rct.trControl, ...) {
+  
   stopifnot(
     "`train` must be provided" = !missing(train),
     "`test` must be provided" = !missing(test) && .isDIProcessed(test)
   )
   
+  cf.trControl = append(caret::trainControl(method = "none"), 
+                        list("MoreArgs" = list("method" = method,
+                                               "family" = rct.trControl$MoreArgs$family)))
+  
   yhat_pred <- .fitWithCaret_1model(data.train = train, 
                                     data.test = test, 
-                                    trControl = append(caret::trainControl(method = "none"),
-                                                       list("MoreArgs" = list("method" = method))),
+                                    trControl = cf.trControl,
                                     outcome.name = "response.name",
-                                    model.name = "cfName", ...)
-  
-  args <- list(...)
-  if (args$outcome == "bin"){
-    yhat <- pmin(pmax(yhat_pred$outcome.hat, 1e-8), 1.0 - 1e-8)
+                                    model.name = "cfName", 
+                                    outcome.type = outcome.type,
+                                    ...)
+
+  if (outcome.type == "bin"){
+    yhat <- pmin(pmax(yhat_pred$outcome.hat, 1e-12), 1.0 - 1e-12)
   } else {
     yhat <- yhat_pred$outcome.hat
   }
@@ -330,7 +348,5 @@
          "MSE" = {test$Y - yhat}^2,
          "EL" = exp(-{test$Y - {1.0 - test$Y}} * log(yhat / {1.0 - yhat}))
          )
-         
-  
 }
 

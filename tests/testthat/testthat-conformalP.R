@@ -260,6 +260,9 @@ test_that("`.conformalP_iteration()` returns expected errors", {
 
 test_that("`.conformalP_iteration()` returns expected results with AR", {
   cf_score <- .cfScore.general(data_test, data_test, outcome.type = "cont",
+                               rct.trControl = append(caret::trainControl(method = "none"), 
+                                                      list("MoreArgs" = list("method" = "glm",
+                                                                             family = "gaussian"))), 
                                method = "glm", cfScore = "AR")
 
   score_test <- cf_score[1L:450L]
@@ -269,6 +272,9 @@ test_that("`.conformalP_iteration()` returns expected results with AR", {
   expect_equal(.conformalP_iteration(train = data_test,
                                      test = data_test,
                                      cf.control = list("score" = "AR", "method" = "glm"),
+                                     rct.trControl = append(caret::trainControl(method = "none"), 
+                                                            list("MoreArgs" = list("method" = "glm",
+                                                                                   family = "gaussian"))), 
                                      n.test = 450L,
                                      n.cal = n - 450L,
                                      outcome.type = "cont"),
@@ -279,6 +285,9 @@ test_that("`.conformalP_iteration()` returns expected results with AR", {
 
 test_that("`.conformalP_iteration()` returns expected results localAR", {
   cf_score <- .cfScore.localAR(data_test, data_test, outcome.type = "cont",
+                               rct.trControl = append(caret::trainControl(method = "none"), 
+                                                      list("MoreArgs" = list("method" = "glm",
+                                                                             family = "gaussian"))), 
                                method = "glm", cfScore = "localAR")
   
   score_test <- cf_score[1L:450L]
@@ -291,6 +300,9 @@ test_that("`.conformalP_iteration()` returns expected results localAR", {
                                      n.test = 450L,
                                      n.cal = n - 450L,
                                      outcome.type = "cont",
+                                     rct.trControl = append(caret::trainControl(method = "none"), 
+                                                            list("MoreArgs" = list("method" = "glm",
+                                                                                   family = "gaussian"))), 
                                      cf.control = list("score" = "localAR", "method" = "glm")),
                                      expected)
   
@@ -381,6 +393,9 @@ test_that("`.conformalP.full()` returns expected results", {
 
   n <- .conformalP.full(data_test, test, outcome.type = "cont",
                         cf.control = list(score = "AR", method = "glm"), 
+                        rct.trControl = append(caret::trainControl(method = "none"), 
+                                               list("MoreArgs" = list("method" = "glm",
+                                                                      family = "gaussian"))), 
                         ec.trControl = c(caret::trainControl(method = "none"),
                                          list("MoreArgs" = list(family = "gaussian"))))
   expect_equal(o, n)
@@ -404,6 +419,9 @@ test_that("`.conformalP.split()` returns expected results", {
   n <- withr::with_seed(
     23515,
     .conformalP.split(data_test, test, outcome.type = "cont",
+                      rct.trControl = append(caret::trainControl(method = "none"), 
+                                             list("MoreArgs" = list("method" = "glm",
+                                                                    family = "gaussian"))), 
                       cf.control = list(score = "AR", method = "glm", "split.train" = 0.6)))
   
   expect_equal(o, n)
@@ -426,6 +444,9 @@ test_that("`.conformalP.cv()` returns expected results", {
   n <- withr::with_seed(
     23515,
     .conformalP.cv(data_test, test, outcome.type = "cont",
+                   rct.trControl = append(caret::trainControl(method = "none"), 
+                                          list("MoreArgs" = list("method" = "glm",
+                                                                 family = "gaussian"))), 
                    cf.control = list(score = "AR", cv.fold = 4L, method = "glm")))
   expect_equal(o, n)
 })
@@ -447,6 +468,9 @@ test_that("`.conformalP.jackknife()` returns expected results", {
   n <- withr::with_seed(
     23515,
     .conformalP.jackknife(data_test, data.ec = test, outcome.type = "cont",
+                          rct.trControl = append(caret::trainControl(method = "none"), 
+                                                 list("MoreArgs" = list("method" = "glm",
+                                                                        family = "gaussian"))), 
                           cf.control = list(score = "AR", method = "glm", cv.fold = 4)))
 
   expect_equal(o, n)

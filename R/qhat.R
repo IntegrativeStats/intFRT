@@ -96,9 +96,8 @@
     error = function(e) {
       stop("unable to obtain calibration weights\n\t", e$message, call. = FALSE)
       })
-  
   w <- weights$weights / n_ec
-  
+
   # need to make sure that X is in the order of the returned parameter estimates
   form <- as.formula(paste("~",
                            paste(names(weights$obj$`0`$gradient), collapse = "+")))
@@ -108,20 +107,19 @@
          "contact package maintainer", call. = FALSE)
   }
   X <- X[, names(weights$obj$`0`$gradient), drop = FALSE]
-  
+
   X <- X |> c() |> scale() |> 
     matrix(nrow = nrow(X), ncol = ncol(X))
   
   colMeans_Xscale_S1 <- colMeans(X[seq_len(n_rct), , drop = FALSE])
   Xtarget <- sweep(X, 2, colMeans_Xscale_S1, FUN = "-")
-  
+
   ww_init <- exp(-Xtarget %*% weights$obj$`0`$par) |> drop()
   ww_init <- pmin(ww_init, 1e8)
   ww_init <- ww_init / sum(utils::tail(ww_init, n_ec))
-  
   w[seq_len(n_rct)] <- ww_init[seq_len(n_rct)]
   qhat <- w * n_rct
-  
+
   if (any(!is.finite(qhat))) {
     qhat <- .qhat.BorrowIPW(data.rct = data.rct, data.ec = data.ec, ...)
   }

@@ -75,16 +75,20 @@ plot.ecBorrow <- function(x, y, data.rct, data.ec, cf.method = "rq", ...) {
 #' @export
 print.ecBorrow <- function(x, ...) {
   method <- attr(x, "method")
+  if (is.vector(x[[method]]$p.value)) x[[method]]$p.value <- matrix(x[[method]]$p.value, nrow = 1L)
   res_tibble <- tibble(
     tau.hat = x[[method]]$tau.hat,
     sd.hat = x[[method]]$sd.hat,
-    ci = sprintf("(%0.3f, %0.3f)", x[[method]]$ci[1L], x[[method]]$ci[2L]),
-    p.value = x[[method]]$p.value,
+    ci.lower = if(is.vector(x[[method]]$ci)) { x[[method]]$ci[1L] } else { x[[method]]$ci[, 1L] },
+    ci.upper = if(is.vector(x[[method]]$ci)) { x[[method]]$ci[2L] } else { x[[method]]$ci[, 2L] },
+#    p.value.lower = x[[method]]$p.value[, 1L],
+    p.value = x[[method]]$p.value[, 2L],
+#    p.value.upper = x[[method]]$p.value[, 3L],
     n.sel = x[[method]]$n.sel,
     ess.sel = x[[method]]$ess.sel,
-    FRT_p.value.lower = x[[paste0(method, "+FRT")]]$p.value["lower"],
-    FRT_p.value = x[[paste0(method, "+FRT")]]$p.value["est"],
-    FRT_p.value.upper = x[[paste0(method, "+FRT")]]$p.value["upper"]
+#    FRT_p.value.lower = x[[paste0(method, "+FRT")]]$p.value[, "lower"],
+    FRT_p.value = x[[paste0(method, "+FRT")]]$p.value[, "est"],
+#    FRT_p.value.upper = x[[paste0(method, "+FRT")]]$p.value[, "upper"]
   )
   print(res_tibble)
 }

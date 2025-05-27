@@ -110,7 +110,7 @@
     stop("required inputs not provided to perform RCT regression; contact maintainer",
          call. = FALSE)
   }
-  
+
   m1 <- .fitWithCaret_1model(data.train = .subset(data_combined, data_combined$A == 1L), 
                              data.test = data_combined,
                              trControl = args$rct.trControl, 
@@ -137,12 +137,12 @@
             prob.a1 = prob_a1, 
             stable = stable, 
             Y.hat = m0$outcome.hat, ...)
-  
+
   tau_hat <- .estOfInterest(d1, d0, args$outcome.type)
   se_hat <-  .seOfInterest(d1, d0, tau_hat, n_rct, n_ec)
   
   dof <- ifelse(small.n.adj, max(n_all - {m0$df + m1$df}, 1), n_all)
-
+  
   list("tau.hat" = tau_hat,
        "sd.hat" = se_hat / dof,
        "ess.sel" = max(0.0, attr(d0, "ESS") - n_rct_a0))

@@ -19,9 +19,11 @@ test_that("`.boot.default()` returns expected results", {
   est_result <- estFun.ConformalBorrowACW(dt, data_ec,
                                           ps.method = "glm",
                                           rct.trControl = append(caret::trainControl(method = "none"),
-                                                                 list(MoreArgs = list("method" = "glm"))),
+                                                                 list(MoreArgs = list("method" = "glm",
+                                                                                      "family" = "gaussian"))),
                                           ec.trControl = append(caret::trainControl(method = "none"),
-                                                                list(MoreArgs = list("method" = "glm"))),
+                                                                list(MoreArgs = list("method" = "glm",
+                                                                                     "family" = "gaussian"))),
                                           outcome.type = "cont",
                                           max.r = 1,
                                           small.n.adj = TRUE,
@@ -34,10 +36,14 @@ test_that("`.boot.default()` returns expected results", {
                    "sd.hat" = est_result$sd.hat,
                    "ci" = c(est_result$tau.hat - stats::qnorm(1.0 - 0.05 / 2.0) * est_result$sd.hat,
                             est_result$tau.hat + stats::qnorm(1.0 - 0.05 / 2.0) * est_result$sd.hat),
-                   "p.value" = (1.0 - stats::pnorm(abs(est_result$tau.hat / est_result$sd.hat))) * 2.0,
+                   "p.value" = matrix(c(stats::pnorm(est_result$tau.hat / est_result$sd.hat),
+                                        (1.0 - stats::pnorm(abs(est_result$tau.hat / est_result$sd.hat))) * 2.0,
+                                        1.0 - stats::pnorm(est_result$tau.hat / est_result$sd.hat)), nrow = 1L,
+                                      dimnames = list(NULL, c("lower", "est", "upper"))),
                    "n.sel" = length(est_result$id.sel),
                    "ess.sel" = est_result$ess.sel)
   }) 
+
   expect_equal(.boot.default(data.rct = dt, est.result = est_result, sig.level = 0.05),
                expected)
 
@@ -74,7 +80,7 @@ test_that("`.boot.default()` returns expected results", {
   withr::with_seed(3245, {
     
   out <- original(tibble::tibble(A = c(dt$A, data_ec$A), Y = c(dt$Y, data_ec$Y), 
-                         X = rbind(cbind(dt$X), cbind(data_ec$X)), 
+                         X = cbind(1.0, rbind(cbind(dt$X), cbind(data_ec$X))), 
                          S = c(rep(1.0, n), rep(0.0, n_ec))),
                   family = "gaussian", small_n_adj = TRUE, max_r = 1,
                   outcome_model = "glm", cf = "full", cf_score = "AR", cf_model = "glm",
@@ -84,7 +90,7 @@ test_that("`.boot.default()` returns expected results", {
   expect_equal(out$se, expected$sd.hat)
   expect_equal(c(out$est - qnorm(1 - 0.05 / 2) * out$se, out$est + qnorm(1 - 0.05 / 2) * out$se),
                expected$ci)
-  expect_equal((1 - pnorm(abs(out$est / out$se))) * 2, expected$p.value)
+  expect_equal(unname((1 - pnorm(abs(out$est / out$se))) * 2), unname(expected$p.value[,2L]))
   expect_equal(map_dbl(out$id_sel, length), expected$n.sel)
   expect_equal(out$ess_sel, expected$ess.sel)
 
@@ -155,7 +161,7 @@ test_that("`.boot.default()` returns expected results", {
   }
   
   org <- original(tibble(A = c(dt$A, data_ec$A), Y = c(dt$Y, data_ec$Y), 
-                         X = rbind(cbind(1, dt$X), cbind(1, data_ec$X)), 
+                         X = cbind(1.0, rbind(cbind(1, dt$X), cbind(1, data_ec$X))), 
                          S = c(rep(1.0, n), rep(0.0, n_ec))),
                   family = "gaussian", small_n_adj = TRUE, max_r = 1)
   
@@ -166,9 +172,11 @@ test_that("`.boot.default()` returns expected results", {
   cur <- estFun.BorrowIPW(data.rct = dt, data.ec = data_ec,
                           ps.method = "glm",
                           rct.trControl = append(caret::trainControl(method = "none"),
-                                                 list("MoreArgs" = list("method" = "glm"))),
+                                                 list("MoreArgs" = list("method" = "glm",
+                                                                        "family" = "gaussian"))),
                           ec.trControl = append(caret::trainControl(method = "none"),
-                                                list("MoreArgs" = list("method" = "glm"))),
+                                                list("MoreArgs" = list("method" = "glm",
+                                                                       "family" = "gaussian"))),
                           outcome.type = "cont",
                           max.r = 1)
   
@@ -179,9 +187,11 @@ test_that("`.boot.default()` returns expected results", {
                                n.cores = 1L, 
                                ps.method = "glm",
                                rct.trControl = append(caret::trainControl(method = "none"),
-                                                      list("MoreArgs" = list("method" = "glm"))),
+                                                      list("MoreArgs" = list("method" = "glm",
+                                                                             "family" = "gaussian"))),
                                ec.trControl = append(caret::trainControl(method = "none"),
-                                                     list("MoreArgs" = list("method" = "glm"))),
+                                                     list("MoreArgs" = list("method" = "glm",
+                                                                            "family" = "gaussian"))),
                                outcome.type = "cont",
                                max.r = 1,
                                sig.level = 0.7),
@@ -206,9 +216,11 @@ test_that("`.boot.default()` returns expected results", {
   cur <- estFun.BorrowIPW(dt, data_ec,
                           ps.method = "glm",
                           rct.trControl = append(caret::trainControl(method = "none"),
-                                                 list("MoreArgs" = list("method" = "glm"))),
+                                                 list("MoreArgs" = list("method" = "glm",
+                                                                        "family" = "gaussian"))),
                           ec.trControl = append(caret::trainControl(method = "none"),
-                                                list("MoreArgs" = list("method" = "glm"))),
+                                                list("MoreArgs" = list("method" = "glm",
+                                                                       "family" = "gaussian"))),
                           outcome.type = "cont",
                           max.r = 1)
   
