@@ -9,30 +9,27 @@
 #' @returns A numeric vector.
 #' 
 #' @importFrom utils head tail
-#' @include dataInput.R cfScore.R
+#' @include cfScore.R dataInput.R Regressor.R
 #' @keywords internal
-.conformalP_iteration <- function(train, test, cf.control, n.test, n.cal, ...) {
+.conformalP_iteration <- function(train, test, score, cf.regressor, n.test, n.cal, ...) {
 
   stopifnot(
     "`train` must be a dataInput object" = !missing(train) && 
-      .isDIProcessed(train),
+      .isDI(train),
     "`test` must be a dataInput object" = !missing(test) && 
-      .isDIProcessed(test),
-    "`cf.control` must be a list" = !missing(cf.control) && 
-      is.vector(cf.control, "list"),
+      .isDI(test),
+    "`score` must be provided" = !missing(score),
+    "`cf.regressor` must be provided" = !missing(cf.regressor),
     "`n.test` must be an integer" = !missing(n.test) && 
       .isIntegerVector(n.test, 1L) && n.test > 0L,
     "`n.cal` must be an integer" = !missing(n.cal) && 
       .isIntegerVector(n.cal, 1L) && n.cal > 0L
   )
 
-  score_pred <- switch(cf.control$score,
-                       "stdAR" = .cfScore.localAR(train, test, method = cf.control$method, cfScore = cf.control$score, ...),
-                       "localAR" = .cfScore.localAR(train, test, method = cf.control$method, cfScore = cf.control$score, ...),
-                       "CQR" = .cfScore.CQR(train, test, method = cf.control$method, tau = cf.control$tau, ...),
-                       "NN" = .cfScore.NN(train, test, k = cf.control$k, cfScore = cf.control$score, ...),
-                       "NNR" = .cfScore.NN(train, test, k = cf.control$k, cfScore = cf.control$score, ...),
-                       .cfScore.general(train, test, method = cf.control$method, cfScore = cf.control$score, ...))
+  score_pred <- .cfScore(score = score,
+                         train = train,
+                         test = test,
+                         cf.regressor = cf.regressor)
 
   score_test <- utils::head(score_pred, n.test)
   score_cal <- utils::tail(score_pred, n.cal)
@@ -60,22 +57,19 @@
 #' 
 #' @include dataInput.R
 #' @keywords internal
-.conformalP.full <- function(data.rct, data.ec, cf.control, ...) {
+.conformalP.full <- function(data.rct, data.ec, cf.control, 
+                             cf.regressor, ...) {
   
   stopifnot(
-    "`data.rct` must be a dataInput object" = !missing(data.rct) && 
-      .isDIProcessed(data.rct),
-    "`data.ec` must be a dataInput object" = !missing(data.ec) && 
-      .isDIProcessed(data.ec)
+    "`data.rct` must be a dataInput object" = !missing(data.rct) && .isDI(data.rct),
+    "`data.ec` must be a dataInput object" = !missing(data.ec) && .isDI(data.ec)
   )
   
   tmp_data <- .combine(.subset(data.ec, c(TRUE, rep(FALSE, nrow(data.ec$X)-1L))),
                        data.rct)
   tmp_data <- append(tmp_data,
                      data.rct[!{names(data.rct) %in% names(tmp_data)}])
-  
-  args <- list(...)
-  if (!{"ec.trControl" %in% names(args)}) stop("missing inputs. contact maintainer")
+  class(tmp_data) <- "dataInput"
   
   p_cf <- numeric(nrow(data.ec$X))  
   for (j in seq_len(nrow(data.ec$X))) {
@@ -85,7 +79,8 @@
     
     p_cf[j] <- .conformalP_iteration(train = tmp_data, 
                                      test = tmp_data, 
-                                     cf.control = cf.control, 
+                                     score = cf.control$score,
+                                     cf.regressor = cf.regressor,
                                      n.test = 1L, 
                                      n.cal = nrow(tmp_data$X) - 1L, ...)
 
@@ -103,13 +98,11 @@
 #' 
 #' @include dataInput.R stopTests.R
 #' @keywords internal
-.conformalP.split <- function(data.rct, data.ec, cf.control, ...) {
+.conformalP.split <- function(data.rct, data.ec, cf.control, cf.regressor, ...) {
   
   stopifnot(
-    "`data.rct` must be a dataInput object" = !missing(data.rct) && 
-      .isDIProcessed(data.rct),
-    "`data.ec` must be a dataInput object" = !missing(data.ec) && 
-      .isDIProcessed(data.ec)
+    "`data.rct` must be a dataInput object" = !missing(data.rct) && .isDI(data.rct),
+    "`data.ec` must be a dataInput object" = !missing(data.ec) && .isDI(data.ec)
   )
   
   n_ec <- nrow(data.ec$X)
@@ -129,9 +122,10 @@
   
   .conformalP_iteration(train = data_train, 
                         test = data_test, 
-                        cf.control = cf.control, 
+                        score = cf.control$score, 
                         n.test = n_ec, 
-                        n.cal = n_cal, ...) |> unname()
+                        n.cal = n_cal, 
+                        cf.regressor = cf.regressor) |> unname()
 
 }
 
@@ -145,11 +139,11 @@
 #' 
 #' @include dataInput.R stopTests.R
 #' @keywords internal
-.conformalP.cv <- function(data.rct, data.ec, cf.control, ...) {
+.conformalP.cv <- function(data.rct, data.ec, cf.control, cf.regressor, ...) {
 
   stopifnot(
-    "`data.rct` must be a dataInput object" = !missing(data.rct) && .isDIProcessed(data.rct),
-    "`data.ec` must be a dataInput object" = !missing(data.ec) && .isDIProcessed(data.ec)
+    "`data.rct` must be a dataInput object" = !missing(data.rct) && .isDI(data.rct),
+    "`data.ec` must be a dataInput object" = !missing(data.ec) && .isDI(data.ec)
   )
   
   n_rct <- nrow(data.rct$X)
@@ -161,16 +155,17 @@
   compare_all <- list()
   
   for (i in seq_len(length(split_ids))) {
-
-    data_train <- .subset(data.rct, setdiff(seq_len(n_rct), split_ids[[i]]))
+    data_subset <- seq_len(n_rct) %in% split_ids[[i]]
+    data_train <- .subset(data.rct, !data_subset)
     data_test <- .combine(data.ec,
-                          .subset(data.rct, seq_len(n_rct) %in% split_ids[[i]]))
+                          .subset(data.rct, data_subset))
 
     tmp <- .conformalP_iteration(train = data_train, 
                                  test = data_test, 
-                                 cf.control = cf.control, 
+                                 score = cf.control$score, 
                                  n.test = n_ec, 
-                                 n.cal = length(split_ids[[i]]), ...) |> unname()
+                                 n.cal = length(split_ids[[i]]), 
+                                 cf.regressor = cf.regressor) |> unname()
     
     compare_all[[i]] <-  tmp * {length(split_ids[[i]]) + 1.0} - 1.0
 
@@ -191,14 +186,14 @@
 #' 
 #' @include dataInput.R
 #' @keywords internal
-.conformalP.jackknife <- function(data.rct, cf.control, ...) {
+.conformalP.jackknife <- function(data.rct, cf.control, cf.regressor, ...) {
   
   stopifnot(
     "`data.rct` must be a dataInput object" = !missing(data.rct) && 
-      .isDIProcessed(data.rct)
+      .isDI(data.rct)
   )
   
   cf.control$cv.fold <- nrow(data.rct$X)
 
-  .conformalP.cv(data.rct = data.rct, cf.control = cf.control, ...)
+  .conformalP.cv(data.rct = data.rct, cf.control = cf.control, cf.regressor = cf.regressor, ...)
 }

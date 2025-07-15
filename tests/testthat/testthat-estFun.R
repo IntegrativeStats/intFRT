@@ -1,5 +1,9 @@
-data_rct <- .processDataInput(data_rct, "Y", "A")
-data_ec <- .processDataInput(data_ec, "Y", "A")
+data_rct$outcome.type <- "cont"
+data_ec$outcome.type <- "cont"
+ss.regressor <- Regressor("glm", list(family = "binomial"))
+ps.regressor <- Regressor("glm", list(family = "binomial"))
+cf.regressor <- Regressor("glm")
+outcome.regressor <- Regressor("glm")
 
 test_that("estFun.NoBorrowDiM returns expected errors", {
   
@@ -84,23 +88,21 @@ test_that("estFun.NoBorrowDiM returns expected results", {
 test_that("estFun.NoBorrowAIPW returns expected results", {
   
   dt <- data_rct
-  dt$response.name <- "Y"
-  dt$tx.name <- "A"
-  
-  aip <- .aipw(data.rct = dt, data.ec = NULL, stable = FALSE, small.n.adj = TRUE, 
-               ps.method = "glm",
-               rct.trControl = append(caret::trainControl(method = "none"),
-                                      list("MoreArgs" = list(method = "glm"))),
-               outcome.type = "cont")
+
+  aip <- .aipw(data.rct = data_rct, data.ec = NULL, stable = FALSE, small.n.adj = TRUE, 
+               ss.regressor = ss.regressor,
+               ps.regressor = ps.regressor,
+               cf.regressor = cf.regressor,
+               outcome.regressor = outcome.regressor)
   expected <- aip
   expected$ess.sel <- 0L
   expected$id.sel <- list()
   
   expect_equal(estFun.NoBorrowAIPW(dt, 
-                                   ps.method = "glm",
-                                   rct.trControl = append(caret::trainControl(method = "none"),
-                                                          list("MoreArgs" = list(method = "glm"))),
-                                   outcome.type = "cont",
+                                   ss.regressor = ss.regressor,
+                                   ps.regressor = ps.regressor,
+                                   cf.regressor = cf.regressor,
+                                   outcome.regressor = outcome.regressor,
                                    small.n.adj = TRUE),
                expected)
   
@@ -118,10 +120,10 @@ test_that("estFun.NoBorrowAIPW returns expected results", {
                   outcome_model = "glm", family = "gaussian", small_n_adj = TRUE)
 
   cur <- estFun.NoBorrowAIPW(dt, 
-                             ps.method = "glm",
-                             rct.trControl = append(caret::trainControl(method = "none"),
-                                                    list("MoreArgs" = list(method = "glm"))),
-                             outcome.type = "cont",
+                             ss.regressor = ss.regressor,
+                             ps.regressor = ps.regressor,
+                             cf.regressor = cf.regressor,
+                             outcome.regressor = outcome.regressor,
                              small.n.adj = TRUE)
   expect_equal(org$est, cur$tau.hat)
   expect_equal(org$se, cur$sd.hat)
@@ -137,19 +139,19 @@ test_that("estFun.BorrowNaive returns expected results", {
   dt$tx.name <- "A"
   
   aip <- .aipw(data.rct = .combine(dt, data_ec), data.ec = NULL, stable = FALSE, small.n.adj = TRUE, 
-               ps.method = "glm",
-               rct.trControl = append(caret::trainControl(method = "none"),
-                                      list("MoreArgs" = list(method = "glm"))),
-               outcome.type = "cont")
+               ss.regressor = ss.regressor,
+               ps.regressor = ps.regressor,
+               cf.regressor = cf.regressor,
+               outcome.regressor = outcome.regressor)
   expected <- aip
   expected$ess.sel <- n_ec
   expected$id.sel <- seq_len(n_ec)
   
   expect_equal(estFun.BorrowNaive(dt, data_ec, 
-                                  ps.method = "glm",
-                                  rct.trControl = append(caret::trainControl(method = "none"),
-                                                         list("MoreArgs" = list(method = "glm"))),
-                                  outcome.type = "cont",
+                                  ss.regressor = ss.regressor,
+                                  ps.regressor = ps.regressor,
+                                  cf.regressor = cf.regressor,
+                                  outcome.regressor = outcome.regressor,
                                   small.n.adj = TRUE),
                expected)
   
@@ -168,20 +170,20 @@ test_that("estFun.BorrowNaive returns expected results", {
   
   org <- original(tibble(A = c(dt$A, data_ec$A), Y = c(dt$Y, data_ec$Y), 
                          X = rbind(cbind(1, dt$X), cbind(1, data_ec$X)), 
-                         S = c(rep(1.0, n), rep(0.0, n_ec))),
+                         S = c(rep(1.0, nrow(dt$X)), rep(0.0, nrow(data_ec$X)))),
                   outcome_model = "glm", family = "gaussian", small_n_adj = TRUE)
 
   cur <- estFun.BorrowNaive(dt, data_ec,
-                            ps.method = "glm",
-                            rct.trControl = append(caret::trainControl(method = "none"),
-                                                   list("MoreArgs" = list(method = "glm"))),
-                            outcome.type = "cont",
+                            ss.regressor = ss.regressor,
+                            ps.regressor = ps.regressor,
+                            cf.regressor = cf.regressor,
+                            outcome.regressor = outcome.regressor,
                             small.n.adj = TRUE)
 
   expect_equal(org$est, cur$tau.hat)
   expect_equal(org$se, cur$sd.hat)
   expect_equal(org$ess_sel, cur$ess.sel)
-  expect_equal(org$id_sel, list(cur$id.se + n))
+  expect_equal(org$id_sel, list(cur$id.se + nrow(dt$X)))
   
 })
 
@@ -209,18 +211,18 @@ test_that("estFun.BorrowOM returns expected results", {
   
   org <- original(tibble(A = c(dt$A, data_ec$A), Y = c(dt$Y, data_ec$Y), 
                          X = rbind(cbind(1, dt$X), cbind(1, data_ec$X)), 
-                         S = c(rep(1.0, n), rep(0.0, n_ec))),
+                         S = c(rep(1.0, nrow(dt$X)), rep(0.0, nrow(data_ec$X)))),
                   outcome_model = "glm", family = "gaussian", small_n_adj = TRUE)
 
   cur <- estFun.BorrowOM(dt, data_ec,
-                         ps.method = "glm",
-                         rct.trControl = append(caret::trainControl(method = "none"),
-                                                list("MoreArgs" = list(method = "glm"))),
-                         outcome.type = "cont")
-  
+                         ss.regressor = ss.regressor,
+                         ps.regressor = ps.regressor,
+                         cf.regressor = cf.regressor,
+                         outcome.regressor = outcome.regressor)
+                         
   expect_equal(org$est, cur$tau.hat)
   expect_equal(org$ess_sel, cur$ess.sel)
-  expect_equal(org$id_sel, list(cur$id.se + n))
+  expect_equal(org$id_sel, list(cur$id.se + nrow(dt$X)))
   
 })
 
@@ -286,7 +288,7 @@ test_that("estFun.BorrowIPW returns expected results", {
   
   org <- original(tibble(A = c(dt$A, data_ec$A), Y = c(dt$Y, data_ec$Y), 
                          X = rbind(cbind(1, dt$X), cbind(1, data_ec$X)), 
-                         S = c(rep(1.0, n), rep(0.0, n_ec))),
+                         S = c(rep(1.0, nrow(dt$X)), rep(0.0, nrow(data_ec$X)))),
                   family = "gaussian", small_n_adj = TRUE, max_r = 1)
   
   dt$qName <- c("X1", "X2", "X1:X2")
@@ -294,17 +296,15 @@ test_that("estFun.BorrowIPW returns expected results", {
   data_ec$tx.name <- "A"
   
   cur <- estFun.BorrowIPW(dt, data_ec,
-                          ps.method = "glm",
-                          rct.trControl = append(caret::trainControl(method = "none"),
-                                                 list("MoreArgs" = list(method = "glm"))),
-                          ec.trControl = append(caret::trainControl(method = "none"),
-                                                list("MoreArgs" = list(method = "glm"))),
-                          outcome.type = "cont",
+                          ss.regressor = ss.regressor,
+                          ps.regressor = ps.regressor,
+                          cf.regressor = cf.regressor,
+                          outcome.regressor = outcome.regressor,
                           max.r = 1)
   
   expect_equal(org$est, cur$tau.hat)
   expect_equal(org$ess_sel, cur$ess.sel)
-  expect_equal(org$id_sel, list(cur$id.se + n))
+  expect_equal(org$id_sel, list(cur$id.se + nrow(dt$X)))
   
 })
 
@@ -371,24 +371,22 @@ test_that("estFun.BorrowStableIPW returns expected results", {
   
   org <- original(tibble(A = c(dt$A, data_ec$A), Y = c(dt$Y, data_ec$Y), 
                          X = rbind(cbind(1, dt$X), cbind(1, data_ec$X)), 
-                         S = c(rep(1.0, n), rep(0.0, n_ec))),
+                         S = c(rep(1.0, nrow(dt$X)), rep(0.0, nrow(data_ec$X)))),
                   family = "gaussian", small_n_adj = TRUE, max_r = 1)
   dt$qName <- c("X1", "X2", "X1:X2")
   data_ec$response.name <- "Y"
   data_ec$tx.name <- "A"
   
   cur <- estFun.BorrowStableIPW(dt, data_ec,
-                                ps.method = "glm",
-                                rct.trControl = append(caret::trainControl(method = "none"),
-                                                       list("MoreArgs" = list(method = "glm"))),
-                                ec.trControl = append(caret::trainControl(method = "none"),
-                                                      list("MoreArgs" = list(method = "glm"))),
-                                outcome.type = "cont",
+                                ss.regressor = ss.regressor,
+                                ps.regressor = ps.regressor,
+                                cf.regressor = cf.regressor,
+                                outcome.regressor = outcome.regressor,
                                 max.r = 1)
   
   expect_equal(org$est, cur$tau.hat)
   expect_equal(org$ess_sel, cur$ess.sel)
-  expect_equal(org$id_sel, list(cur$id.se + n))
+  expect_equal(org$id_sel, list(cur$id.se + nrow(dt$X)))
   
 })
 
@@ -459,21 +457,19 @@ test_that("estFun.BorrowCW returns expected results", {
   
   org <- original(tibble(A = c(dt$A, data_ec$A), Y = c(dt$Y, data_ec$Y), 
                          X = cbind(1.0, rbind(dt$X, data_ec$X)), 
-                         S = c(rep(1.0, n), rep(0.0, n_ec))),
+                         S = c(rep(1.0, nrow(dt$X)), rep(0.0, nrow(data_ec$X)))),
                   family = "gaussian", small_n_adj = TRUE, max_r = 1)
   
   cur <- estFun.BorrowCW(dt, data_ec,
-                         ps.method = "glm",
-                         rct.trControl = append(caret::trainControl(method = "none"),
-                                                list("MoreArgs" = list(method = "glm"))),
-                         ec.trControl = append(caret::trainControl(method = "none"),
-                                               list("MoreArgs" = list(method = "glm"))),
-                         outcome.type = "cont",
+                         ss.regressor = ss.regressor,
+                         ps.regressor = ps.regressor,
+                         cf.regressor = cf.regressor,
+                         outcome.regressor = outcome.regressor,
                          max.r = 1)
   
   expect_equal(org$est, cur$tau.hat)
   expect_equal(org$ess_sel, cur$ess.sel)
-  expect_equal(org$id_sel, list(cur$id.se + n))
+  expect_equal(org$id_sel, list(cur$id.se + nrow(dt$X)))
   
 })
 
@@ -497,23 +493,21 @@ test_that("estFun.BorrowAIPW returns expected results", {
   
   org <- original(tibble(A = c(dt$A, data_ec$A), Y = c(dt$Y, data_ec$Y), 
                          X = cbind(1.0, rbind(cbind(1, dt$X), cbind(1, data_ec$X))), 
-                         S = c(rep(1.0, n), rep(0.0, n_ec))),
+                         S = c(rep(1.0, nrow(dt$X)), rep(0.0, nrow(data_ec$X)))),
                   family = "gaussian", small_n_adj = TRUE, max_r = 1,
                   outcome_model = "glm")
   
   cur <- estFun.BorrowAIPW(dt, data_ec,
-                           ps.method = "glm",
-                           rct.trControl = append(caret::trainControl(method = "none"),
-                                                  list("MoreArgs" = list(method = "glm"))),
-                           ec.trControl = append(caret::trainControl(method = "none"),
-                                                 list("MoreArgs" = list(method = "glm"))),
-                           outcome.type = "cont",
+                           ss.regressor = ss.regressor,
+                           ps.regressor = ps.regressor,
+                           cf.regressor = cf.regressor,
+                           outcome.regressor = outcome.regressor,
                            max.r = 1,
                            small.n.adj = TRUE)
   
   expect_equal(org$est, cur$tau.hat)
   expect_equal(org$ess_sel, cur$ess.sel)
-  expect_equal(org$id_sel, list(cur$id.se + n))
+  expect_equal(org$id_sel, list(cur$id.se + nrow(dt$X)))
   
 })
 
@@ -538,39 +532,33 @@ test_that("estFun.BorrowACW returns expected results", {
   
   org <- original(tibble(A = c(dt$A, data_ec$A), Y = c(dt$Y, data_ec$Y), 
                          X = cbind(1.0, rbind(cbind(dt$X), cbind(data_ec$X))), 
-                         S = c(rep(1.0, n), rep(0.0, n_ec))),
+                         S = c(rep(1.0, nrow(dt$X)), rep(0.0, nrow(data_ec$X)))),
                   family = "gaussian", small_n_adj = TRUE, max_r = 1,
                   outcome_model = "glm")
   
   cur <- estFun.BorrowACW(dt, data_ec,
-                           ps.method = "glm",
-                           rct.trControl = append(caret::trainControl(method = "none"),
-                                                  list("MoreArgs" = list(method = "glm"))),
-                           ec.trControl = append(caret::trainControl(method = "none"),
-                                                 list("MoreArgs" = list(method = "glm"))),
-                           outcome.type = "cont",
+                          ss.regressor = ss.regressor,
+                          ps.regressor = ps.regressor,
+                          cf.regressor = cf.regressor,
+                          outcome.regressor = outcome.regressor,
                            max.r = 1,
                            small.n.adj = TRUE)
   
   expect_equal(org$est, cur$tau.hat)
   expect_equal(org$ess_sel, cur$ess.sel)
-  expect_equal(org$id_sel, list(cur$id.se + n))
+  expect_equal(org$id_sel, list(cur$id.se + nrow(dt$X)))
 
   cur <- estFun(dt, data_ec,
-                ps.method = "glm",
-                rct.trControl = append(caret::trainControl(method = "none"),
-                                       list("MoreArgs" = list(method = "glm",
-                                                              family = "gaussian"))),
-                ec.trControl = append(caret::trainControl(method = "none"),
-                                      list("MoreArgs" = list(method = "glm",
-                                                             family = "gaussian"))),
-                outcome.type = "cont",
+                ss.regressor = ss.regressor,
+                ps.regressor = ps.regressor,
+                cf.regressor = cf.regressor,
+                outcome.regressor = outcome.regressor,
                 max.r = 1,
                 small.n.adj = TRUE)
   
   expect_equal(org$est, cur$tau.hat)
   expect_equal(org$ess_sel, cur$ess.sel)
-  expect_equal(org$id_sel, list(cur$id.se + n))
+  expect_equal(org$id_sel, list(cur$id.se + nrow(dt$X)))
   
 })
 
@@ -623,7 +611,7 @@ test_that("estFun.ConformalBorrowAIPW returns expected results", {
   
   org <- original(tibble(A = c(dt$A, data_ec$A), Y = c(dt$Y, data_ec$Y), 
                          X = rbind(cbind(dt$X), cbind(data_ec$X)), 
-                         S = c(rep(1.0, n), rep(0.0, n_ec))),
+                         S = c(rep(1.0, nrow(dt$X)), rep(0.0, nrow(data_ec$X)))),
                   family = "gaussian", small_n_adj = TRUE, max_r = 1,
                   outcome_model = "glm", cf = "full", cf_score = "AR", cf_model = "glm",
                   gamma_sel = 0.5)
@@ -631,40 +619,32 @@ test_that("estFun.ConformalBorrowAIPW returns expected results", {
   class(dt) <- c(class(dt), "full")
   
   cur <- estFun.ConformalBorrowAIPW(dt, data_ec,
-                                    ps.method = "glm",
-                                    rct.trControl = append(caret::trainControl(method = "none"),
-                                                           list("MoreArgs" = list(method = "glm",
-                                                                                  family = "gaussian"))),
-                                    ec.trControl = append(caret::trainControl(method = "none"),
-                                                          list("MoreArgs" = list(method = "glm",
-                                                                                 family = "gaussian"))),
-                                    outcome.type = "cont",
+                                    ss.regressor = ss.regressor,
+                                    ps.regressor = ps.regressor,
+                                    cf.regressor = cf.regressor,
+                                    outcome.regressor = outcome.regressor,
                                     max.r = 1,
                                     small.n.adj = TRUE,
-                                    cf.control = list(type = "full", score = "AR", "method" = "glm"),
+                                    cf.control = list(type = "full", score = structure("AR", class = "AR")),
                                     gamma.sel = 0.5)
   
   expect_equal(org$est, cur$tau.hat)
   expect_equal(org$ess_sel, cur$ess.sel)
-  expect_equal(org$id_sel, list(cur$id.se + n))
+  expect_equal(org$id_sel, list(cur$id.se + nrow(dt$X)))
   
   cur <- estFun(dt, data_ec,
-                ps.method = "glm",
-                rct.trControl = append(caret::trainControl(method = "none"),
-                                       list("MoreArgs" = list(method = "glm",
-                                                              family = "gaussian"))),
-                ec.trControl = append(caret::trainControl(method = "none"),
-                                      list("MoreArgs" = list(method = "glm",
-                                                             family = "gaussian"))),
-                outcome.type = "cont",
+                ss.regressor = ss.regressor,
+                ps.regressor = ps.regressor,
+                cf.regressor = cf.regressor,
+                outcome.regressor = outcome.regressor,
                 max.r = 1,
                 small.n.adj = TRUE,
-                cf.control = list(type = "full", score = "AR", "method" = "glm"),
+                cf.control = list(type = "full", score = structure("AR", class = "AR")),
                 gamma.sel = 0.5)
   
   expect_equal(org$est, cur$tau.hat)
   expect_equal(org$ess_sel, cur$ess.sel)
-  expect_equal(org$id_sel, list(cur$id.se + n))
+  expect_equal(org$id_sel, list(cur$id.se + nrow(dt$X)))
   
   
   
@@ -719,42 +699,34 @@ test_that("estFun.ConformalBorrowACW returns expected results", {
   
   org <- original(tibble(A = c(dt$A, data_ec$A), Y = c(dt$Y, data_ec$Y), 
                          X = cbind(1.0, rbind(cbind(dt$X), cbind(data_ec$X))), 
-                         S = c(rep(1.0, n), rep(0.0, n_ec))),
+                         S = c(rep(1.0, nrow(dt$X)), rep(0.0, nrow(data_ec$X)))),
                   family = "gaussian", small_n_adj = TRUE, max_r = 1,
                   outcome_model = "glm", cf = "full", cf_score = "AR", cf_model = "glm",
                   gamma_sel = 0.5)
   
   cur <- estFun.ConformalBorrowACW(dt, data_ec,
-                                    ps.method = "glm",
-                                    rct.trControl = append(caret::trainControl(method = "none"),
-                                                           list("MoreArgs" = list(method = "glm",
-                                                                                  family = "gaussian"))),
-                                    ec.trControl = append(caret::trainControl(method = "none"),
-                                                          list("MoreArgs" = list(method = "glm",
-                                                                                 family = "gaussian"))),
-                                    outcome.type = "cont",
+                                   ss.regressor = ss.regressor,
+                                   ps.regressor = ps.regressor,
+                                   cf.regressor = cf.regressor,
+                                   outcome.regressor = outcome.regressor,
                                     max.r = 1,
                                     small.n.adj = TRUE,
-                                    cf.control = list(type = "full", score = "AR", method = "glm"),
+                                    cf.control = list(type = "full", score = structure("AR", class = "AR")),
                                     gamma.sel = 0.5)
 
   cur2 <- estFun(dt, data_ec,
-                 ps.method = "glm",
-                 rct.trControl = append(caret::trainControl(method = "none"),
-                                        list("MoreArgs" = list(method = "glm",
-                                                               family = "gaussian"))),
-                 ec.trControl = append(caret::trainControl(method = "none"),
-                                       list("MoreArgs" = list(method = "glm",
-                                                              family = "gaussian"))),
-                 outcome.type = "cont",
+                 ss.regressor = ss.regressor,
+                 ps.regressor = ps.regressor,
+                 cf.regressor = cf.regressor,
+                 outcome.regressor = outcome.regressor,
                  max.r = 1,
                  small.n.adj = TRUE,
-                 cf.control = list(type = "full", score = "AR", "method" = "glm"),
+                 cf.control = list(type = "full", score = structure("AR", class = "AR"), "method" = "glm"),
                  gamma.sel = 0.5)
   
   expect_equal(cur, cur2)  
   expect_equal(org$est, cur$tau.hat)
   expect_equal(org$ess_sel, cur$ess.sel)
-  expect_equal(org$id_sel, list(cur$id.se + n))
+  expect_equal(org$id_sel, list(cur$id.se + nrow(dt$X)))
   
 })

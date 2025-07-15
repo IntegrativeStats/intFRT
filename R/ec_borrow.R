@@ -17,20 +17,14 @@
 #'   "CW", "AIPW", "ACW", "CfAIPW", or "CfACW". See Details.
 #' @param outcome.type A character object. The type of outcome. Must be one of
 #'   "cont", "bin" indicating continuous or binary, respectively.
-#' @param me.method A character object. The classification or regression model
-#'   used to estimate the main effects model.
-#'   If "glm" or "lm", stats functions are used and when required, 
-#'   family is set according to
-#'   'outcome.type' ("cont" -> "gaussian"; "bin" -> "binomial"). Other
-#'   methods available through [caret::train()] can also be selected; however,
-#'   the controls are set internally as caret::trainControl(method = 'none')
-#'   and cannot be changed.
-#' @param ps.method A character object. The classification or regression model 
-#'   used to estimate the propensity score model. 
-#'   If "glm", the stats function is used with family is set as "binomial". Other
-#'   methods available through [caret::train()] can also be selected; however,
-#'   the controls are set internally as caret::trainControl(method = 'none')
-#'   and cannot be changed.
+#' @param outcome.regressor A Regressor object. Defines the regression method
+#'   for main effects regression steps.
+#' @param ps.regressor A Regressor object. Defines the regression method
+#'   for propensity score regression steps.
+#' @param ss.regressor A Regressor object. Defines the regression method
+#'   for selection score regression steps. Defaults to value of ps.regressor.
+#' @param cf.regressor A Regressor object. Defines the regression method
+#'   for conformal procedure. Defaults to value of outcome.regressor.
 #' @param n.fisher Integer specifying the number of randomizations for the
 #'   Fisher randomization test (FRT). Default is 0, meaning FRT is skipped
 #'   to avoid long computation times without the user's permission. For reliable
@@ -43,67 +37,45 @@
 #' @param gamma.select Numeric value controlling the conformal selective borrowing
 #'   threshold. Default is `0.6`. It can also be adaptively determined using
 #'   [compute_ada_gamma()].
-#' @param cf.control A named list object. The conformal procedure control 
-#'   variables. This input can be used to adjust the following controls:
+#' @param cf.control A named list of control settings for the conformal 
+#'   inference procedure. The following elements are supported:
 #'   \describe{
-#'   \item{type:}{A character string specifying the type of conformal inference.
-#'   \describe{
-#'     \item{'cv+'}{Default. Splits the RCT dataset into multiple folds (as specified by 
-#'       the list element 'cv.folds'). Each fold is used individually as training 
-#'       data, while the prediction data includes the EC dataset and all 
-#'       non-training data from the RCT. The estimated score is calculated as 
-#'       the average prediction across folds.}
-#'     \item{'split'}{Divides the RCT dataset into two subsets: one for 
-#'       training and the other, combined with the EC dataset, for prediction. 
-#'       The proportion of the full RCT data used for training is specified by 
-#'       the list element 'split.train'.}
-#'     \item{'full'}{Each participant in the EC dataset is iteratively combined 
-#'       with the entire RCT dataset to train the model and predict the score. 
-#'       The final score is taken as the average prediction across all EC
-#'       participants.}
-#'     \item{'jackknife+'}{Operates similarly to cv+ but uses the maximum 
-#'       number of folds, i.e., the number of RCT participants.}
-#'     }}
-#'   \item{cv.folds}{The number of cross-validation folds if type = 'cv+'.
-#'     Default is 10}
-#'   \item{split.train}{The proportion of the RCT data used for training if
-#'     type = 'split'. Default is 0.75.}
-#'   \item{n.min}{The minimum number of participants with A = 0 in each outcome
-#'     category (Y = 1/0). Used only for binary outcomes. Default is 3.}
-#'   \item{score}{The Score function. Must be one of 
-#'   \describe{
-#'     \item{'AR'}{Absolute residuals. Default. Adjust regression method w/ 'method'}
-#'     \item{'localAR'}{Local absolute residuals. Adjust regression method w/ 'method'.}
-#'     \item{'stdAR'}{Standardized local absolute residuals. Adjust regression method w/ 'method'.}
-#'     \item{'CQR'}{Conformal quantile regression. Adjust quantile w/ 'tau'.}
-#'     \item{Binary outcomes only:}{}
-#'     \describe{
-#'       \item{'NN'}{Nearest Neighbor. Adjust # of nearest neighbors w/ 'k'}
-#'       \item{'NNR'}{Nearest Neighbor Ratio. Adjust # of nearest neighbors w/ 'k'}
-#'       \item{'HPS'}{High Probability Score. Adjust regression method w/ 'method'}
-#'       \item{'APS'}{Adaptive Prediction Sets. Adjust regression method w/ 'method'}
-#'       \item{'RANK'}{Rank based. Adjust regression method w/ 'method'}
-#'       \item{'BCE'}{Binary Cross Entropy. Adjust regression method w/ 'method'}
-#'       \item{'HL'}{Hinge Loss. Adjust regression method w/ 'method'}
-#'       \item{'SHL'}{Square Hinge Loss. Adjust regression method w/ 'method'}
-#'       \item{'MSE'}{Mean Squared Error. Adjust regression method w/ 'method'}
-#'       \item{'EL'}{Exponential Loss. Adjust regression method w/ 'method'}
+#'     \item{type}{Character string indicating the conformal inference strategy. Options:
+#'       \describe{
+#'         \item{`"cv+"`}{Default. Performs V-fold cross-validation on the 
+#'         RCT dataset. Each fold is used for training, while prediction is 
+#'         performed on the EC set and non-training RCT data. Controlled by `cv.folds`.}
+#'         \item{`"split"`}{Splits the RCT into a training and held-out set. 
+#'         Prediction is done on held-out RCT and EC. Controlled by `split.train`.}
+#'         \item{`"full"`}{Fits a separate model for each EC participant using 
+#'         the full RCT as training data. The final score is the average across 
+#'         all EC predictions.}
+#'         \item{`"jackknife+"`}{Leave-one-out version of `cv+`, where each 
+#'         RCT participant defines a fold.}
+#'       }
 #'     }
-#'     }}
-#'   \item{method}{The regression method used for training under the cfScore model. 
-#'     For \code{cfScore = 'CQR'}, must be one of 'rf' (uses grf::quantile_forest) or 
-#'     'rq' (uses quantreg::rq). Ignored if score = 'NN'. For all other values
-#'     of \code{cfScore}, stats::lm, stats::glm, or caret::train is used to 
-#'     perform the regression. Package caret is used if method != 'lm' or 'glm';
-#'     thus this input is equivalent to formal argument 'method' of caret::train(). 
-#'     The default is 'glm'; when appropriate the family argument of the
-#'     regression method is set according to 'outcome.type' 
-#'     ("cont" -> "gaussian"; "bin" -> "binomial").
+#'     \item{cv.folds}{Integer. Number of folds to use when `type = "cv+"`. Default is 10.}
+#'     \item{split.train}{Numeric. Proportion of RCT data to use for training 
+#'     when `type = "split"`. Default is 0.75.}
+#'     \item{n.min}{Integer. Minimum number of control participants (`A = 0`) 
+#'     in each outcome category (`Y = 0` and `Y = 1`). Used for binary outcomes. Default is 3.}
+#'     \item{score}{Character string specifying the score function. Options:
+#'       \describe{
+#'         \item{`"AR"`, `"localAR"`, `"stdAR"`}{Residual-based scores. 
+#'         Require a regression `cf.Regressor`.}
+#'         \item{`"CQR"`}{Conformal quantile regression. Requires `cf.Regressor` 
+#'         of type `"rq"` (with `tau`) or `"grf"` (with `quantiles`).}
+#'         \item{Binary outcomes only:}{
+#'           \describe{
+#'             \item{`"NN"`, `"NNR"`}{Nearest-neighbor scores. Require 
+#'             `cf.Regressor(type = "NN")` with argument `k`.}
+#'             \item{`"HPS"`, `"APS"`, `"RANK"`, `"BCE"`, `"HL"`, 
+#'             `"SHL"`, `"MSE"`, `"EL"`}{Regression-based scores. 
+#'             Require an appropriate `cf.Regressor`.}
+#'           }
+#'         }
+#'       }
 #'     }
-#'   \item{k}{The maximum number of nearest neighbors if score = 'NN'.
-#'     Default is 2.}
-#'   \item{tau}{The quantile to be estimated if score = 'CQR'.
-#'     Default is 0.05.}
 #'   }
 #' @param max.r Numeric value limiting the ratio of residual variances between
 #'   trial and external control groups. Default is `Inf` (no restriction).
@@ -147,15 +119,16 @@
 #'
 #' data(intFRTToy)
 #' 
-#' data_rct <- dataInput(intFRTToy.rct, outcome.model = Y ~ A*X1,
-#'                       ps.model = A ~ 1, q.model = ~ X1, cf.model = ~ X1)
-#' data_ec <- dataInput(intFRTToy.ec, outcome.model = Y ~ A*X1,
-#'                      ps.model = A ~ 1, q.model = ~ X1, cf.model = ~ X1)
+#' data_obj <- dataInput(intFRTToy.rct, intFRTToy.ec,
+#'                       models = list(outcome = Y ~ A*X1,
+#'                                     ps = A ~ 1, 
+#'                                     ss = ~ X1, 
+#'                                     cf = ~ X1)
 #'
 #' # Perform Fisher Randomization Test with No Borrowing
 #' # FRT with 10 randomizations for illustration;
 #' # recommend n_fisher = 5000 for more powerful results
-#' result_nb <- ec_borrow(data.rct = data_rct, data.ec = data_ec, 
+#' result_nb <- ec_borrow(data.rct = data_obj[[1L]], data.ec = data_obj[[2L]], 
 #'                        outcome.type = "cont",
 #'                        method = "NbCovAdj",
 #'                        n.fisher = 10L)
@@ -164,7 +137,7 @@
 #' print(result_nb)
 #'
 #' # Perform Fisher Randomization Test with Conformal Selective Borrowing
-#' result_csb <- ec_borrow(data.rct = data_rct, data.ec = data_ec, 
+#' result_csb <- ec_borrow(data.rct = data_obj[[1L]], data.ec = data_obj[[2L]], 
 #'                         outcome.type = "cont",
 #'                         method = "CfAIPW",
 #'                         gamma.sel = 0.6,
@@ -182,8 +155,10 @@ ec_borrow <- function(data.rct, data.ec,
                                  "IPW", "sIPW", 
                                  "CW", "AIPW", "ACW",
                                  "CfAIPW", "CfACW"),
-                      me.method = "glm",
-                      ps.method = "glm",
+                      outcome.regressor = Regressor("glm", list(family = ifelse(outcome.type == "cont", "gaussian", "binomial"))),
+                      ps.regressor = Regressor("glm", args = list("family" = "binomial")),
+                      cf.regressor = NULL,
+                      ss.regressor = ps.regressor,
                       n.fisher = 0L,
                       n.boot = 0L,
                       gamma.select = 0.6,
@@ -195,13 +170,17 @@ ec_borrow <- function(data.rct, data.ec,
                       seed = NULL, ...) {
   
   outcome.type <- match.arg(outcome.type)
+  data.rct$outcome.type <- outcome.type
+  data.ec$outcome.type <- outcome.type
+  
   method <- match.arg(method)
 
   stopifnot(
     "`data.rct` must be provided" = !missing(data.rct) && .isDI(data.rct),
     "`data.ec` must be provided" = !missing(data.ec) && .isDI(data.ec),
-    "`me.method` must be a character" = .isCharacterVector(me.method, 1L),
-    "`ps.method` must be a character" = .isCharacterVector(ps.method, 1L),
+    "`outcome.regressor` must be a Regressor obj" = is.Regressor(outcome.regressor),
+    "`ps.regressor` must be a Regressor obj" = is.Regressor(ps.regressor),
+    "`ss.regressor` must be a Regressor obj" = is.Regressor(ss.regressor),
     "`n.fisher` must be an integer" = .isIntegerLikeVector(n.fisher, 1L),
     "`n.boot` must be an integer" = .isIntegerLikeVector(n.boot, 1L),
     "`gamma.select` must be a non-negative scalar numeric" = .isNumericVector(gamma.select, 1L) &&
@@ -210,36 +189,58 @@ ec_borrow <- function(data.rct, data.ec,
       max.r > 0.0,
     "`cf.control` must be a list" = is.vector(cf.control, "list")
   )
-  
+
   if (missing(seed) || is.null(seed)) {
     seed <- sample.int(.Machine$integer.max, size = 1L)
   }
   seeds <- withr::with_seed(seed,
                             sample.int(.Machine$integer.max, size = 3L))
-  
+
   n.fisher <- as.integer(n.fisher)
   n.boot <- as.integer(n.boot)
-  
-  data.rct <- .processDataInput(data.rct, response.name = "Y", treatment.name = "A")
-  data.ec <- .processDataInput(data.ec, response.name = data.rct$response.name, 
-                               treatment.name = data.rct$tx.name)
 
-  if (data.rct$response.name != data.ec$response.name) {
+  if (attr(data.rct$Y, "name") != attr(data.ec$Y, "name")) {
     # identify a unique response variable name
     response_name <- .newVariableName(c(colnames(data.rct$X), colnames(data.ec$X)), "Y")
-    data.rct$response.name <- response_name
-    data.ec$response.name <- response_name
+    attr(data.rct$Y, "name") <- response_name
+    attr(data.ec$Y, "name") <- response_name
+    
+    # update outcome models to use new common response name
+    data.rct$models$outcome <- stats::reformulate(termlabels = deparse(data.rct$models$outcome[[3L]]), 
+                                                  response = response_name)
+    data.ec$models$outcome <- stats::reformulate(termlabels = deparse(data.ec$models$outcome[[3L]]), 
+                                                 response = response_name)
+  } else {
+    response_name <- attr(data.rct$Y, "name")
   }
-  
-  if (data.rct$tx.name != data.ec$tx.name) {
+
+  if (attr(data.rct$A, "name") != attr(data.ec$A, "name")) {
     # identify a unique treatment variable name
     tx_name <- .newVariableName(c(colnames(data.rct$X), colnames(data.ec$X), response_name), "A")
-    data.rct$tx.name <- tx_name
-    data.ec$tx.name <- tx_name
+    
+    # update ps models to use new common tx name
+    data.rct$models$ps <- stats::reformulate(termlabels = deparse(data.rct$models$ps[[3L]]), 
+                                             response = tx_name)
+    data.ec$models$ps <- stats::reformulate(termlabels = deparse(data.ec$models$ps[[3L]]), 
+                                            response = tx_name)
+    
+    # update outcome models to use new common tx name
+    form_as_character <- as.character(data.rct$models$outcome)
+    form_as_character[3L] <- gsub(paste0("\\b", attr(data.rct$A, "name"), "\\b"), tx_name, form_as_character[3L])
+    data.rct$model$outcome <- reformula(form_as_character, response = form_as_character[2L])
+    
+    form_as_character <- as.character(data.ec$models$outcome)
+    form_as_character[3L] <- gsub(paste0("\\b", attr(data.ec$A, "name"), "\\b"), tx_name, form_as_character[3L])
+    data.ec$model$outcome <- reformula(form_as_character, response = form_as_character[2L])
+    
+    attr(data.rct$A, "name") <- tx_name
+    attr(data.ec$A, "name") <- tx_name
   }
-  
+
   # verify conformal procedure controls
-  cf.control <- .conformalControls(cf.control, outcome.type = outcome.type)
+  res <- .conformalControls(cf.control, outcome.type = outcome.type, cf.regressor = cf.regressor)
+  cf.control <- res$cf.control
+  cf.regressor <- res$cf.regressor
 
   # convert input method string to internal coding
   estFun_class <- switch(method,
@@ -255,23 +256,25 @@ ec_borrow <- function(data.rct, data.ec,
                          "CfAIPW" = "ConformalBorrowAIPW", 
                          "CfACW" = "ConformalBorrowACW")
   
+  if (method %in% c("IPW", "sIPW", "CW", "AIPW", "ACW", "CfAIPW", "CfACW")) {
+    if (!"ss" %in% names(data.rct$models)) stop("an ss model must be specified in the dataInput() objects")
+  }
+  
+  if (method %in% c("CfAIPW", "CfACW")) {
+    if (!"cf" %in% names(data.rct$models)) stop("a cf model must be specified in the dataInput() objects")
+  }
+  
   class(data.rct) <- c(estFun_class, class(data.rct))
 
   # all non-data inputs required for estimating function methods
   est_args <- list("cf.control" = cf.control,
-                   "outcome.type" = outcome.type,
-                   "rct.trControl" = append(caret::trainControl(method = "none"), 
-                                            list("MoreArgs" = list("method" = me.method,
-                                                                   family = ifelse(outcome.type == "cont",
-                                                                                   "gaussian", "binomial")))),
-                   "ec.trControl" = append(caret::trainControl(method = "none"), 
-                                           list("MoreArgs" = list("method" = me.method,
-                                                                  family = ifelse(outcome.type == "cont",
-                                                                                  "gaussian", "binomial")))),
+                   "outcome.regressor" = outcome.regressor,
+                   "ps.regressor" = ps.regressor,
+                   "cf.regressor" = cf.regressor,
+                   "ss.regressor" = ss.regressor,
                    "max.r" = max.r,
                    "small.n.adj" = small.n.adj,
-                   "gamma.sel" = gamma.select,
-                   "ps.method" = ps.method)
+                   "gamma.sel" = gamma.select)
 
   runtime_est <- system.time(
     result_est <- withr::with_seed(
@@ -324,6 +327,10 @@ ec_borrow <- function(data.rct, data.ec,
 
   class(res) <- c("ecBorrow", class(res))
   attr(res, "method") <- method
+  attr(res, "regressors") <- list("outcome" = outcome.regressor, 
+                                  "ps" = ps.regressor, 
+                                  "ss" = ss.regressor, 
+                                  "cf" = cf.regressor)
   
   res
 }

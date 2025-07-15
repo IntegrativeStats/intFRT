@@ -90,12 +90,11 @@ data_test <- suppressWarnings(dataInput(
                X1 = rnorm(n),
                X2 = rnorm(n, 3, 8),
                A = rbinom(n, 1, 0.2))),
-  outcome.model = Y~1,
-  ps.model = A ~ 1,
-  ss.model = ~ X1*X2,
-  cf.model = ~ X1*X2))
-
-data_test <- .processDataInput(data_test, "Y", "A")
+  models = list(outcome = Y~1,
+                ps = A ~ 1,
+                ss = ~ X1*X2,
+                cf = ~ X1*X2)))
+data_test$outcome.type <- "cont"
 
 test_that("AR", {
   o <- original(x = rbind(data_test$X, data_test$X), 
@@ -106,161 +105,175 @@ test_that("AR", {
            cf_model = "glm", 
            sig_level = 0.05)
 
-  n <- .cfScore.general(data_test, data_test, outcome.type = "cont",
-                        rct.trControl = append(caret::trainControl(method = "none"), 
-                                               list("MoreArgs" = list("method" = "glm",
-                                                                      family = "gaussian"))), 
-                        method = "glm", cfScore = "AR")
+  score <- structure("AR", class = "AR")
+  n <- .cfScore.default(score, data_test, data_test, cf.regressor = Regressor("glm"))
+
   expect_equal(o, n)
 })
 
 test_that("local AR", {
-  o <- original(x = rbind(data_test$X, data_test$X), 
-                y = c(data_test$Y, data_test$Y), 
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                family = "gaussian", 
-                cf_score = "local AR", 
-                cf_model = "glm", 
+  o <- original(x = rbind(data_test$X, data_test$X),
+                y = c(data_test$Y, data_test$Y),
+                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))),
+                family = "gaussian",
+                cf_score = "local AR",
+                cf_model = "glm",
                 sig_level = 0.05)
-  
-  n <- .cfScore.localAR(data_test, data_test, outcome.type = "cont",
-                        rct.trControl = append(caret::trainControl(method = "none"), 
-                                               list("MoreArgs" = list("method" = "glm",
-                                                                      family = "gaussian"))), 
-                        method = "glm", family = "gaussian", cfScore = "localAR")
+
+  score <- structure("localAR", class = "localAR")
+  n <- .cfScore.localAR(score, data_test, data_test,
+                        cf.regressor = Regressor("glm"))
   expect_equal(o, n)
 })
 
-test_that("CQR glm", {
-  o <- original(x = rbind(data_test$X, data_test$X), 
-                y = c(data_test$Y, data_test$Y), 
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                family = "gaussian", 
-                cf_score = "CQR", 
-                cf_model = "glm", 
+test_that("CQR rq", {
+  o <- original(x = rbind(data_test$X, data_test$X),
+                y = c(data_test$Y, data_test$Y),
+                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))),
+                family = "gaussian",
+                cf_score = "CQR",
+                cf_model = "glm",
                 sig_level = 0.05)
+
+  score <- structure("CQR", class = "CQR")
+  n <- .cfScore.CQR(score, data_test, data_test,
+                    cf.regressor = Regressor("rq", args = list(tau = 0.05)))
   
-  n <- .cfScore.CQR(data_test, data_test, method = "rq", tau = 0.05)
   expect_equal(o, n)
 })
 
 test_that("CQR rf", {
-  o <- withr::with_seed(123,
-                        original(x = cbind(1, rbind(data_test$X, data_test$X)), 
-                                 y = c(data_test$Y, data_test$Y), 
-                                 s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                                 family = "gaussian", 
-                                 cf_score = "CQR", 
-                                 cf_model = "rf", 
-                                 sig_level = 0.05))
-  
-  n <- withr::with_seed(123,
-                        .cfScore.CQR(data_test, data_test, method = "rf", tau = 0.05))
-  
+  o <- withr::with_seed(
+    123,
+    original(x = cbind(1, rbind(data_test$X, data_test$X)),
+             y = c(data_test$Y, data_test$Y),
+             s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))),
+             family = "gaussian",
+             cf_score = "CQR",
+             cf_model = "rf",
+             sig_level = 0.05))
+
+  n <- withr::with_seed(
+    123,
+    {
+      score <- structure("CQR", class = "CQR")
+      n <- .cfScore.CQR(score, data_test, data_test,
+                        cf.regressor = Regressor("grf", args = list(quantiles = 0.05)))
+    })
+
   expect_equal(o, n)
 })
 
 # test_that("NN", {
-#   
+#
 #   data_test$Y <- withr::with_seed(2341, stats::rbinom(n, 1, 0.6))
 #   o <- withr::with_seed(123,
-#                         original(x = rbind(data_test$X, data_test$X), 
-#                                  y = c(data_test$Y, data_test$Y), 
-#                                  s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-#                                  family = "bin", 
-#                                  cf_score = "NN", 
-#                                  cf_model = "rf", 
+#                         original(x = rbind(data_test$X, data_test$X),
+#                                  y = c(data_test$Y, data_test$Y),
+#                                  s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))),
+#                                  family = "bin",
+#                                  cf_score = "NN",
+#                                  cf_model = "rf",
 #                                  sig_level = 0.05))
-#   
+#
 #   n <- withr::with_seed(123,
 #                         .cfScore.NN(data_test, data_test, outcome.type = "bin",
 #                                      method = "rf", k = 2))
-#   
+#
 #   expect_equal(o, n)
 # })
-
-data_test$X <- matrix(1, n, 0L)
-data_test$cfName <- NULL
-data_test$mainName <- NULL
-data_test$contName <- NULL
-data_test$psName <- NULL
-data_test$response.name <- "Y"
-data_test$tx.name <- "A"
+# 
+n <- 1000L
+data_test <- suppressWarnings(dataInput(
+  data = withr::with_seed(
+    2342,
+    data.frame(Y = rnorm(n, 10, 1.4),
+               A = rbinom(n, 1, 0.2))),
+  models = list(outcome = Y~1,
+                ps = A ~ 1,
+                ss = ~ 1,
+                cf = ~ 1)))
+data_test$outcome.type <- "cont"
 
 test_that("AR intercept only", {
-  o <- original(x = matrix(1.0, 2*n, 1L), 
-                y = c(data_test$Y, data_test$Y), 
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                family = "gaussian", 
-                cf_score = "AR", 
-                cf_model = "glm", 
+  o <- original(x = matrix(1.0, 2*n, 1L),
+                y = c(data_test$Y, data_test$Y),
+                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))),
+                family = "gaussian",
+                cf_score = "AR",
+                cf_model = "glm",
                 sig_level = 0.05)
-  
-  n <- .cfScore.general(data_test, data_test, outcome.type = "cont",
-                        rct.trControl = append(caret::trainControl(method = "none"), 
-                                               list("MoreArgs" = list("method" = "glm",
-                                                                      family = "gaussian"))), 
-                        method = "glm", cfScore = "AR")
+
+  score <- structure("AR", class = "AR")
+  n <- .cfScore.default(score, data_test, data_test,
+                cf.regressor = Regressor("glm"))
   expect_equal(o, n)
 })
 
 test_that("local AR intercept only", {
-  o <- original(x = matrix(1.0, 2*n, 1L), 
-                y = c(data_test$Y, data_test$Y), 
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                family = "gaussian", 
-                cf_score = "local AR", 
-                cf_model = "glm", 
+  o <- original(x = matrix(1.0, 2*n, 1L),
+                y = c(data_test$Y, data_test$Y),
+                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))),
+                family = "gaussian",
+                cf_score = "local AR",
+                cf_model = "glm",
                 sig_level = 0.05)
-  
-  n <- .cfScore.localAR(data_test, data_test, outcome.type = "cont",
-                        rct.trControl = append(caret::trainControl(method = "none"), 
-                                               list("MoreArgs" = list("method" = "glm",
-                                                                      family = "gaussian"))), 
-                        method = "glm", cfScore = "localAR")
+
+  score <- structure("localAR", class = "localAR")
+  n <- .cfScore.localAR(score, data_test, data_test,
+                cf.regressor = Regressor("glm"))
+
   expect_equal(o, n)
 })
 
 test_that("CQR glm intercept only", {
   # original version does not work with intercept only model
-  expect_warning(n <- .cfScore.CQR(data_test, data_test, method = "rq", tau = 0.05))
+  score <- structure("CQR", class = "CQR")
+  expect_warning(.cfScore.CQR(score, data_test, data_test,
+                          cf.regressor = Regressor("rq", args = list(tau = 0.05))))
 })
 
 test_that("CQR rf intercept only", {
   o <- withr::with_seed(123,
-                        original(x = matrix(1, 2*n, 1L), 
-                                 y = c(data_test$Y, data_test$Y), 
-                                 s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                                 family = "gaussian", 
-                                 cf_score = "CQR", 
-                                 cf_model = "rf", 
+                        original(x = matrix(1, 2*n, 1L),
+                                 y = c(data_test$Y, data_test$Y),
+                                 s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))),
+                                 family = "gaussian",
+                                 cf_score = "CQR",
+                                 cf_model = "rf",
                                  sig_level = 0.05))
-  
-  n <- withr::with_seed(123,
-                        .cfScore.CQR(data_test, data_test, method = "rf", tau = 0.05))
-  
+
+  score <- structure("CQR", class = "CQR")
+  n <- withr::with_seed(
+    123,
+    {
+      score <- structure("CQR", class = "CQR")
+      .cfScore.CQR(score, data_test, data_test,
+               cf.regressor = Regressor("grf", args = list(quantiles = 0.05)))
+    })
+
   expect_equal(o, n)
 })
 
 # test_that("NN intercept only", {
-#   
+#
 #   data_test$Y <- withr::with_seed(2341, stats::rbinom(n, 1, 0.6))
 #   o <- withr::with_seed(123,
-#                         original(x = matrix(1, 2*n, 1L), 
-#                                  y = c(data_test$Y, data_test$Y), 
-#                                  s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-#                                  family = "bin", 
-#                                  cf_score = "NN", 
-#                                  cf_model = "rf", 
+#                         original(x = matrix(1, 2*n, 1L),
+#                                  y = c(data_test$Y, data_test$Y),
+#                                  s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))),
+#                                  family = "bin",
+#                                  cf_score = "NN",
+#                                  cf_model = "rf",
 #                                  sig_level = 0.05))
-#   
+#
 #   n <- withr::with_seed(123,
 #                         .cfScore.NN(data_test, data_test, outcome.type = "bin",
 #                                     method = "rf", k = 2))
-#   
+#
 #   expect_equal(o, n)
 # })
-
+# 
 data_test <- suppressWarnings(dataInput(
   data = withr::with_seed(
     2342,
@@ -268,83 +281,87 @@ data_test <- suppressWarnings(dataInput(
                X1 = rnorm(n),
                X2 = rnorm(n, 3, 8),
                A = rbinom(n, 1, 0.2))),
-  outcome.model = Y~1,
-  ps.model = A ~ 1,
-  ss.model = ~ 1,
-  cf.model = ~ 1))
+  models = list(outcome = Y~1,
+                ps = A ~ 1,
+                ss = ~ 1,
+                cf = ~ 1)))
+data_test$outcome.type <- "cont"
 
-data_test <- .processDataInput(data_test, "Y", "A")
-
-test_that("AR intercept only2", {
-  o <- original(x = matrix(1.0, 2*n, 1L), 
-                y = c(data_test$Y, data_test$Y), 
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                family = "gaussian", 
-                cf_score = "AR", 
-                cf_model = "glm", 
+test_that("AR intercept only", {
+  o <- original(x = matrix(1.0, 2*n, 1L),
+                y = c(data_test$Y, data_test$Y),
+                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))),
+                family = "gaussian",
+                cf_score = "AR",
+                cf_model = "glm",
                 sig_level = 0.05)
-  
-  n <- .cfScore.general(data_test, data_test, outcome.type = "cont",
-                        rct.trControl = append(caret::trainControl(method = "none"), 
-                                               list("MoreArgs" = list("method" = "glm",
-                                                                      family = "gaussian"))), 
-                        method = "glm", cfScore = "AR")
+
+  score <- structure("AR", class = "AR")
+  n <- .cfScore.default(score, data_test, data_test,
+                cf.regressor = Regressor("glm"))
   expect_equal(o, n)
 })
 
-test_that("local AR intercept only2", {
-  o <- original(x = matrix(1.0, 2*n, 1L), 
-                y = c(data_test$Y, data_test$Y), 
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                family = "gaussian", 
-                cf_score = "local AR", 
-                cf_model = "glm", 
+test_that("local AR intercept only", {
+  o <- original(x = matrix(1.0, 2*n, 1L),
+                y = c(data_test$Y, data_test$Y),
+                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))),
+                family = "gaussian",
+                cf_score = "local AR",
+                cf_model = "glm",
                 sig_level = 0.05)
-  
-  n <- .cfScore.localAR(data_test, data_test, outcome.type = "cont",
-                        rct.trControl = append(caret::trainControl(method = "none"), 
-                                               list("MoreArgs" = list("method" = "glm",
-                                                                      family = "gaussian"))), 
-                        method = "glm", cfScore = "localAR")
+
+  score <- structure("localAR", class = "localAR")
+  n <- .cfScore.localAR(score, data_test, data_test,
+                cf.regressor = Regressor("glm"))
+
   expect_equal(o, n)
 })
 
-test_that("CQR glm intercept only2", {
+test_that("CQR glm intercept only", {
   # original version does not work with intercept only model
-  expect_warning(n <- .cfScore.CQR(data_test, data_test, method = "rq", tau = 0.05))
+  score <- structure("CQR", class = "CQR")
+  expect_warning(.cfScore.CQR(score, data_test, data_test,
+                          cf.regressor = Regressor("rq", args = list(tau = 0.05))))
 })
 
-test_that("CQR rf intercept only2", {
+test_that("CQR rf intercept only", {
   o <- withr::with_seed(123,
-                        original(x = matrix(1, 2*n, 1L), 
-                                 y = c(data_test$Y, data_test$Y), 
-                                 s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-                                 family = "gaussian", 
-                                 cf_score = "CQR", 
-                                 cf_model = "rf", 
+                        original(x = matrix(1, 2*n, 1L),
+                                 y = c(data_test$Y, data_test$Y),
+                                 s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))),
+                                 family = "gaussian",
+                                 cf_score = "CQR",
+                                 cf_model = "rf",
                                  sig_level = 0.05))
-  
-  n <- withr::with_seed(123,
-                        .cfScore.CQR(data_test, data_test, method = "rf", tau = 0.05))
-  
+
+  score <- structure("CQR", class = "CQR")
+  n <- withr::with_seed(
+    123,
+    {
+      score <- structure("CQR", class = "CQR")
+      .cfScore.CQR(score, data_test, data_test,
+               cf.regressor = Regressor("grf", args = list(quantiles = 0.05)))
+    })
+
   expect_equal(o, n)
 })
 
-# test_that("NN intercept only2", {
-#   
-#   data_test$Y <- withr::with_seed(2341, stats::rbinom(n, 1, 0.6))
-#   o <- withr::with_seed(123,
-#                         original(x = matrix(1, 2*n, 1L), 
-#                                  y = c(data_test$Y, data_test$Y), 
-#                                  s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
-#                                  family = "bin", 
-#                                  cf_score = "NN", 
-#                                  cf_model = "rf", 
-#                                  sig_level = 0.05))
-#   
-#   n <- withr::with_seed(123,
-#                         .cfScore.NN(data_test, data_test, outcome.type = "bin",
-#                                     method = "rf", k = 2))
-#   
-#   expect_equal(o, n)
-# })
+# # test_that("NN intercept only", {
+# #   
+# #   data_test$Y <- withr::with_seed(2341, stats::rbinom(n, 1, 0.6))
+# #   o <- withr::with_seed(123,
+# #                         original(x = matrix(1, 2*n, 1L), 
+# #                                  y = c(data_test$Y, data_test$Y), 
+# #                                  s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
+# #                                  family = "bin", 
+# #                                  cf_score = "NN", 
+# #                                  cf_model = "rf", 
+# #                                  sig_level = 0.05))
+# #   
+# #   n <- withr::with_seed(123,
+# #                         .cfScore.NN(data_test, data_test, outcome.type = "bin",
+# #                                     method = "rf", k = 2))
+# #   
+# #   expect_equal(o, n)
+# # })

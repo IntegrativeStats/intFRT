@@ -42,11 +42,11 @@ data_rct <- suppressWarnings(dataInput(
                X1 = rnorm(n),
                X2 = rnorm(n, 3, 8),
                A = rbinom(n, 1, 0.2))),
-  outcome.model = Y~1,
-  ps.model = A ~ 1,
-  ss.model = ~X1*X2,
-  cf.model = ~ X1*X2))
-data_rct <- .processDataInput(data_rct, "Y", "A")
+  models = list(outcome = Y~1,
+                ps = A ~ 1,
+                ss = ~X1*X2,
+                cf = ~ X1*X2)))
+data_rct$outcome.type <- "cont"
 
 
 n_ec <- 100L
@@ -57,11 +57,11 @@ data_ec <- dataInput(
                X1 = rnorm(n_ec),
                X2 = rnorm(n_ec, 3, 8),
                A = rbinom(n_ec, 1, 0.2))),
-  outcome.model = Y~X1*X2 + A*X1 + A*X2,
-  ps.model = A ~ X1*X2,
-  ss.model = ~X1*X2,
-  cf.model = ~ X1*X2)
-data_ec <- .processDataInput(data_ec, "Y", "A")
+  models = list(outcome = Y~X1*X2 + A*X1 + A*X2,
+                ps = A ~ X1*X2,
+                ss = ~X1*X2,
+                cf = ~ X1*X2))
+data_ec$outcome.type <- "cont"
 
 
 dat <- as.data.frame(rbind(data_rct$X, data_ec$X))
@@ -70,7 +70,9 @@ dat$Y <- c(data_rct$Y, data_ec$Y)
 dat$S <- c(rep(1L, n), rep(0L, n_ec))
 
 test_that("`.qhat.BorrowIPW()` returns expected results", {
-  expect_equal(unname(original1(dat)), unname(.qhat.BorrowIPW(data_rct, data_ec)))
+  expect_equal(unname(original1(dat)), 
+               unname(.qhat.BorrowIPW(data_rct, data_ec, 
+                                      ss.regressor = Regressor("glm", args = list(family = "binomial")))))
 })
 
 test_that("`.qhat.BorrowCW()` returns expected results", {

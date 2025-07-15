@@ -12,8 +12,11 @@ ec_borrow(
   outcome.type = c("cont", "bin"),
   method = c("NbUnadj", "NbCovAdj", "Naive", "OM", "IPW", "sIPW", "CW", "AIPW", "ACW",
     "CfAIPW", "CfACW"),
-  me.method = "glm",
-  ps.method = "glm",
+  outcome.regressor = Regressor("glm", list(family = ifelse(outcome.type == "cont",
+    "gaussian", "binomial"))),
+  ps.regressor = Regressor("glm", args = list(family = "binomial")),
+  cf.regressor = outcome.regressor,
+  ss.regressor = ps.regressor,
   n.fisher = 0L,
   n.boot = 0L,
   gamma.select = 0.6,
@@ -26,7 +29,14 @@ ec_borrow(
   ...
 )
 
-\method{plot}{ecBorrow}(x, y, data.rct, data.ec, cf.method = "rq", ...)
+\method{plot}{ecBorrow}(
+  x,
+  y,
+  data.rct,
+  data.ec,
+  cf.regressor = Regressor("grf", list(quantiles = 0.05)),
+  ...
+)
 
 \method{print}{ecBorrow}(x, ...)
 }
@@ -46,21 +56,18 @@ further details.}
 "NbUnadj", "NbCovAdj", "Naive", OM", "IPW", "sIPW",
 "CW", "AIPW", "ACW", "CfAIPW", or "CfACW". See Details.}
 
-\item{me.method}{A character object. The classification or regression model
-used to estimate the main effects model.
-If "glm" or "lm", stats functions are used and when required,
-family is set according to
-'outcome.type' ("cont" -> "gaussian"; "bin" -> "binomial"). Other
-methods available through \code{\link[caret:train]{caret::train()}} can also be selected; however,
-the controls are set internally as caret::trainControl(method = 'none')
-and cannot be changed.}
+\item{outcome.regressor}{A Regressor object. Defines the regression method
+for main effects regression steps.}
 
-\item{ps.method}{A character object. The classification or regression model
-used to estimate the propensity score model.
-If "glm", the stats function is used with family is set as "binomial". Other
-methods available through \code{\link[caret:train]{caret::train()}} can also be selected; however,
-the controls are set internally as caret::trainControl(method = 'none')
-and cannot be changed.}
+\item{ps.regressor}{A Regressor object. Defines the regression method
+for propensity score regression steps.}
+
+\item{cf.regressor}{The conformal score Regressor object.
+Must be one of type = 'grf' (uses grf::quantile_forest) or
+type = 'rq' (uses quantreg::rq).}
+
+\item{ss.regressor}{A Regressor object. Defines the regression method
+for selection score regression steps. Defaults to value of ps.regressor.}
 
 \item{n.fisher}{Integer specifying the number of randomizations for the
 Fisher randomization test (FRT). Default is 0, meaning FRT is skipped
@@ -77,67 +84,45 @@ reliable SE, set \code{n.boot > 5000}.}
 threshold. Default is \code{0.6}. It can also be adaptively determined using
 \code{\link[=compute_ada_gamma]{compute_ada_gamma()}}.}
 
-\item{cf.control}{A named list object. The conformal procedure control
-variables. This input can be used to adjust the following controls:
+\item{cf.control}{A named list of control settings for the conformal
+inference procedure. The following elements are supported:
 \describe{
-\item{type:}{A character string specifying the type of conformal inference.
+\item{type}{Character string indicating the conformal inference strategy. Options:
 \describe{
-\item{'cv+'}{Default. Splits the RCT dataset into multiple folds (as specified by
-the list element 'cv.folds'). Each fold is used individually as training
-data, while the prediction data includes the EC dataset and all
-non-training data from the RCT. The estimated score is calculated as
-the average prediction across folds.}
-\item{'split'}{Divides the RCT dataset into two subsets: one for
-training and the other, combined with the EC dataset, for prediction.
-The proportion of the full RCT data used for training is specified by
-the list element 'split.train'.}
-\item{'full'}{Each participant in the EC dataset is iteratively combined
-with the entire RCT dataset to train the model and predict the score.
-The final score is taken as the average prediction across all EC
-participants.}
-\item{'jackknife+'}{Operates similarly to cv+ but uses the maximum
-number of folds, i.e., the number of RCT participants.}
-}}
-\item{cv.folds}{The number of cross-validation folds if type = 'cv+'.
-Default is 10}
-\item{split.train}{The proportion of the RCT data used for training if
-type = 'split'. Default is 0.75.}
-\item{n.min}{The minimum number of participants with A = 0 in each outcome
-category (Y = 1/0). Used only for binary outcomes. Default is 3.}
-\item{score}{The Score function. Must be one of
-\describe{
-\item{'AR'}{Absolute residuals. Default. Adjust regression method w/ 'method'}
-\item{'localAR'}{Local absolute residuals. Adjust regression method w/ 'method'.}
-\item{'stdAR'}{Standardized local absolute residuals. Adjust regression method w/ 'method'.}
-\item{'CQR'}{Conformal quantile regression. Adjust quantile w/ 'tau'.}
-\item{Binary outcomes only:}{}
-\describe{
-\item{'NN'}{Nearest Neighbor. Adjust # of nearest neighbors w/ 'k'}
-\item{'NNR'}{Nearest Neighbor Ratio. Adjust # of nearest neighbors w/ 'k'}
-\item{'HPS'}{High Probability Score. Adjust regression method w/ 'method'}
-\item{'APS'}{Adaptive Prediction Sets. Adjust regression method w/ 'method'}
-\item{'RANK'}{Rank based. Adjust regression method w/ 'method'}
-\item{'BCE'}{Binary Cross Entropy. Adjust regression method w/ 'method'}
-\item{'HL'}{Hinge Loss. Adjust regression method w/ 'method'}
-\item{'SHL'}{Square Hinge Loss. Adjust regression method w/ 'method'}
-\item{'MSE'}{Mean Squared Error. Adjust regression method w/ 'method'}
-\item{'EL'}{Exponential Loss. Adjust regression method w/ 'method'}
+\item{\code{"cv+"}}{Default. Performs V-fold cross-validation on the
+RCT dataset. Each fold is used for training, while prediction is
+performed on the EC set and non-training RCT data. Controlled by \code{cv.folds}.}
+\item{\code{"split"}}{Splits the RCT into a training and held-out set.
+Prediction is done on held-out RCT and EC. Controlled by \code{split.train}.}
+\item{\code{"full"}}{Fits a separate model for each EC participant using
+the full RCT as training data. The final score is the average across
+all EC predictions.}
+\item{\code{"jackknife+"}}{Leave-one-out version of \verb{cv+}, where each
+RCT participant defines a fold.}
 }
-}}
-\item{method}{The regression method used for training under the cfScore model.
-For \code{cfScore = 'CQR'}, must be one of 'rf' (uses grf::quantile_forest) or
-'rq' (uses quantreg::rq). Ignored if score = 'NN'. For all other values
-of \code{cfScore}, stats::lm, stats::glm, or caret::train is used to
-perform the regression. Package caret is used if method != 'lm' or 'glm';
-thus this input is equivalent to formal argument 'method' of caret::train().
-The default is 'glm'; when appropriate the family argument of the
-regression method is set according to 'outcome.type'
-("cont" -> "gaussian"; "bin" -> "binomial").
 }
-\item{k}{The maximum number of nearest neighbors if score = 'NN'.
-Default is 2.}
-\item{tau}{The quantile to be estimated if score = 'CQR'.
-Default is 0.05.}
+\item{cv.folds}{Integer. Number of folds to use when \code{type = "cv+"}. Default is 10.}
+\item{split.train}{Numeric. Proportion of RCT data to use for training
+when \code{type = "split"}. Default is 0.75.}
+\item{n.min}{Integer. Minimum number of control participants (\code{A = 0})
+in each outcome category (\code{Y = 0} and \code{Y = 1}). Used for binary outcomes. Default is 3.}
+\item{score}{Character string specifying the score function. Options:
+\describe{
+\item{\code{"AR"}, \code{"localAR"}, \code{"stdAR"}}{Residual-based scores.
+Require a regression \code{cf.Regressor}.}
+\item{\code{"CQR"}}{Conformal quantile regression. Requires \code{cf.Regressor}
+of type \code{"rq"} (with \code{tau}) or \code{"grf"} (with \code{quantiles}).}
+\item{Binary outcomes only:}{
+\describe{
+\item{\code{"NN"}, \code{"NNR"}}{Nearest-neighbor scores. Require
+\code{cf.Regressor(type = "NN")} with argument \code{k}.}
+\item{\code{"HPS"}, \code{"APS"}, \code{"RANK"}, \code{"BCE"}, \code{"HL"},
+\code{"SHL"}, \code{"MSE"}, \code{"EL"}}{Regression-based scores.
+Require an appropriate \code{cf.Regressor}.}
+}
+}
+}
+}
 }}
 
 \item{max.r}{Numeric value limiting the ratio of residual variances between
@@ -160,9 +145,6 @@ computing. Default is 1 indicating no parallelization.}
 \item{x}{An object of class ecBorrow as returned by 'ec_borrow()'.}
 
 \item{y}{Ignored.}
-
-\item{cf.method}{The regression tools. Must be one of 'rf' (uses grf::quantile_forest) or
-'rq' (uses quantreg::rq).}
 }
 \value{
 A list containing the following elements:
@@ -217,15 +199,16 @@ inference results based on asymptotic normality for comparison (see the
 
 data(intFRTToy)
 
-data_rct <- dataInput(intFRTToy.rct, outcome.model = Y ~ A*X1,
-                      ps.model = A ~ 1, q.model = ~ X1, cf.model = ~ X1)
-data_ec <- dataInput(intFRTToy.ec, outcome.model = Y ~ A*X1,
-                     ps.model = A ~ 1, q.model = ~ X1, cf.model = ~ X1)
+data_obj <- dataInput(intFRTToy.rct, intFRTToy.ec,
+                      models = list(outcome = Y ~ A*X1,
+                                    ps = A ~ 1, 
+                                    ss = ~ X1, 
+                                    cf = ~ X1)
 
 # Perform Fisher Randomization Test with No Borrowing
 # FRT with 10 randomizations for illustration;
 # recommend n_fisher = 5000 for more powerful results
-result_nb <- ec_borrow(data.rct = data_rct, data.ec = data_ec, 
+result_nb <- ec_borrow(data.rct = data_obj[[1L]], data.ec = data_obj[[2L]], 
                        outcome.type = "cont",
                        method = "NbCovAdj",
                        n.fisher = 10L)
@@ -234,7 +217,7 @@ result_nb <- ec_borrow(data.rct = data_rct, data.ec = data_ec,
 print(result_nb)
 
 # Perform Fisher Randomization Test with Conformal Selective Borrowing
-result_csb <- ec_borrow(data.rct = data_rct, data.ec = data_ec, 
+result_csb <- ec_borrow(data.rct = data_obj[[1L]], data.ec = data_obj[[2L]], 
                         outcome.type = "cont",
                         method = "CfAIPW",
                         gamma.sel = 0.6,

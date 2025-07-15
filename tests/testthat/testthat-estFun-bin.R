@@ -1,7 +1,12 @@
 data_rct$Y <- rbinom(length(data_rct$Y), 1, 0.4)
-data_rct <- .processDataInput(data_rct, "Y", "A")
+attr(data_rct$Y, "name") <- "Y"
+data_rct$outcome.type <- "bin"
+
 data_ec$Y <- rbinom(length(data_ec$Y), 1, 0.6)
-data_ec <- .processDataInput(data_ec, "Y", "A")
+attr(data_ec$Y, "name") <- "Y"
+data_ec$outcome.type <- "bin"
+
+regressor <- Regressor("glm", list(family = "binomial"))
 
 test_that("estFun.NoBorrowDiM returns expected errors", {
   
@@ -146,19 +151,19 @@ test_that("estFun.NoBorrowAIPW returns expected results", {
   dt$tx.name <- "A"
   
   aip <- .aipw(data.rct = dt, data.ec = NULL, stable = FALSE, small.n.adj = TRUE, 
-               ps.method = "glm",
-               rct.trControl = append(caret::trainControl(method = "none"),
-                                      list("MoreArgs" = list(method = "glm"))),
-               outcome.type = "bin")
+               ss.regressor = regressor,
+               ps.regressor = regressor,
+               cf.regressor = regressor,
+               outcome.regressor = regressor)
   expected <- aip
   expected$ess.sel <- 0L
   expected$id.sel <- list()
   
   expect_equal(estFun.NoBorrowAIPW(dt, 
-                                   ps.method = "glm",
-                                   rct.trControl = append(caret::trainControl(method = "none"),
-                                                          list("MoreArgs" = list(method = "glm"))),
-                                   outcome.type = "bin",
+                                   ss.regressor = regressor,
+                                   ps.regressor = regressor,
+                                   cf.regressor = regressor,
+                                   outcome.regressor = regressor,
                                    small.n.adj = TRUE),
                expected)
   
@@ -176,11 +181,10 @@ test_that("estFun.NoBorrowAIPW returns expected results", {
                   outcome_model = "glm", family = "binomial", small_n_adj = TRUE)
 
   cur <- estFun.NoBorrowAIPW(dt, 
-                             ps.method = "glm",
-                             rct.trControl = append(caret::trainControl(method = "none"),
-                                                    list("MoreArgs" = list(method = "glm",
-                                                                           family = "binomial"))),
-                             outcome.type = "bin",
+                             ss.regressor = regressor,
+                             ps.regressor = regressor,
+                             cf.regressor = regressor,
+                             outcome.regressor = regressor,
                              small.n.adj = TRUE)
   
   expect_equal(org$est, cur$tau.hat)
@@ -197,19 +201,19 @@ test_that("estFun.BorrowNaive returns expected results", {
   dt$tx.name <- "A"
   
   aip <- .aipw(data.rct = .combine(dt, data_ec), data.ec = NULL, stable = FALSE, small.n.adj = TRUE, 
-               ps.method = "glm",
-               rct.trControl = append(caret::trainControl(method = "none"),
-                                      list("MoreArgs" = list(method = "glm"))),
-               outcome.type = "bin")
+               ss.regressor = regressor,
+               ps.regressor = regressor,
+               cf.regressor = regressor,
+               outcome.regressor = regressor)
   expected <- aip
   expected$ess.sel <- n_ec
   expected$id.sel <- seq_len(n_ec)
   
   expect_equal(estFun.BorrowNaive(dt, data_ec, 
-                                  ps.method = "glm",
-                                  rct.trControl = append(caret::trainControl(method = "none"),
-                                                         list("MoreArgs" = list(method = "glm"))),
-                                  outcome.type = "bin",
+                                  ss.regressor = regressor,
+                                  ps.regressor = regressor,
+                                  cf.regressor = regressor,
+                                  outcome.regressor = regressor,
                                   small.n.adj = TRUE),
                expected)
   
@@ -228,21 +232,20 @@ test_that("estFun.BorrowNaive returns expected results", {
   
   org <- original(tibble(A = c(dt$A, data_ec$A), Y = c(dt$Y, data_ec$Y), 
                          X = rbind(cbind(1, dt$X), cbind(1, data_ec$X)), 
-                         S = c(rep(1.0, n), rep(0.0, n_ec))),
+                         S = c(rep(1.0, nrow(dt$X)), rep(0.0, n_ec))),
                   outcome_model = "glm", family = "binomial", small_n_adj = TRUE)
 
   cur <- estFun.BorrowNaive(dt, data_ec,
-                            ps.method = "glm",
-                            rct.trControl = append(caret::trainControl(method = "none"),
-                                                   list("MoreArgs" = list(method = "glm",
-                                                                          family = "binomial"))),
-                            outcome.type = "bin",
+                            ss.regressor = regressor,
+                            ps.regressor = regressor,
+                            cf.regressor = regressor,
+                            outcome.regressor = regressor,
                             small.n.adj = TRUE)
 
   expect_equal(org$est, cur$tau.hat)
   expect_equal(org$se, cur$sd.hat)
   expect_equal(org$ess_sel[1L], cur$ess.sel)
-  expect_equal(org$id_sel[1L], list(cur$id.se + n))
+  expect_equal(org$id_sel[1L], list(cur$id.se + nrow(dt$X)))
   
 })
 
@@ -274,19 +277,18 @@ test_that("estFun.BorrowOM returns expected results", {
   
   org <- original(tibble(A = c(dt$A, data_ec$A), Y = c(dt$Y, data_ec$Y), 
                          X = rbind(cbind(1, dt$X), cbind(1, data_ec$X)), 
-                         S = c(rep(1.0, n), rep(0.0, n_ec))),
+                         S = c(rep(1.0, nrow(dt$X)), rep(0.0, n_ec))),
                   outcome_model = "glm", family = "binomial", small_n_adj = TRUE)
 
   cur <- estFun.BorrowOM(dt, data_ec,
-                         ps.method = "glm",
-                         rct.trControl = append(caret::trainControl(method = "none"),
-                                                list("MoreArgs" = list(method = "glm",
-                                                                       family = "binomial"))),
-                         outcome.type = "bin")
+                         ss.regressor = regressor,
+                         ps.regressor = regressor,
+                         cf.regressor = regressor,
+                         outcome.regressor = regressor)
   
   expect_equal(org$est, cur$tau.hat)
   expect_equal(org$ess_sel[1L], cur$ess.sel)
-  expect_equal(org$id_sel[1L], list(cur$id.se + n))
+  expect_equal(org$id_sel[1L], list(cur$id.se + nrow(dt$X)))
   
 })
 
@@ -355,7 +357,7 @@ test_that("estFun.BorrowIPW returns expected results", {
   
   org <- original(tibble(A = c(dt$A, data_ec$A), Y = c(dt$Y, data_ec$Y), 
                          X = rbind(cbind(1, dt$X), cbind(1, data_ec$X)), 
-                         S = c(rep(1.0, n), rep(0.0, n_ec))),
+                         S = c(rep(1.0, nrow(dt$X)), rep(0.0, nrow(data_ec$X)))),
                   family = "binomial", small_n_adj = TRUE, max_r = 1)
   
   dt$qName <- c("X1", "X2", "X1:X2")
@@ -363,19 +365,15 @@ test_that("estFun.BorrowIPW returns expected results", {
   data_ec$tx.name <- "A"
   
   cur <- estFun.BorrowIPW(dt, data_ec,
-                          ps.method = "glm",
-                          rct.trControl = append(caret::trainControl(method = "none"),
-                                                 list("MoreArgs" = list(method = "glm",
-                                                                        family = "binomial"))),
-                          ec.trControl = append(caret::trainControl(method = "none"),
-                                                list("MoreArgs" = list(method = "glm",
-                                                                       family = "binomial"))),
-                          outcome.type = "bin",
+                          ss.regressor = regressor,
+                          ps.regressor = regressor,
+                          cf.regressor = regressor,
+                          outcome.regressor = regressor,
                           max.r = 1)
   
   expect_equal(org$est, cur$tau.hat)
   expect_equal(org$ess_sel[1L], cur$ess.sel)
-  expect_equal(org$id_sel[1L], list(cur$id.se + n))
+  expect_equal(org$id_sel[1L], list(cur$id.se + nrow(dt$X)))
   
 })
 
@@ -445,26 +443,22 @@ test_that("estFun.BorrowStableIPW returns expected results", {
   
   org <- original(tibble(A = c(dt$A, data_ec$A), Y = c(dt$Y, data_ec$Y), 
                          X = rbind(cbind(1, dt$X), cbind(1, data_ec$X)), 
-                         S = c(rep(1.0, n), rep(0.0, n_ec))),
+                         S = c(rep(1.0, nrow(dt$X)), rep(0.0, nrow(data_ec$X)))),
                   family = "binomial", small_n_adj = TRUE, max_r = 1)
   dt$qName <- c("X1", "X2", "X1:X2")
   data_ec$response.name <- "Y"
   data_ec$tx.name <- "A"
   
   cur <- estFun.BorrowStableIPW(dt, data_ec,
-                                ps.method = "glm",
-                                rct.trControl = append(caret::trainControl(method = "none"),
-                                                       list("MoreArgs" = list(method = "glm",
-                                                                              family = "binomial"))),
-                                ec.trControl = append(caret::trainControl(method = "none"),
-                                                      list("MoreArgs" = list(method = "glm",
-                                                                             family = "binomial"))),
-                                outcome.type = "bin",
+                                ss.regressor = regressor,
+                                ps.regressor = regressor,
+                                cf.regressor = regressor,
+                                outcome.regressor = regressor,
                                 max.r = 1)
   
   expect_equal(org$est, cur$tau.hat)
   expect_equal(org$ess_sel[1L], cur$ess.sel)
-  expect_equal(org$id_sel[1L], list(cur$id.se + n))
+  expect_equal(org$id_sel[1L], list(cur$id.se + nrow(dt$X)))
   
 })
 
@@ -538,23 +532,19 @@ test_that("estFun.BorrowCW returns expected results", {
   
   org <- original(tibble(A = c(dt$A, data_ec$A), Y = c(dt$Y, data_ec$Y), 
                          X = cbind(1.0, rbind(dt$X, data_ec$X)), 
-                         S = c(rep(1.0, n), rep(0.0, n_ec))),
+                         S = c(rep(1.0, nrow(dt$X)), rep(0.0, nrow(data_ec$X)))),
                   family = "binomial", small_n_adj = TRUE, max_r = 1)
   
   cur <- estFun.BorrowCW(dt, data_ec,
-                         ps.method = "glm",
-                         rct.trControl = append(caret::trainControl(method = "none"),
-                                                list("MoreArgs" = list(method = "glm",
-                                                                       family = "binomial"))),
-                         ec.trControl = append(caret::trainControl(method = "none"),
-                                               list("MoreArgs" = list(method = "glm",
-                                                                      family = "binomial"))),
-                         outcome.type = "bin",
+                         ss.regressor = regressor,
+                         ps.regressor = regressor,
+                         cf.regressor = regressor,
+                         outcome.regressor = regressor,
                          max.r = 1)
   
   expect_equal(org$est, cur$tau.hat)
   expect_equal(org$ess_sel[1L], cur$ess.sel)
-  expect_equal(org$id_sel[1L], list(cur$id.se + n))
+  expect_equal(org$id_sel[1L], list(cur$id.se + nrow(dt$X)))
   
 })
 
@@ -663,25 +653,21 @@ test_that("estFun.BorrowAIPW returns expected results", {
   
   org <- original(tibble(A = c(dt$A, data_ec$A), Y = c(dt$Y, data_ec$Y), 
                          X = rbind(cbind(1, dt$X), cbind(1, data_ec$X)), 
-                         S = c(rep(1.0, n), rep(0.0, n_ec))),
+                         S = c(rep(1.0, nrow(dt$X)), rep(0.0, nrow(data_ec$X)))),
                   family = "binomial", small_n_adj = TRUE, max_r = 1,
                   outcome_model = "glm")
   
   cur <- estFun.BorrowAIPW(dt, data_ec,
-                           ps.method = "glm",
-                           rct.trControl = append(caret::trainControl(method = "none"),
-                                                  list("MoreArgs" = list(method = "glm",
-                                                                         family = "binomial"))),
-                           ec.trControl = append(caret::trainControl(method = "none"),
-                                                 list("MoreArgs" = list(method = "glm",
-                                                                        family = "binomial"))),
-                           outcome.type = "bin",
+                           ss.regressor = regressor,
+                           ps.regressor = regressor,
+                           cf.regressor = regressor,
+                           outcome.regressor = regressor,
                            max.r = 1,
                            small.n.adj = TRUE)
   
   expect_equal(org$est, cur$tau.hat)
   expect_equal(org$ess_sel[1L], cur$ess.sel)
-  expect_equal(org$id_sel[1L], list(cur$id.se + n))
+  expect_equal(org$id_sel[1L], list(cur$id.se + nrow(dt$X)))
   
 })
 
@@ -706,41 +692,33 @@ test_that("estFun.BorrowACW returns expected results", {
   
   org <- original(tibble(A = c(dt$A, data_ec$A), Y = c(dt$Y, data_ec$Y), 
                          X = cbind(1.0, rbind(cbind(dt$X), cbind(data_ec$X))), 
-                         S = c(rep(1.0, n), rep(0.0, n_ec))),
+                         S = c(rep(1.0, nrow(dt$X)), rep(0.0, nrow(data_ec$X)))),
                   family = "binomial", small_n_adj = TRUE, max_r = 1,
                   outcome_model = "glm")
   
   cur <- estFun.BorrowACW(dt, data_ec,
-                           ps.method = "glm",
-                           rct.trControl = append(caret::trainControl(method = "none"),
-                                                  list("MoreArgs" = list(method = "glm",
-                                                                         family = "binomial"))),
-                           ec.trControl = append(caret::trainControl(method = "none"),
-                                                 list("MoreArgs" = list(method = "glm",
-                                                                        family = "binomial"))),
-                           outcome.type = "bin",
-                           max.r = 1,
+                          ss.regressor = regressor,
+                          ps.regressor = regressor,
+                          cf.regressor = regressor,
+                          outcome.regressor = regressor,
+                          max.r = 1,
                            small.n.adj = TRUE)
   
   expect_equal(org$est, cur$tau.hat)
   expect_equal(org$ess_sel[1L], cur$ess.sel)
-  expect_equal(org$id_sel[1L], list(cur$id.se + n))
+  expect_equal(org$id_sel[1L], list(cur$id.se + nrow(dt$X)))
 
   cur <- estFun(dt, data_ec,
-                ps.method = "glm",
-                rct.trControl = append(caret::trainControl(method = "none"),
-                                       list("MoreArgs" = list(method = "glm",
-                                                              family = "binomial"))),
-                ec.trControl = append(caret::trainControl(method = "none"),
-                                      list("MoreArgs" = list(method = "glm",
-                                                             family = "binomial"))),
-                outcome.type = "bin",
+                ss.regressor = regressor,
+                ps.regressor = regressor,
+                cf.regressor = regressor,
+                outcome.regressor = regressor,
                 max.r = 1,
                 small.n.adj = TRUE)
   
   expect_equal(org$est, cur$tau.hat)
   expect_equal(org$ess_sel[1L], cur$ess.sel)
-  expect_equal(org$id_sel[1L], list(cur$id.se + n))
+  expect_equal(org$id_sel[1L], list(cur$id.se + nrow(dt$X)))
   
 })
 
@@ -793,7 +771,7 @@ test_that("estFun.ConformalBorrowAIPW returns expected results", {
   
   org <- original(tibble(A = c(dt$A, data_ec$A), Y = c(dt$Y, data_ec$Y), 
                          X = rbind(cbind(dt$X), cbind(data_ec$X)), 
-                         S = c(rep(1.0, n), rep(0.0, n_ec))),
+                         S = c(rep(1.0, nrow(dt$X)), rep(0.0, nrow(data_ec$X)))),
                   family = "binomial", small_n_adj = TRUE, max_r = 1,
                   outcome_model = "glm", cf = "full", cf_score = "AR", cf_model = "glm",
                   gamma_sel = 0.5)
@@ -801,40 +779,32 @@ test_that("estFun.ConformalBorrowAIPW returns expected results", {
   class(dt) <- c(class(dt), "full")
   
   cur <- estFun.ConformalBorrowAIPW(dt, data_ec,
-                                    ps.method = "glm",
-                                    rct.trControl = append(caret::trainControl(method = "none"),
-                                                           list("MoreArgs" = list(method = "glm",
-                                                                                  family = "binomial"))),
-                                    ec.trControl = append(caret::trainControl(method = "none"),
-                                                          list("MoreArgs" = list(method = "glm",
-                                                                                 family = "binomial"))),
-                                    outcome.type = "bin",
+                                    ss.regressor = regressor,
+                                    ps.regressor = regressor,
+                                    cf.regressor = regressor,
+                                    outcome.regressor = regressor,
                                     max.r = 1,
                                     small.n.adj = TRUE,
-                                    cf.control = list(type = "full", score = "AR", "method" = "glm", family = "binomial", n.min = 3L),
+                                    cf.control = list(type = "full", score = structure("AR", class = "AR"), n.min = 3L),
                                     gamma.sel = 0.5)
   
   expect_equal(org$est, cur$tau.hat)
   expect_equal(org$ess_sel[1L], cur$ess.sel)
-  expect_equal(org$id_sel[1L], list(cur$id.se + n))
+  expect_equal(org$id_sel[1L], list(cur$id.se + nrow(dt$X)))
   
   cur <- estFun(dt, data_ec,
-                ps.method = "glm",
-                rct.trControl = append(caret::trainControl(method = "none"),
-                                       list("MoreArgs" = list(method = "glm",
-                                                              family = "binomial"))),
-                ec.trControl = append(caret::trainControl(method = "none"),
-                                      list("MoreArgs" = list(method = "glm",
-                                                             family = "binomial"))),
-                outcome.type = "bin",
+                ss.regressor = regressor,
+                ps.regressor = regressor,
+                cf.regressor = regressor,
+                outcome.regressor = regressor,
                 max.r = 1,
                 small.n.adj = TRUE,
-                cf.control = list(type = "full", score = "AR", "method" = "glm", n.min = 3L),
+                cf.control = list(type = "full", score = structure("AR", class = "AR"), n.min = 3L),
                 gamma.sel = 0.5)
   
   expect_equal(org$est, cur$tau.hat)
   expect_equal(org$ess_sel[1L], cur$ess.sel)
-  expect_equal(org$id_sel[1L], list(cur$id.se + n))
+  expect_equal(org$id_sel[1L], list(cur$id.se + nrow(dt$X)))
   
   
   
@@ -889,42 +859,34 @@ test_that("estFun.ConformalBorrowACW returns expected results", {
   
   org <- original(tibble(A = c(dt$A, data_ec$A), Y = c(dt$Y, data_ec$Y), 
                          X = cbind(1.0, rbind(cbind(dt$X), cbind(data_ec$X))), 
-                         S = c(rep(1.0, n), rep(0.0, n_ec))),
+                         S = c(rep(1.0, nrow(dt$X)), rep(0.0, nrow(data_ec$X)))),
                   family = "binomial", small_n_adj = TRUE, max_r = 1,
                   outcome_model = "glm", cf = "full", cf_score = "AR", cf_model = "glm",
                   gamma_sel = 0.5)
   
   cur <- estFun.ConformalBorrowACW(dt, data_ec,
-                                    ps.method = "glm",
-                                    rct.trControl = append(caret::trainControl(method = "none"),
-                                                           list("MoreArgs" = list(method = "glm",
-                                                                                  family = "binomial"))),
-                                    ec.trControl = append(caret::trainControl(method = "none"),
-                                                          list("MoreArgs" = list(method = "glm",
-                                                                                 family = "binomial"))),
-                                    outcome.type = "bin",
-                                    max.r = 1,
+                                   ss.regressor = regressor,
+                                   ps.regressor = regressor,
+                                   cf.regressor = regressor,
+                                   outcome.regressor = regressor,
+                                   max.r = 1,
                                     small.n.adj = TRUE,
-                                    cf.control = list(type = "full", score = "AR", method = "glm", n.min = 3L),
+                                    cf.control = list(type = "full", score = structure("AR", class = "AR"), n.min = 3L),
                                     gamma.sel = 0.5)
 
   cur2 <- estFun(dt, data_ec,
-                 ps.method = "glm",
-                 rct.trControl = append(caret::trainControl(method = "none"),
-                                        list("MoreArgs" = list(method = "glm",
-                                                               family = "binomial"))),
-                 ec.trControl = append(caret::trainControl(method = "none"),
-                                       list("MoreArgs" = list(method = "glm",
-                                                              family = "binomial"))),
-                 outcome.type = "bin",
+                 ss.regressor = regressor,
+                 ps.regressor = regressor,
+                 cf.regressor = regressor,
+                 outcome.regressor = regressor,
                  max.r = 1,
                  small.n.adj = TRUE,
-                 cf.control = list(type = "full", score = "AR", "method" = "glm", n.min = 3L),
+                 cf.control = list(type = "full", score = structure("AR", class = "AR"), "method" = "glm", n.min = 3L),
                  gamma.sel = 0.5)
   
   expect_equal(cur, cur2)  
   expect_equal(org$est, cur$tau.hat)
   expect_equal(org$ess_sel[1L], cur$ess.sel)
-  expect_equal(org$id_sel[1L], list(cur$id.se + n))
+  expect_equal(org$id_sel[1L], list(cur$id.se + nrow(dt$X)))
   
 })

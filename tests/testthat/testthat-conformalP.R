@@ -215,12 +215,12 @@ data_test <- suppressWarnings(dataInput(
                X1 = rnorm(n),
                X2 = rnorm(n, 3, 8),
                A = rbinom(n, 1, 0.2))),
-  outcome.model = Y~1,
-  ps.model = A ~ 1,
-  ss.model = ~ 1,
-  cf.model = ~ X1*X2))
+  models = list(outcome = Y~1,
+                ps = A ~ 1,
+                ss = ~ 1,
+                cf = ~ X1*X2)))
 
-data_test <- .processDataInput(data_test, "Y", "A")
+data_test$outcome.type <- "cont"
 
 test_that("`.conformalP_iteration()` returns expected errors", {
   expect_error(.conformalP_iteration(),
@@ -229,41 +229,41 @@ test_that("`.conformalP_iteration()` returns expected errors", {
                "`test` must be a dataInput object")
   
   expect_error(.conformalP_iteration(data_test, data_test),
-               "`cf.control` must be a list")
-  expect_error(.conformalP_iteration(data_test, data_test, 1),
-               "`cf.control` must be a list")
+               "`score` must be provided")
+  
+  score <- structure("score", class = "score")
+  expect_error(.conformalP_iteration(data_test, data_test, score),
+               "`cf.regressor` must be provided")
 
-  expect_error(.conformalP_iteration(data_test, data_test, list("AR")),
+  expect_error(.conformalP_iteration(data_test, data_test, score, Regressor("glm")),
                "`n.test` must be an integer")
-  expect_error(.conformalP_iteration(data_test, data_test, list("AR"), 100),
+  expect_error(.conformalP_iteration(data_test, data_test, score, Regressor("glm"), 100),
                "`n.test` must be an integer")
-  expect_error(.conformalP_iteration(data_test, data_test, list("AR"), list(100)),
+  expect_error(.conformalP_iteration(data_test, data_test, score, Regressor("glm"), list(100)),
                "`n.test` must be an integer")
-  expect_error(.conformalP_iteration(data_test, data_test, list("AR"), 1L:10L),
+  expect_error(.conformalP_iteration(data_test, data_test, score, Regressor("glm"), 1L:10L),
                "`n.test` must be an integer")
-  expect_error(.conformalP_iteration(data_test, data_test, list("AR"), 0L),
+  expect_error(.conformalP_iteration(data_test, data_test, score, Regressor("glm"), 0L),
                "`n.test` must be an integer")
   
-  expect_error(.conformalP_iteration(data_test, data_test, list("AR"), 10L),
+  expect_error(.conformalP_iteration(data_test, data_test, score, Regressor("glm"), 10L),
                "`n.cal` must be an integer")
-  expect_error(.conformalP_iteration(data_test, data_test, list("AR"), 10L, 100),
+  expect_error(.conformalP_iteration(data_test, data_test, score, Regressor("glm"), 10L, 100),
                "`n.cal` must be an integer")
-  expect_error(.conformalP_iteration(data_test, data_test, list("AR"), 10L, list(100)),
+  expect_error(.conformalP_iteration(data_test, data_test, score, Regressor("glm"), 10L, list(100)),
                "`n.cal` must be an integer")
-  expect_error(.conformalP_iteration(data_test, data_test, list("AR"), 10L, 1L:10L),
+  expect_error(.conformalP_iteration(data_test, data_test, score, Regressor("glm"), 10L, 1L:10L),
                "`n.cal` must be an integer")
-  expect_error(.conformalP_iteration(data_test, data_test, list("AR"), 10L, 0L),
+  expect_error(.conformalP_iteration(data_test, data_test, score, Regressor("glm"), 10L, 0L),
                "`n.cal` must be an integer")
   
   
 })
 
 test_that("`.conformalP_iteration()` returns expected results with AR", {
-  cf_score <- .cfScore.general(data_test, data_test, outcome.type = "cont",
-                               rct.trControl = append(caret::trainControl(method = "none"), 
-                                                      list("MoreArgs" = list("method" = "glm",
-                                                                             family = "gaussian"))), 
-                               method = "glm", cfScore = "AR")
+  score <- structure("AR", class = "AR")
+  cf_score <- .cfScore.default(score, data_test, data_test,
+                               cf.regressor = Regressor("glm"))
 
   score_test <- cf_score[1L:450L]
   score_cal <- cf_score[451L:n]
@@ -271,207 +271,196 @@ test_that("`.conformalP_iteration()` returns expected results with AR", {
 
   expect_equal(.conformalP_iteration(train = data_test,
                                      test = data_test,
-                                     cf.control = list("score" = "AR", "method" = "glm"),
-                                     rct.trControl = append(caret::trainControl(method = "none"), 
-                                                            list("MoreArgs" = list("method" = "glm",
-                                                                                   family = "gaussian"))), 
+                                     score = score,
+                                     cf.regressor = Regressor("glm"), 
                                      n.test = 450L,
-                                     n.cal = n - 450L,
-                                     outcome.type = "cont"),
+                                     n.cal = n - 450L),
                expected)
   
   
 })
 
 test_that("`.conformalP_iteration()` returns expected results localAR", {
-  cf_score <- .cfScore.localAR(data_test, data_test, outcome.type = "cont",
-                               rct.trControl = append(caret::trainControl(method = "none"), 
-                                                      list("MoreArgs" = list("method" = "glm",
-                                                                             family = "gaussian"))), 
-                               method = "glm", cfScore = "localAR")
-  
+  score <- structure("AR", class = "localAR")
+  cf_score <- .cfScore.localAR(score, data_test, data_test,
+                               cf.regressor = Regressor("glm"))
+
   score_test <- cf_score[1L:450L]
   score_cal <- cf_score[451L:n]
   expected <- cbind(outer(score_test, score_cal, FUN = "<"), 1) |> rowMeans()
-  
+
   expect_equal(.conformalP_iteration(train = data_test,
                                      test = data_test,
-                                     cf.score = "localAR",
+                                     score = score,
                                      n.test = 450L,
                                      n.cal = n - 450L,
-                                     outcome.type = "cont",
-                                     rct.trControl = append(caret::trainControl(method = "none"), 
-                                                            list("MoreArgs" = list("method" = "glm",
-                                                                                   family = "gaussian"))), 
-                                     cf.control = list("score" = "localAR", "method" = "glm")),
+                                     cf.regressor = Regressor("glm")),
                                      expected)
-  
-  
+
+
 })
 
 test_that("`.conformalP_iteration()` returns expected results CQR", {
-  cf_score <- .cfScore.CQR(data_test, data_test, method = "rq", tau = 0.05)
+  score <- structure("AR", class = "CQR")
+  cf_score <- .cfScore.CQR(score, data_test, data_test, 
+                           cf.regressor = Regressor("rq", list(tau = 0.05)))
   score_test <- cf_score[1L:450L]
   score_cal <- cf_score[451L:n]
   expected <- cbind(outer(score_test, score_cal, FUN = "<="), 1) |> rowMeans()
 
   expect_equal(.conformalP_iteration(train = data_test,
                                      test = data_test,
-                                     cf.score = "CQR",
+                                     score = score,
                                      n.test = 450L,
                                      n.cal = n - 450L,
-                                     outcome.type = "cont",
-                                     cf.control = list("score" = "CQR", "method" = "rq", "tau" = 0.05)),
+                                     cf.regressor = Regressor("rq", list(tau = 0.05))),
                                      expected)
-  
-  
+
+
 })
 
 test_that("`.conformalP_iteration()` returns expected results CQR", {
+  score <- structure("AR", class = "CQR")
   cf_score <- withr::with_seed(
     123,
-    .cfScore.CQR(data_test, data_test, method = "rf", tau = 0.05))
-  
+    .cfScore.CQR(score, data_test, data_test, cf.regressor = Regressor("grf", list(quantiles = 0.05))))
+
   score_test <- cf_score[1L:450L]
   score_cal <- cf_score[451L:n]
-  
+
   expected <- cbind(outer(score_test, score_cal, FUN = "<="), 1) |> rowMeans()
-  
+
   expect_equal(
     withr::with_seed(
       123,
       .conformalP_iteration(train = data_test,
                             test = data_test,
-                            cf.score = "CQR",
+                            score = score,
                             n.test = 450L,
                             n.cal = n - 450L,
-                            outcome.type = "cont",
-                            cf.control = list("score" = "CQR", "method" = "rf", "tau" = 0.05))),
+                            cf.regressor = Regressor("grf", list(quantiles = 0.05)))),
                             expected)
-  
-  
+
+
 })
 
 test_that("`.conformalP_iteration()` returns expected results NN", {
+  score <- structure("AR", class = "NN")
   data_test$Y <- withr::with_seed(2341, stats::rbinom(n, 1, 0.6))
-  
+  attr(data_test$Y, "name") <- "Y"
+  data_test$outcome.type <- "bin"
+
   cf_score <- withr::with_seed(
     123,
-    .cfScore.NN(data_test, data_test, k = 2, cfScore = "NN"))
-  
+    .cfScore.NN(score, data_test, data_test, 
+                cf.regressor = Regressor("NN", list(k = 2L))))
+
   score_test <- cf_score[1L:450L]
   score_cal <- cf_score[451L:n]
-  
+
   expected <- cbind(outer(score_test, score_cal, FUN = "<="), 1) |> rowMeans()
-  
+
   expect_equal(
     withr::with_seed(
       123,
       .conformalP_iteration(train = data_test,
                             test = data_test,
-                            cf.score = "NN",
+                            score = score,
                             n.test = 450L,
                             n.cal = n - 450L,
-                            outcome.type = "bin",
-                            cf.control = list("score" = "NN", "k" = 2))),
+                            cf.regressor = Regressor("NN", list(k = 2L)))),
                             expected)
-  
-  
+
+
 })
 
 test_that("`.conformalP.full()` returns expected results", {
-  
-  test <- .subset(data_test, 1:10)
-  o <- original(x = rbind(data_test$X, test$X), 
-                y = c(data_test$Y, test$Y), 
-                s = c(rep(1, nrow(data_test$X)), rep(0, nrow(test$X))), 
-                family = "gaussian", 
-                cf = "full", 
-                cf_score = "AR", 
+
+  test <- .subset(data_test, c(rep(TRUE, 10), rep(FALSE, n - 10)))
+  o <- original(x = rbind(data_test$X, test$X),
+                y = c(data_test$Y, test$Y),
+                s = c(rep(1, nrow(data_test$X)), rep(0, nrow(test$X))),
+                family = "gaussian",
+                cf = "full",
+                cf_score = "AR",
                 cf_model = "glm",
                 split_train = NA, cv_fold = NA, sig_level = NA)
 
+  score <- structure("AR", class = "AR")
   n <- .conformalP.full(data_test, test, outcome.type = "cont",
-                        cf.control = list(score = "AR", method = "glm"), 
-                        rct.trControl = append(caret::trainControl(method = "none"), 
-                                               list("MoreArgs" = list("method" = "glm",
-                                                                      family = "gaussian"))), 
-                        ec.trControl = c(caret::trainControl(method = "none"),
-                                         list("MoreArgs" = list(family = "gaussian"))))
+                        cf.control = list(score = score),
+                        cf.regressor = Regressor("glm"))
   expect_equal(o, n)
-  
+
 })
 
 test_that("`.conformalP.split()` returns expected results", {
-  
+
   test <- data_test
   o <- withr::with_seed(
     23515,
-    original(x = rbind(data_test$X, test$X), 
-             y = c(data_test$Y, test$Y), 
-             s = c(rep(1, nrow(data_test$X)), rep(0, nrow(test$X))), 
-             family = "gaussian", 
-             cf = "split", 
-             cf_score = "AR", 
+    original(x = rbind(data_test$X, test$X),
+             y = c(data_test$Y, test$Y),
+             s = c(rep(1, nrow(data_test$X)), rep(0, nrow(test$X))),
+             family = "gaussian",
+             cf = "split",
+             cf_score = "AR",
              cf_model = "glm",
              split_train = 0.6, cv_fold = NA, sig_level = NA) |> unname())
-  
+
+  score <- structure("AR", class = "AR")
   n <- withr::with_seed(
     23515,
-    .conformalP.split(data_test, test, outcome.type = "cont",
-                      rct.trControl = append(caret::trainControl(method = "none"), 
-                                             list("MoreArgs" = list("method" = "glm",
-                                                                    family = "gaussian"))), 
-                      cf.control = list(score = "AR", method = "glm", "split.train" = 0.6)))
-  
+    .conformalP.split(data_test, test, 
+                      cf.regressor = Regressor("glm"),
+                      cf.control = list(score = score, "split.train" = 0.6)))
+
   expect_equal(o, n)
 })
 
 test_that("`.conformalP.cv()` returns expected results", {
-  
+
   test <- data_test
   o <- withr::with_seed(
     23515,
-    original(x = rbind(data_test$X, test$X), 
-             y = c(data_test$Y, test$Y), 
-             s = c(rep(1, nrow(data_test$X)), rep(0, nrow(test$X))), 
-             family = "gaussian", 
-             cf = "cv+", 
-             cf_score = "AR", 
+    original(x = rbind(data_test$X, test$X),
+             y = c(data_test$Y, test$Y),
+             s = c(rep(1, nrow(data_test$X)), rep(0, nrow(test$X))),
+             family = "gaussian",
+             cf = "cv+",
+             cf_score = "AR",
              cf_model = "glm",
              split_train = 0.6, cv_fold = 4, sig_level = NA) |> unname())
-  
+
+  score = structure("AR", class = "AR")
   n <- withr::with_seed(
     23515,
     .conformalP.cv(data_test, test, outcome.type = "cont",
-                   rct.trControl = append(caret::trainControl(method = "none"), 
-                                          list("MoreArgs" = list("method" = "glm",
-                                                                 family = "gaussian"))), 
-                   cf.control = list(score = "AR", cv.fold = 4L, method = "glm")))
+                   cf.regressor = Regressor("glm"),
+                   cf.control = list(score = score, cv.fold = 4L)))
   expect_equal(o, n)
 })
 
 test_that("`.conformalP.jackknife()` returns expected results", {
-  
-  test <- .subset(data_test, 1:30)
+
+  test <- .subset(data_test, c(rep(TRUE, 30), rep(FALSE, n - 30)))
   o <- withr::with_seed(
     23515,
-    original(x = rbind(data_test$X, test$X), 
-             y = c(data_test$Y, test$Y), 
-             s = c(rep(1, nrow(data_test$X)), rep(0, nrow(test$X))), 
-             family = "gaussian", 
-             cf = "jackknife+", 
-             cf_score = "AR", 
+    original(x = rbind(data_test$X, test$X),
+             y = c(data_test$Y, test$Y),
+             s = c(rep(1, nrow(data_test$X)), rep(0, nrow(test$X))),
+             family = "gaussian",
+             cf = "jackknife+",
+             cf_score = "AR",
              cf_model = "glm",
              split_train = 0.6, cv_fold = 4, sig_level = NA) |> unname())
-  
+
+  score <- structure("AR", class = "AR")
   n <- withr::with_seed(
     23515,
-    .conformalP.jackknife(data_test, data.ec = test, outcome.type = "cont",
-                          rct.trControl = append(caret::trainControl(method = "none"), 
-                                                 list("MoreArgs" = list("method" = "glm",
-                                                                        family = "gaussian"))), 
-                          cf.control = list(score = "AR", method = "glm", cv.fold = 4)))
+    .conformalP.jackknife(data_test, data.ec = test,
+                          cf.regressor = Regressor("glm"),
+                          cf.control = list(score = score, cv.fold = 4)))
 
   expect_equal(o, n)
 })

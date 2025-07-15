@@ -53,7 +53,7 @@
 
   seeds <- withr::with_seed(seed,
                             sample.int(.Machine$integer.max, size = n.fisher))
-  
+
   i <- NULL
   
   progressr::with_progress({
@@ -63,15 +63,16 @@
       i = seq_len(n.fisher), .packages = "intFRTKe", .combine = cbind) %dopar% {
         
         data_rct <- data.rct
+        nm <- attr(data.rct$A, "name")
         withr::with_seed(
           seeds[i], 
           {
             data_rct$A <- unname(sample(data.rct$A))
-            
+            attr(data_rct$A, "name") <- nm
             prog_bar()
             
             tryCatch(estFun("data.rct" = data_rct,
-                            "data.ec" = data.ec, ...)$tau.hat,
+                            "data.ec" = data.ec, ..., debug = TRUE)$tau.hat,
                      error = function(e) { NA_real_ })
             
           }

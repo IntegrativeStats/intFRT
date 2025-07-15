@@ -9,15 +9,14 @@
 #' 
 #' @include dataInput.R stopTests.R txEffect.R
 #' @keywords internal
-.ipw <- function(data.rct, data.ec, stable, ps.method, ...) {
+.ipw <- function(data.rct, data.ec, stable, ps.regressor, ...) {
   
   stopifnot(
-    "`data.rct` must be a dataInput object" = !missing(data.rct) && 
-      .isDIProcessed(data.rct),
-    "`data.ec` must be a dataInput object" = !missing(data.ec) && 
-      .isDIProcessed(data.ec),
-    "`stable` must be a logical" = !missing(stable) && 
-      .isLogicalVector(stable, 1L)
+    "`data.rct` must be a dataInput object" = !missing(data.rct) && .isDI(data.rct),
+    "`data.ec` must be a dataInput object" = !missing(data.ec) && .isDI(data.ec),
+    "`stable` must be a logical" = !missing(stable) && .isLogicalVector(stable, 1L),
+    "`ps.regressor` must be a Regressor object" = !missing(ps.regressor) &&
+      is.Regressor(ps.regressor)
   )
   
   n_rct <- nrow(data.rct$X)
@@ -28,14 +27,13 @@
   
   n_all <- n_rct + n_ec
   
-  prob_a1 <- .fitWithCaret_1model(data.train = data.rct, 
-                                  data.test = .combine(data.rct, data.ec),
-                                  outcome.type = "bin",
-                                  trControl = append(caret::trainControl(method = "none"),
-                                                     list("MoreArgs" = list("method" = ps.method,
-                                                                            "family" = "binomial"))),
-                                  outcome.name = "tx.name",
-                                  model.name = "psName")$outcome.hat
+  fit_ps <- .fitHelper(data.train = data.rct, 
+                       regressor = ps.regressor, 
+                       RHS = "ps", 
+                       LHS = attr(data.rct$A, "name"), 
+                       comp = FALSE, type = "response")
+  
+  prob_a1 <- fit_ps$predict(newdata = .combine(data.rct, data.ec), type = "response")
 
   d1 <- .d1(data.rct = data.rct, 
             data.ec = data.ec, 
@@ -46,15 +44,12 @@
             data.ec = data.ec, 
             prob.a1 = prob_a1, 
             stable = stable, 
-            Y.hat = rep(0.0, n_all), ...)
+            Y.hat = rep(0.0, n_all), 
+            ps.regressor = ps.regressor, ...)
   
   args <- list(...)
-  if (!all(c("outcome.type") %in% names(args))) {
-    stop("required inputs not provided to .ipw; contact maintainer",
-         call. = FALSE)
-  }
-  
-  tau_hat <- .estOfInterest(d1, d0, args$outcome.type)
+
+  tau_hat <- .estOfInterest(d1, d0, data.rct$outcome.type)
 
   list("tau.hat" = tau_hat,
        "ess.sel" = max(0.0, attr(d0, "ESS") - n_rct_a0),
@@ -73,17 +68,20 @@
 #' @include dataInput.R stopTests.R txEffect.R
 #' @importFrom stats binomial
 #' @keywords internal
-.aipwACW <- function(data.rct, data.ec, small.n.adj, stable, ps.method, ...) {
+.aipwACW <- function(data.rct, data.ec, small.n.adj, stable, 
+                     ps.regressor, 
+                     outcome.regressor, ...) {
   
   stopifnot(
-    "`data.rct` must be a dataInput object" = !missing(data.rct) && 
-      .isDIProcessed(data.rct),
-    "`data.ec` must be a dataInput object" = !missing(data.ec) && 
-      .isDIProcessed(data.ec),
+    "`data.rct` must be a dataInput object" = !missing(data.rct) && .isDI(data.rct),
+    "`data.ec` must be a dataInput object" = !missing(data.ec) && .isDI(data.ec),
     "`small.n.adj` must be a logical" = !missing(small.n.adj) && 
       .isLogicalVector(small.n.adj, 1L),
-    "`stable` must be a logical" = !missing(stable) && 
-      .isLogicalVector(stable, 1L)
+    "`stable` must be a logical" = !missing(stable) && .isLogicalVector(stable, 1L),
+    "`ps.regressor` must be a Regressor object" = !missing(ps.regressor) &&
+      is.Regressor(ps.regressor),
+    "`outcome.regressor` must be a Regressor object" = !missing(outcome.regressor) &&
+      is.Regressor(outcome.regressor)
   )
   
   n_rct <- nrow(data.rct$X)
@@ -96,52 +94,45 @@
   
   data_combined <- .combine(data.rct, data.ec)
   
-  prob_a1 <- .fitWithCaret_1model(data.train = data.rct, 
-                                  data.test = data_combined,
-                                  outcome.type = "bin",
-                                  trControl = append(caret::trainControl(method = "none"),
-                                                     list("MoreArgs" = list("method" = ps.method,
-                                                                            "family" = stats::binomial()))),
-                                  outcome.name = "tx.name",
-                                  model.name = "psName")$outcome.hat
-
-  args <- list(...)
-  if (!all(c("rct.trControl", "outcome.type") %in% names(args))) {
-    stop("required inputs not provided to perform RCT regression; contact maintainer",
-         call. = FALSE)
-  }
-
-  m1 <- .fitWithCaret_1model(data.train = .subset(data_combined, data_combined$A == 1L), 
-                             data.test = data_combined,
-                             trControl = args$rct.trControl, 
-                             outcome.type = args$outcome.type,
-                             outcome.name = "response.name",
-                             model.name = "mainName",
-                             comp = FALSE)
+  fit_ps <- .fitHelper(data.train = data.rct, 
+                       regressor = ps.regressor, 
+                       RHS = "ps", 
+                       LHS = attr(data.rct$A, "name"), 
+                       comp = FALSE, type = "response")
   
+  prob_a1 <- fit_ps$predict(newdata = data_combined, type = "response")
+  
+  fit_m1 <- .fitHelper(data.train = .subset(data_combined, data_combined$A == 1L), 
+                       regressor = outcome.regressor, 
+                       RHS = "mainName", 
+                       LHS = attr(data.rct$Y, "name"), 
+                       comp = FALSE, type = "response")
+  m1 <- fit_m1$predict(newdata = data_combined, type = "response")
+
   d1 <- .d1(data.rct = data.rct, 
             data.ec = data.ec, 
             prob.a1 = prob_a1, 
-            Y.hat = m1$outcome.hat[seq_len(n_rct)])
+            Y.hat = m1[seq_len(n_rct)])
   
-  m0 <- .fitWithCaret_1model(data.train = .subset(data_combined, data_combined$A == 0L), 
-                             data.test = data_combined,
-                             trControl = args$rct.trControl, 
-                             outcome.type = args$outcome.type,
-                             outcome.name = "response.name",
-                             model.name = "mainName",
-                             comp = TRUE)
-  
+  fit_m0 <- .fitHelper(data.train = .subset(data_combined, data_combined$A == 0L), 
+                       regressor = outcome.regressor, 
+                       RHS = "mainName", 
+                       LHS = attr(data.rct$Y, "name"), 
+                       comp = TRUE, type = "response")
+  m0 <- fit_m0$predict(newdata = data_combined, type = "response")
+
   d0 <- .d0(data.rct = data.rct, 
             data.ec = data.ec, 
             prob.a1 = prob_a1, 
             stable = stable, 
-            Y.hat = m0$outcome.hat, ...)
+            Y.hat = m0, 
+            outcome.regressor = outcome.regressor, 
+            ps.regressor = ps.regressor, ...)
 
-  tau_hat <- .estOfInterest(d1, d0, args$outcome.type)
+  tau_hat <- .estOfInterest(d1, d0, data.rct$outcome.type)
   se_hat <-  .seOfInterest(d1, d0, tau_hat, n_rct, n_ec)
   
-  dof <- ifelse(small.n.adj, max(n_all - {m0$df + m1$df}, 1), n_all)
+  dof <- ifelse(small.n.adj, max(n_all - {fit_m0$dof + fit_m1$dof}, 1), n_all)
   
   list("tau.hat" = tau_hat,
        "sd.hat" = se_hat / dof,
@@ -158,13 +149,19 @@
 #' 
 #' @include dataInput.R stopTests.R txEffect.R
 #' @keywords internal
-.aipw <- function(data.rct, data.ec = NULL, stable = FALSE, small.n.adj, ps.method, ...) {
+.aipw <- function(data.rct, data.ec = NULL, stable = FALSE, small.n.adj, 
+                  ps.regressor, outcome.regressor, ...) {
 
   stopifnot(
-    "`data.rct` must be a dataInput object" = !missing(data.rct) &&
-      .isDIProcessed(data.rct),
+    "`data.rct` must be a dataInput object" = !missing(data.rct) && .isDI(data.rct),
+    "`data.ec` must be NULL or a dataInput object" = is.null(data.ec) || .isDI(data.ec),
+    "`stable` must be a logical" = .isLogicalVector(stable, 1L),
     "`small.n.adj` must be a logical" = !missing(small.n.adj) && 
-      .isLogicalVector(small.n.adj, 1L)
+      .isLogicalVector(small.n.adj, 1L),
+    "`ps.regressor` must be a Regressor object" = !missing(ps.regressor) &&
+      is.Regressor(ps.regressor),
+    "`outcome.regressor` must be a Regressor object" = !missing(outcome.regressor) &&
+      is.Regressor(outcome.regressor)
   )
 
   n_rct_a1 <- sum(data.rct$A)
@@ -176,52 +173,44 @@
   data_ec$Y <- numeric(0L)
   data_ec$A <- integer(0L)
 
-  prob_a1 <- .fitWithCaret_1model(data.train = data.rct, 
-                                  data.test = .combine(data.rct, data_ec),
-                                  outcome.type = "bin",
-                                  trControl = append(caret::trainControl(method = "none"),
-                                                     list("MoreArgs" = list("method" = ps.method,
-                                                                            "family" = "binomial"))),
-                                  outcome.name = "tx.name",
-                                  model.name = "psName")$outcome.hat
+  fit_ps <- .fitHelper(data.train = data.rct, 
+                       regressor = ps.regressor, 
+                       RHS = "ps", 
+                       LHS = attr(data.rct$A, "name"), 
+                       comp = FALSE, type = "response")
+
+  prob_a1 <- fit_ps$predict(newdata = .combine(data.rct, data_ec), type = "response")
 
   # outcome model
-  args <- list(...)
-  if (!all(c("rct.trControl", "outcome.type") %in% names(args))) {
-    stop("required inputs not provided to perform RCT regression; contact maintainer",
-         call. = FALSE)
-  }
-  m1 <- .fitWithCaret_1model(data.train = .subset(data.rct, data.rct$A == 1L), 
-                             data.test = data.rct,
-                             trControl = args$rct.trControl, 
-                             outcome.type = args$outcome.type,
-                             outcome.name = "response.name",
-                             model.name = "mainName",
-                             comp = FALSE)
-
+  fit_m1 <- .fitHelper(data.train = .subset(data.rct, data.rct$A == 1L), 
+                       regressor = outcome.regressor, 
+                       RHS = "mainName", 
+                       LHS = attr(data.rct$Y, "name"), 
+                       comp = FALSE, type = "response")
+  m1 <- fit_m1$predict(newdata = data.rct, type = "response")
+  
   d1 <- .d1(data.rct = data.rct, 
             data.ec = data_ec, 
             prob.a1 = prob_a1, 
-            Y.hat = m1$outcome.hat)
+            Y.hat = m1)
   
-  m0 <- .fitWithCaret_1model(data.train = .subset(data.rct, data.rct$A == 0L), 
-                             data.test = data.rct,
-                             trControl = args$rct.trControl, 
-                             outcome.type = args$outcome.type,
-                             outcome.name = "response.name",
-                             model.name = "mainName",
-                             comp = TRUE)
-  
+  fit_m0 <- .fitHelper(data.train = .subset(data.rct, data.rct$A == 0L), 
+                       regressor = outcome.regressor, 
+                       RHS = "mainName", 
+                       LHS = attr(data.rct$Y, "name"), 
+                       comp = TRUE, type = "response")
+  m0 <- fit_m0$predict(newdata = data.rct, type = "response")
+
   d0 <- .d0(data.rct = data.rct, 
             data.ec = data_ec, 
             prob.a1 = prob_a1, 
             stable = FALSE, 
-            Y.hat = m0$outcome.hat, ...)
-  
-  tau_hat <- .estOfInterest(d1, d0, args$outcome.type)
+            Y.hat = m0, ...)
+
+  tau_hat <- .estOfInterest(d1, d0, data.rct$outcome.type)
   se_hat <-  .seOfInterest(d1, d0, tau_hat, n_rct, 0L)
   
-  dof <- ifelse(small.n.adj, max(n_rct - {m0$df + m1$df}, 1), n_rct)
+  dof <- ifelse(small.n.adj, max(n_rct - {fit_m0$dof + fit_m1$dof}, 1), n_rct)
 
   list("tau.hat" = tau_hat,
        "sd.hat" = se_hat / dof)

@@ -889,10 +889,10 @@ data_rct <- dataInput(
                X1 = rnorm(n),
                X2 = rnorm(n, 3, 8),
                A = rbinom(n, 1, 0.2))),
-  outcome.model = Y~X1*X2 + A*X1 + A*X2,
-  ps.model = A ~ 1,
-  ss.model = ~ X1*X2,
-  cf.model = ~ X1*X2)
+  models = list(outcome = Y~X1*X2 + A*X1 + A*X2,
+                ps = A ~ 1,
+                ss = ~ X1*X2,
+                cf = ~ X1*X2))
 
 n_ec <- 100L
 data_ec <- dataInput(
@@ -902,7 +902,7 @@ data_ec <- dataInput(
                X1 = rnorm(n_ec),
                X2 = rnorm(n_ec, 3, 8),
                A = 0L)),
-  outcome.model = Y~X1*X2 + A*X1 + A*X2,
-  ps.model = A ~ 1,
-  ss.model = ~ X1*X2,
-  cf.model = ~ X1*X2)
+  models = list(outcome = Y~X1*X2 + A*X1 + A*X2,
+                ps = A ~ 1,
+                ss = ~ X1*X2,
+                cf = ~ X1*X2))

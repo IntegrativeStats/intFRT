@@ -1,13 +1,15 @@
 #' @describeIn ec_borrow Selected vs. Not-Selected External Controls
 #' @param x An object of class ecBorrow as returned by 'ec_borrow()'.
 #' @param y Ignored.
-#' @param cf.method The regression tools. Must be one of 'rf' (uses grf::quantile_forest) or 
-#'     'rq' (uses quantreg::rq).
+#' @param cf.regressor The conformal score Regressor object. 
+#'   Must be one of type = 'grf' (uses grf::quantile_forest) or 
+#'     type = 'rq' (uses quantreg::rq).
 #' @param ... Ignored.
 #' @import quantreg
 #' @import ggplot2
 #' @export
-plot.ecBorrow <- function(x, y, data.rct, data.ec, cf.method = "rq", ...) {
+plot.ecBorrow <- function(x, y, data.rct, data.ec, 
+                          cf.regressor = Regressor("grf", list("quantiles" = 0.05)), ...) {
   
   stopifnot(
     "`data.rct` must be provided" = !missing(data.rct) && .isDI(data.rct),
@@ -17,34 +19,54 @@ plot.ecBorrow <- function(x, y, data.rct, data.ec, cf.method = "rq", ...) {
     stop("plot method intended only for Conformal Borrowing.")
   }
   
-  data.rct <- .processDataInput(data.rct, response.name = "Y", treatment.name = "A")
-  data.ec <- .processDataInput(data.ec, response.name = data.rct$response.name, 
-                               treatment.name = data.rct$tx.name)
-  
-  if (data.rct$response.name != data.ec$response.name) {
+  if (attr(data.rct$Y, "name") != attr(data.ec$Y, "name")) {
     # identify a unique response variable name
     response_name <- .newVariableName(c(colnames(data.rct$X), colnames(data.ec$X)), "Y")
-    data.rct$response.name <- response_name
-    data.ec$response.name <- response_name
+    attr(data.rct$Y, "name") <- response_name
+    attr(data.ec$Y, "name") <- response_name
+    
+    # update outcome models to use new common response name
+    data.rct$models$outcome <- stats::reformulate(termlabels = deparse(data.rct$models$outcome[[3L]]), 
+                                                  response = response_name)
+    data.ec$models$outcome <- stats::reformulate(termlabels = deparse(data.ec$models$outcome[[3L]]), 
+                                                 response = response_name)
+  } else {
+    response_name <- attr(data.rct$Y, "name")
   }
   
-  if (data.rct$tx.name != data.ec$tx.name) {
+  if (attr(data.rct$A, "name") != attr(data.ec$A, "name")) {
     # identify a unique treatment variable name
     tx_name <- .newVariableName(c(colnames(data.rct$X), colnames(data.ec$X), response_name), "A")
-    data.rct$tx.name <- tx_name
-    data.ec$tx.name <- tx_name
+    
+    # update ps models to use new common tx name
+    data.rct$models$ps <- stats::reformulate(termlabels = deparse(data.rct$models$ps[[3L]]), 
+                                             response = tx_name)
+    data.ec$models$ps <- stats::reformulate(termlabels = deparse(data.ec$models$ps[[3L]]), 
+                                            response = tx_name)
+    
+    # update outcome models to use new common tx name
+    form_as_character <- as.character(data.rct$models$outcome)
+    form_as_character[3L] <- gsub(paste0("\\b", attr(data.rct$A, "name"), "\\b"), tx_name, form_as_character[3L])
+    data.rct$model$outcome <- reformula(form_as_character, response = form_as_character[2L])
+    
+    form_as_character <- as.character(data.ec$models$outcome)
+    form_as_character[3L] <- gsub(paste0("\\b", attr(data.ec$A, "name"), "\\b"), tx_name, form_as_character[3L])
+    data.ec$model$outcome <- reformula(form_as_character, response = form_as_character[2L])
+    
+    attr(data.rct$A, "name") <- tx_name
+    attr(data.ec$A, "name") <- tx_name
   }
-
-  sample_score <- .qhat.BorrowIPW(data.rct, data.ec = data.ec)
-  print(length(sample_score))
   
+  sample_score <- .qhat.BorrowIPW(data.rct, data.ec = data.ec,
+                                  ss.regressor = attr(x, "regressors")[["ss"]])
+
   data.rct$X <- cbind(data.rct$X, score = sample_score[1L:nrow(data.rct$X)])
   data.ec$X <- cbind(data.ec$X, score = sample_score[-c(1L:nrow(data.rct$X))])
   
   data.rct$cfName <- "score"
   preds <- .cfQuantile(train = .subset(data.rct, data.rct$A == 0L), 
                        test = .combine(data.rct, data.ec), 
-                       method = cf.method, tau = 0.05)
+                       cf.regressor = cf.regressor)
 
   n_ec <- nrow(data.ec$X)
   selected_ec <- integer(n_ec)

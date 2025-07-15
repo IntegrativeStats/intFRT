@@ -1,45 +1,37 @@
 test_that("`ec_borrow` input checks work as expected", {
-  
+
   expect_error(
-    ec_borrow(data.rct = NULL, data.ec = data_ec, me.method = "method1"),
-    "A dataInput object must be a named list containing elements X, Y, A, mainName, contName, psName, ssName, cfName, complement"
+    ec_borrow(data.rct = NULL, data.ec = data_ec),
+    "A dataInput object must be a named list containing"
   )
   expect_error(
-    ec_borrow(data.rct = list(a = 1), data.ec = data_ec, me.method = "method1"),
-    "A dataInput object must be a named list containing elements X, Y, A, mainName, contName, psName, ssName, cfName, complement"
+    ec_borrow(data.rct = list(a = 1), data.ec = data_ec),
+    "A dataInput object must be a named list containing"
   )
-  
-  # Test: data.ec must be provided and valid
+
   expect_error(
-    ec_borrow(data.rct = data_rct, data.ec = NULL, me.method = "method1"),
-    "A dataInput object must be a named list containing elements X, Y, A, mainName, contName, psName, ssName, cfName, complement"
-  )
-  expect_error(
-    ec_borrow(data.rct = data_rct, data.ec = list(c = 3), me.method = "method1"),
-    "A dataInput object must be a named list containing elements X, Y, A, mainName, contName, psName, ssName, cfName, complement"
-  )
-  
-  # Test: me.method must be a character
-  expect_error(
-    ec_borrow(data.rct = data_rct, data.ec = data_ec, me.method = NULL),
-    "`me.method` must be a character"
+    ec_borrow(data.rct = data_rct, data.ec = NULL),
+    "A dataInput object must be a named list containing"
   )
   expect_error(
-    ec_borrow(data.rct = data_rct, data.ec = data_ec, me.method = 123),
-    "`me.method` must be a character"
+    ec_borrow(data.rct = data_rct, data.ec = list(c = 3)),
+    "A dataInput object must be a named list containing"
   )
-  
-  # Test: ps.method must be a character
+
   expect_error(
-    ec_borrow(data.rct = data_rct, data.ec = data_ec, ps.method = NULL),
-    "`ps.method` must be a character"
+    ec_borrow(data.rct = data_rct, data.ec = data_ec, outcome.regressor = "glm"),
+    "`outcome.regressor` must be a Regressor obj"
   )
   expect_error(
-    ec_borrow(data.rct = data_rct, data.ec = data_ec, ps.method = 123),
-    "`ps.method` must be a character"
+    ec_borrow(data.rct = data_rct, data.ec = data_ec,
+              ps.regressor = "glm"),
+    "`ps.regressor` must be a Regressor obj"
   )
-  
-  # Test: n.fisher must be an integer
+  expect_error(
+    ec_borrow(data.rct = data_rct, data.ec = data_ec, ss.regressor = "glm"),
+    "`ss.regressor` must be a Regressor obj"
+  )
+
   expect_error(
     ec_borrow(data.rct = data_rct, data.ec = data_ec, n.fisher = "not_an_integer"),
     "`n.fisher` must be an integer"
@@ -48,8 +40,7 @@ test_that("`ec_borrow` input checks work as expected", {
     ec_borrow(data.rct = data_rct, data.ec = data_ec, n.fisher = 2.5),
     "`n.fisher` must be an integer"
   )
-  
-  # Test: n.boot must be an integer
+
   expect_error(
     ec_borrow(data.rct = data_rct, data.ec = data_ec, n.boot = "not_an_integer"),
     "`n.boot` must be an integer"
@@ -58,8 +49,7 @@ test_that("`ec_borrow` input checks work as expected", {
     ec_borrow(data.rct = data_rct, data.ec = data_ec, n.boot = 2.5),
     "`n.boot` must be an integer"
   )
-  
-  # Test: gamma.select must be a positive scalar numeric
+
   expect_error(
     ec_borrow(data.rct = data_rct, data.ec = data_ec, gamma.select = -1),
     "`gamma.select` must be a non-negative scalar numeric"
@@ -68,8 +58,7 @@ test_that("`ec_borrow` input checks work as expected", {
     ec_borrow(data.rct = data_rct, data.ec = data_ec, gamma.select = "not_numeric"),
     "`gamma.select` must be a non-negative scalar numeric"
   )
-  
-  # Test: max.r must be a positive scalar numeric
+
   expect_error(
     ec_borrow(data.rct = data_rct, data.ec = data_ec, max.r = -1),
     "`max.r` must be a positive scalar numeric"
@@ -78,8 +67,7 @@ test_that("`ec_borrow` input checks work as expected", {
     ec_borrow(data.rct = data_rct, data.ec = data_ec, max.r = "not_numeric"),
     "`max.r` must be a positive scalar numeric"
   )
-  
-  # Test: cf.control must be a list
+
   expect_error(
     ec_borrow(data.rct = data_rct, data.ec = data_ec, cf.control = "not_a_list"),
     "`cf.control` must be a list"
@@ -88,16 +76,10 @@ test_that("`ec_borrow` input checks work as expected", {
     ec_borrow(data.rct = data_rct, data.ec = data_ec, cf.control = NULL),
     "`cf.control` must be a list"
   )
-  
+
   # Add a positive case to ensure valid inputs work
   expect_error(
-    ec_borrow(
-      data.rct = data_rct, data.ec = data_ec,
-      me.method = "method1", ps.method = "method2",
-      n.fisher = 10, n.boot = 100,
-      gamma.select = 1.5, max.r = 2.5,
-      cf.control = list(param = "value")
-    ),
+    ec_borrow(data.rct = data_rct, data.ec = data_ec),
     NA
   )
 })
@@ -105,15 +87,18 @@ test_that("`ec_borrow` input checks work as expected", {
 test_that("compare original to new for a CfAIPW", {
 
   for (score in c("AR", "localAR", "CQR")) {
-    new <- withr::with_seed(1234, ec_borrow(
-      data.rct = data_rct, data.ec = data_ec,
-      outcome.type = "cont",
-      method = "CfAIPW",
-      me.method = "glm", ps.method = "glm",
-      n.fisher = 10, n.boot = 100,
-      gamma.select = 0.6, max.r = Inf,
-      cf.control = list(type = "cv+", cv.folds = 10, split.train = 0.75, score = score,
-                        method = ifelse(score == "CQR", "rf", "glm"), k = 2, tau = 0.05, n.min = 3L),
+    if (score == "CQR") cf.regressor <- Regressor("grf", list(quantiles = 0.05))
+    if (score != "CQR") cf.regressor <- Regressor("glm")
+    new <- withr::with_seed(
+      1234,
+      ec_borrow(
+        data.rct = data_rct, data.ec = data_ec,
+        outcome.type = "cont",
+        method = "CfAIPW",
+        n.fisher = 10, n.boot = 100,
+        gamma.select = 0.6, max.r = Inf,
+        cf.regressor = cf.regressor,
+        cf.control = list(type = "cv+", cv.folds = 10, split.train = 0.75, score = score, n.min = 3L),
       small.n.adj = TRUE,
       seed = 684654
     ))
@@ -160,15 +145,16 @@ test_that("compare original to new for a CfAIPW", {
 test_that("compare original to new for a CfAIPW", {
 
   for (score in c("AR", "localAR", "CQR")) {
+    if (score == "CQR") cf.regressor <- Regressor("grf", list(quantiles = 0.05))
+    if (score != "CQR") cf.regressor <- Regressor("glm")
     new <- withr::with_seed(1234, ec_borrow(
       data.rct = data_rct, data.ec = data_ec,
       outcome.type = "cont",
       method = "CfACW",
-      me.method = "glm", ps.method = "glm",
       n.fisher = 10, n.boot = 100,
       gamma.select = 0.6, max.r = Inf,
-      cf.control = list(type = "cv+", cv.folds = 10, split.train = 0.75, score = score,
-                        method = ifelse(score == "CQR", "rf", "glm"), k = 2, tau = 0.05, n.min = 3L),
+      cf.regressor = cf.regressor,
+      cf.control = list(type = "cv+", cv.folds = 10, split.train = 0.75, score = score, n.min = 3L),
       small.n.adj = TRUE,
       seed = 684654
     ))
@@ -220,7 +206,6 @@ test_that("compare original to new for non-conformal methods", {
       data.rct = data_rct, data.ec = data_ec,
       outcome.type = "cont",
       method = method,
-      me.method = "glm", ps.method = "glm",
       n.fisher = 10, n.boot = 100,
       gamma.select = 0.6, max.r = Inf,
       small.n.adj = TRUE,
@@ -275,5 +260,78 @@ test_that("compare original to new for non-conformal methods", {
 
     expect_equal(unname(new[[paste0(method, "+FRT")]]$p.value[2L]), orig$res$p_value[2L])
     expect_equal(unname(new[[paste0(method, "+FRT")]]$est), matrix(orig$out_frt$est, nrow = 1L))
+  }
+})
+
+test_that("compare original to new for a CfAIPW with glm parsnip", {
+  library(parsnip)
+  
+  glm_spec <- 
+    linear_reg() %>% 
+    set_engine("glm", family = "gaussian")
+  outcome.regressor <- Regressor("parsnip", glm_spec)
+
+  glm_spec_bin <- 
+    linear_reg() %>% 
+    set_engine("glm", family = "binomial")
+  ps.regressor <- Regressor("parsnip", glm_spec_bin)
+  ss.regressor <- Regressor("parsnip", glm_spec_bin)
+  
+  for (score in c("AR", "localAR", "CQR")) {
+    if (score == "CQR") cf.regressor <- Regressor("grf", list(quantiles = 0.05))
+    if (score != "CQR") cf.regressor <- Regressor("parsnip", glm_spec)
+    new <- withr::with_seed(
+      1234,
+      ec_borrow(
+        data.rct = data_rct, data.ec = data_ec,
+        outcome.type = "cont",
+        method = "CfAIPW",
+        outcome.regressor = outcome.regressor,
+        ps.regressor = ps.regressor,
+        ss.regressor = ss.regressor,
+        n.fisher = 10, n.boot = 100,
+        gamma.select = 0.6, max.r = Inf,
+        cf.regressor = cf.regressor,
+        cf.control = list(type = "cv+", cv.folds = 10, split.train = 0.75, score = score, n.min = 3L),
+        small.n.adj = TRUE,
+        seed = 684654
+      ))
+    
+    orig <- withr::with_seed(1234, ec_borrow_orig(
+      Y = c(data_rct$Y, data_ec$Y),
+      A = c(data_rct$A, data_ec$A),
+      S = c(rep(1, nrow(data_rct$X)), rep(0, nrow(data_ec$X))),
+      X = cbind(1, rbind(data_rct$X, data_ec$X)),
+      method = "Conformal Selective Borrow AIPW",
+      family = "gaussian",
+      n_fisher = 10,
+      n_boot = 100,
+      gamma_sel = 0.6,
+      cf = "cv+",
+      cf_score = ifelse(score == "stdAR", "Standardized AR", ifelse(score == "localAR", "local AR", score)),
+      cf_model = ifelse(score == "CQR", "rf", "glm"),
+      split_train = 0.75,
+      cv_fold = 10,
+      outcome_model = "glm",
+      max_r = Inf,
+      sig_level = 0.05,
+      small_n_adj = TRUE,
+      parallel = FALSE,
+      n_cores = parallel::detectCores(logical = FALSE),
+      output_frt = TRUE,
+      sd_est = ifelse(score == "stdAR", "direct", "model"),
+      seed = 684654
+    ))
+    
+    expect_equal(unname(new$CfAIPW$tau.hat), unname(orig$res$est[1L]))
+    expect_equal(unname(new$CfAIPW$sd.hat), unname(orig$res$se[1L]))
+    expect_equal(unname(new$CfAIPW$ci[1L]), unname(orig$res$ci_l[1L]))
+    expect_equal(unname(new$CfAIPW$ci[2L]), unname(orig$res$ci_u[1L]))
+    expect_equal(unname(new$CfAIPW$p.value[2L]), unname(orig$res$p_value[1L]))
+    expect_equal(unname(new$CfAIPW$n.sel), lengths(orig$out$id_sel)[1L])
+    expect_equal(unname(new$CfAIPW$ess.sel), orig$out$ess_sel[1L])
+    
+    expect_equal(unname(new$"CfAIPW+FRT"$p.value[2L]), orig$res$p_value[2L])
+    expect_equal(unname(new$"CfAIPW+FRT"$est), matrix(orig$out_frt$est, nrow = 1L))
   }
 })

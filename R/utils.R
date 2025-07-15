@@ -1,12 +1,9 @@
 
-.conformalControls <- function(input.list, outcome.type) {
+.conformalControls <- function(input.list, outcome.type, cf.regressor) {
   default_list <- list("type" = "cv+",
                        "score" = "AR",
-                       "method" = "glm",
                        "cv.folds" = 10L,
                        "split.train" = 0.75,
-                       "k" = 2L,
-                       "tau" = 0.05,
                        "n.min" = 3L)
   
   default_list[names(input.list)] <- input.list
@@ -24,22 +21,39 @@
   }
   
   if (default_list$score == "CQR") {
-    default_list$method <- match.arg(default_list$method, c("rf", "rq"))
-    if (!.isNumericVector(default_list$tau, 1L)) {
-      stop("Only 1 tau can be specified for CQR conformal procedure", call. = FALSE)
+    if (is.null(cf.regressor)) cf.regressor <- Regressor("grf", quantiles = 0.05)
+    if (!inherits(cf.regressor, "Regressor.RQ") && 
+        !inherits(cf.regressor, "Regressor.GRF")) {
+      stop("cf.regressor must be on of 'rq' or 'grf'", call. = FALSE)
+    }
+    if (inherits(cf.regressor, "Regressor.RQ")){
+      if (is.null(cf.regressor$args$tau)) cf.regressor$args$tau <- 0.05
+      if (!.isNumericVector(cf.regressor$args$tau, 1L)) {
+        stop("Only 1 tau can be specified for CQR conformal procedure", call. = FALSE)
+      }
+    } else if (inherits(cf.regressor, "Regressor.GRF")){
+      if (is.null(cf.regressor$args$quantiles)) cf.regressor$args$quantiles <- 0.05
+      if (!.isNumericVector(cf.regressor$args$quantiles, 1L)) {
+        stop("Only 1 quantiles can be specified for CQR conformal procedure", call. = FALSE)
+      }
     }
   } else if (default_list$score %in% c("NN", "NNR")) {
-    default_list$method <- NULL
-    if (!.isIntegerLikeVector(default_list$k, 1L)) {
+    if (is.null(cf.regressor)) cf.regressor <- Regressor("NN", list(k = 1L))
+    if (!inherits(cf.regressor, "Regressor.NN")) {
+      stop("cf.regressor must be 'NN'", call. = FALSE)
+    }
+    if (is.null(cf.regressor$args$k)) cf.regressor$args$k <- 2L
+    if (!.isIntegerLikeVector(cf.regressor$args$k, 1L)) {
       stop("k must be a single integer for NN conformal procedure", call. = FALSE)
     }
+  } else {
+    if (is.null(cf.regressor)) cf.regressor <- 
+        Regressor("glm", list(family = ifelse(outcome.type == "cont", "gaussian", "binomial")))
   }
   
   if (!.isIntegerLikeVector(default_list$n.min, 1L) || default_list$n.min <= 0) {
     stop("n.min must be a single positive integer for conformal procedure", call. = FALSE)
   }
-  
-  if (!{default_list$score %in% c("NN", "NNR")}) default_list$k <- NULL
   
   if (default_list$type == "cv+") {
     default_list$type <- "cv"
@@ -57,7 +71,8 @@
     default_list$cv.folds <- NULL
     default_list$split.train <- NULL
   }
+  default_list$score <- structure(default_list$score, class = default_list$score)
   
-  default_list
+  list("cf.control" = default_list, "cf.regressor" = cf.regressor)
   
 }

@@ -59,9 +59,9 @@ test_that("`.isDI() is working", {
   expect_error(.isDI(),
                "`object` must be provided")
   expect_error(.isDI(object = matrix(1:10, 10, 6, dimnames = list(NULL, c("X", "Y", "A", "mainName", "contName", "psName")))),
-               "A dataInput object must be a named list containing elements X, Y, A, mainName, contName, psName, ssName, cfName, complement")
+               "A dataInput object must be a named list containing elements")
   expect_error(.isDI(object = data.frame("X" = 1, "Y" = 1, "A" = 1, "mainName" = 1, "contName" = 1, "psName" = 1)),
-               "A dataInput object must be a named list containing elements X, Y, A, mainName, contName, psName, ssName, cfName, complement")
+               "A dataInput object must be a named list containing elements")
 
   expect_error(.isDI(object = list("X" = matrix(1:10, 10, 3),
                                    "Y" = 1:10,

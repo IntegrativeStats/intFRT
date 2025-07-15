@@ -30,12 +30,13 @@
 #'
 #' data(intFRTToy)
 #' 
-#' data.rct <- dataInput(intFRTToy.rct, outcome.model = Y ~ A*X1,
-#'                       ps.model = A ~ 1, q.model = ~ X1, cf.model = ~ X1)
-#' data.ec <- dataInput(intFRTToy.ec, outcome.model = Y ~ A*X1,
-#'                      ps.model = A ~ 1, q.model = ~ X1, cf.model = ~ X1)
+#' data_objs <- dataInput(intFRTToy.rct, intFRTToy.ec,
+#'                        models = list(outcome = Y ~ A*X1,
+#'                                      ps = A ~ 1, 
+#'                                      ss = ~ X1, 
+#'                                      cf = ~ X1)
 #'
-#' #ada_g <- compute_ada_gamma(data.rct, data.ec, gamma.grid = c(0.1, 1.0))
+#' #ada_g <- compute_ada_gamma(data_obj[[1L]], data_obj[[2L]], gamma.grid = c(0.1, 1.0))
 #' #ada_g
 #'
 #' @include compute_ada_helpers.R dataInput.R ec_borrow.R stopTests.R
@@ -50,23 +51,26 @@ compute_ada_gamma <- function(data.rct, data.ec,
   outcome.type <- match.arg(outcome.type)
   
   stopifnot(
-    "`data.rct` must be provided" = !missing(data.rct) && intFRTKe:::.isDI(data.rct),
-    "`data.ec` must be provided" = !missing(data.ec) && intFRTKe:::.isDI(data.ec),
-    "`gamma.grid` must be a numeric vector in [0, 1]" = intFRTKe:::.isNumericVector(gamma.grid) &&
+    "`data.rct` must be provided" = !missing(data.rct) && .isDI(data.rct),
+    "`data.ec` must be provided" = !missing(data.ec) && .isDI(data.ec),
+    "`gamma.grid` must be a numeric vector in [0, 1]" = .isNumericVector(gamma.grid) &&
       all(gamma.grid >= {0.0 - 1e-8}) && all(gamma.grid <= {1.0 + 1e-8}),
-    "`n.rep.gamma` must be an integer" = intFRTKe:::.isIntegerLikeVector(n.rep.gamma, 1L),
-    "`n.cores` must be an integer" = intFRTKe:::.isIntegerLikeVector(n.cores, 1L)
+    "`n.rep.gamma` must be an integer" = .isIntegerLikeVector(n.rep.gamma, 1L),
+    "`n.cores` must be an integer" = .isIntegerLikeVector(n.cores, 1L)
   )
   
   n.cores <- as.integer(n.cores)
   n.rep.gamma <- as.integer(n.rep.gamma)
   
   gamma.grid <- c(gamma.grid, 1.0) |> unique() |> sort()
+  data.rct$outcome.type <- outcome.type
+  data.ec$outcome.type <- outcome.type
+  
+  if (!is.null(data.ec)) data.ec$outcome.type = outcome.type
   
   if (is.null(n.rep.gamma) || n.rep.gamma == 0L) {
     
     .ada_gamma_no_rep(data.rct = data.rct, data.ec = data.ec,
-                      outcome.type = outcome.type,
                       gamma.grid = gamma.grid,
                       n.rep.gamma = n.rep.gamma,
                       n.cores = n.cores,
@@ -75,7 +79,6 @@ compute_ada_gamma <- function(data.rct, data.ec,
   } else {
     
     .ada_gamma_with_rep(data.rct = data.rct, data.ec = data.ec,
-                        outcome.type = outcome.type,
                         gamma.grid = gamma.grid,
                         n.rep.gamma = n.rep.gamma,
                         n.cores = n.cores,

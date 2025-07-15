@@ -34,13 +34,10 @@ estFun <- function(data.rct, ...) {
 #' @importFrom stats t.test
 #' @include dataInput.R
 #' @keywords internal
-estFun.NoBorrowDiM <- function(data.rct, outcome.type, ...) {
+estFun.NoBorrowDiM <- function(data.rct, ...) {
   
   stopifnot(
-    "`data.rct` must be a dataInput object" = !missing(data.rct) && 
-      .isDIProcessed(data.rct),
-    "`outcome.type` must be a character object" = !missing(outcome.type) &&
-      .isCharacterVector(outcome.type, 1L) && outcome.type %in% c("cont", "bin")
+    "`data.rct` must be a dataInput object" = !missing(data.rct) && .isDI(data.rct)
   )
   
   fit <- tryCatch(
@@ -55,9 +52,9 @@ estFun.NoBorrowDiM <- function(data.rct, outcome.type, ...) {
            "p.value" = NA_real_)
     })
 
-  tau_hat <- .estOfInterest(fit$estimate[2L], fit$estimate[1L], outcome.type)
+  tau_hat <- .estOfInterest(fit$estimate[2L], fit$estimate[1L], data.rct$outcome.type)
 
-  if (outcome.type == "cont") {
+  if (data.rct$outcome.type == "cont") {
     fit <- fit[c("stderr", "conf.int", "p.value")]
     names(fit) <- c("sd.hat", "ci", "p.value")
     fit$tau.hat <- tau_hat |> unname()
@@ -89,7 +86,7 @@ estFun.NoBorrowDiM <- function(data.rct, outcome.type, ...) {
 estFun.NoBorrowAIPW <- function(data.rct, ...) {
   
   stopifnot(
-    "`data.rct` must be a dataInput object" = !missing(data.rct) & .isDIProcessed(data.rct)
+    "`data.rct` must be a dataInput object" = !missing(data.rct) & .isDI(data.rct)
   )
   
   res <- .aipw(data.rct, ...)
@@ -115,10 +112,8 @@ estFun.NoBorrowAIPW <- function(data.rct, ...) {
 estFun.BorrowNaive <- function(data.rct, data.ec, ...) {
   
   stopifnot(
-    "`data.rct` must be a dataInput object" = !missing(data.rct) &&
-      .isDIProcessed(data.rct),
-    "`data.ec` must be a dataInput object" = !missing(data.ec) &&
-      .isDIProcessed(data.ec)
+    "`data.rct` must be a dataInput object" = !missing(data.rct) && .isDI(data.rct),
+    "`data.ec` must be a dataInput object" = !missing(data.ec) && .isDI(data.ec)
   )
 
   data_combined <- .combine(data.rct, data.ec)
@@ -143,42 +138,35 @@ estFun.BorrowNaive <- function(data.rct, data.ec, ...) {
 #' @importFrom utils head
 #' @include dataInput.R fitWithCaret.R
 #' @keywords internal
-estFun.BorrowOM <- function(data.rct, data.ec, ...) {
+estFun.BorrowOM <- function(data.rct, data.ec, outcome.regressor, ...) {
   
   stopifnot(
-    "`data.rct` must be a dataInput object" = !missing(data.rct) &&
-      .isDIProcessed(data.rct),
-    "`data.ec` must be a dataInput object" = !missing(data.ec) &&
-      .isDIProcessed(data.ec)
+    "`data.rct` must be a dataInput object" = !missing(data.rct) && .isDI(data.rct),
+    "`data.ec` must be a dataInput object" = !missing(data.ec) && .isDI(data.ec),
+    "`outcome.regressor` must be a Regressor object" = !missing(outcome.regressor) &&
+      is.Regressor(outcome.regressor)
   )
   
   data_combined <- .combine(data.rct, data.ec)
   
-  args <- list(...)
-  if (!all(c("rct.trControl", "outcome.type") %in% names(args))) {
-    stop("required inputs not provided to perform RCT regression; contact maintainer",
-         call. = FALSE)
-  }
+
+  fit_m1 <- .fitHelper(data.train = .subset(data_combined, data_combined$A == 1L), 
+                       regressor = outcome.regressor, 
+                       RHS = "mainName", 
+                       LHS = attr(data.rct$Y, "name"), 
+                       comp = FALSE, type = "response")
+  m1 <- fit_m1$predict(newdata = data_combined, type = "response")
   
-  m1 <- .fitWithCaret_1model(data.train = .subset(data_combined, data_combined$A == 1L), 
-                             data.test = data_combined,
-                             trControl = args$rct.trControl, 
-                             outcome.type = args$outcome.type,
-                             outcome.name = "response.name",
-                             model.name = "mainName",
-                             comp = FALSE)
+  fit_m0 <- .fitHelper(data.train = .subset(data_combined, data_combined$A == 0L), 
+                       regressor = outcome.regressor, 
+                       RHS = "mainName", 
+                       LHS = attr(data.rct$Y, "name"), 
+                       comp = TRUE, type = "response")
+  m0 <- fit_m0$predict(newdata = data_combined, type = "response")
   
-  m0 <- .fitWithCaret_1model(data.train = .subset(data_combined, data_combined$A == 0L), 
-                             data.test = data_combined,
-                             trControl = args$rct.trControl, 
-                             outcome.type = args$outcome.type,
-                             outcome.name = "response.name",
-                             model.name = "mainName",
-                             comp = TRUE)
-  
-  tau_hat <- .estOfInterest(utils::head(m1$outcome.hat, nrow(data.rct$X)), 
-                            utils::head(m0$outcome.hat, nrow(data.rct$X)), 
-                            args$outcome.type)
+  tau_hat <- .estOfInterest(utils::head(m1, nrow(data.rct$X)), 
+                            utils::head(m0, nrow(data.rct$X)), 
+                            data.rct$outcome.type)
 
   list("tau.hat" = tau_hat,
        "ess.sel" = nrow(data.ec$X),
@@ -203,10 +191,8 @@ estFun.BorrowIPW <-
   estFun.BorrowCW <- function(data.rct, data.ec, ...) {
 
   stopifnot(
-    "`data.rct` must be a dataInput object" = !missing(data.rct) &&
-      .isDIProcessed(data.rct),
-    "`data.ec` must be a dataInput object" = !missing(data.ec) &&
-      .isDIProcessed(data.ec)
+    "`data.rct` must be a dataInput object" = !missing(data.rct) && .isDI(data.rct),
+    "`data.ec` must be a dataInput object" = !missing(data.ec) && .isDI(data.ec)
   )
   
   .ipw(data.rct = data.rct, data.ec = data.ec, 
@@ -229,10 +215,8 @@ estFun.BorrowAIPW <-
   estFun.BorrowACW <- function(data.rct, data.ec, ...) {
   
   stopifnot(
-    "`data.rct` must be a dataInput object" = !missing(data.rct) &&
-      .isDIProcessed(data.rct),
-    "`data.ec` must be a dataInput object" = !missing(data.ec) &&
-      .isDIProcessed(data.ec)
+    "`data.rct` must be a dataInput object" = !missing(data.rct) && .isDI(data.rct),
+    "`data.ec` must be a dataInput object" = !missing(data.ec) && .isDI(data.ec)
   )
 
   res <- .aipwACW(data.rct = data.rct, data.ec = data.ec, stable = TRUE, ...)
@@ -259,23 +243,18 @@ estFun.BorrowAIPW <-
 estFun.ConformalBorrowAIPW <- 
   estFun.ConformalBorrowACW <- function(data.rct, data.ec, 
                                         gamma.sel, cf.control, 
-                                        outcome.type,
-                                        ...) {
+                                        ..., debug = FALSE) {
   
   stopifnot(
-    "`data.rct` must be a dataInput object" = !missing(data.rct) && 
-      .isDIProcessed(data.rct),
-    "`data.ec` must be a dataInput object" = !missing(data.ec) &&
-      .isDIProcessed(data.ec),
+    "`data.rct` must be a dataInput object" = !missing(data.rct) && .isDI(data.rct),
+    "`data.ec` must be a dataInput object" = !missing(data.ec) && .isDI(data.ec),
     "`gamma.sel` must be a scalar numeric" = !missing(gamma.sel) &&
       .isNumericVector(gamma.sel, 1L),
-    "`cf.control` must be a list" = !missing(cf.control) && is.list(cf.control),
-    "`outcome.type` must be a character" = !missing(outcome.type) &&
-      .isCharacterVector(outcome.type, 1L) && outcome.type %in% c("cont", "bin")
+    "`cf.control` must be a list" = !missing(cf.control) && is.list(cf.control)
   )
   
   run_conformal <- TRUE
-  if (outcome.type == "bin") {
+  if (data.rct$outcome.type == "bin") {
     if (!{"n.min" %in% names(cf.control)}) 
       stop("cf.control mal-formed; contact developer", call. = FALLSE)
     
@@ -284,24 +263,20 @@ estFun.ConformalBorrowAIPW <-
       run_conformal <- FALSE
     }
   }
-
+  
   if (run_conformal) {
     p_cf <- .conformalP(data.rct = .subset(data.rct, data.rct$A == 0L), 
                         data.ec = data.ec, 
-                        cf.control = cf.control, 
-                        outcome.type = outcome.type,
-                        ...)
+                        cf.control = cf.control, ...)
 
     bias_ec <- ifelse(p_cf >= gamma.sel, 0L, 1L)
   }
 
   if (!run_conformal || sum(bias_ec == 0L) < 5L) {
-    res <- estFun.NoBorrowAIPW(data.rct = data.rct, 
-                               outcome.type = outcome.type, ...)
+    res <- estFun.NoBorrowAIPW(data.rct = data.rct, ...)
   } else {
     res <- estFun.BorrowACW(data.rct = data.rct, 
-                            data.ec = .subset(data.ec, bias_ec == 0L), 
-                            outcome.type = outcome.type, ...)
+                            data.ec = .subset(data.ec, bias_ec == 0L), ...)
     res$id.sel <- which(bias_ec == 0L)
   }
   res

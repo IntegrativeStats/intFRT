@@ -80,10 +80,8 @@
   .boot.BorrowCW <- function(data.rct, data.ec, est.result, n.boot, n.cores, seed = NULL, ...) {
 
   stopifnot(
-    "`data.rct` must be a dataInput object" = !missing(data.rct) && 
-      .isDIProcessed(data.rct),
-    "`data.ec` must be a dataInput object" = !missing(data.ec) && 
-      .isDIProcessed(data.ec),
+    "`data.rct` must be a dataInput object" = !missing(data.rct) && .isDI(data.rct),
+    "`data.ec` must be a dataInput object" = !missing(data.ec) && .isDI(data.ec),
     "`est.result` must be a list object" = !missing(est.result) && 
       is.vector(est.result, mode = "list"),
     "`n.boot` must be a non-negative integer" = !missing(n.boot) && {
@@ -109,29 +107,28 @@
 
   seeds <- withr::with_seed(seed,
                             sample.int(.Machine$integer.max, size = n.boot))
+  
+  worker_fun <- function(i, data.rct, data.ec, est.result, seed_i, ...) {
+    withr::with_seed(seed_i, {
+      rct_a1 <- sample(which(data.rct$A == 1L), replace = TRUE)
+      rct_a0 <- sample(which(data.rct$A == 0L), replace = TRUE)
+      data_rct <- .subset(data.rct, c(rct_a1, rct_a0))
+      
+      ec_a0 <- sample(seq_len(nrow(data.ec$X)), replace = TRUE)
+      data_ec <- .subset(data.ec, ec_a0)
+      
+      tryCatch(estFun(data.rct = data_rct, data.ec = data_ec, ...)$tau.hat,
+               error = function(e) NA_real_)
+    })
+  }
     
   i <- NULL
   progressr::with_progress({
     prog_bar <- progressr::progressor(along = seq_len(n.boot))
     out_boot <- foreach::foreach(
-      i = seq_len(n.boot), .packages = "intFRTKe", .combine = rbind) %dopar% {
-        withr::with_seed(
-          seeds[i],
-          {
-            rct_a1 <- sample(which(data.rct$A == 1L), replace = TRUE)
-            rct_a0 <- sample(which(data.rct$A == 0L), replace = TRUE)
-            data_rct <- .subset(data.rct, c(rct_a1, rct_a0))
-        
-            ec_a0 <- sample(seq_len(nrow(data.ec$X)), replace = TRUE)
-            data_ec <- .subset(data.ec, ec_a0)
-            
-            prog_bar()
-            
-            
-            tryCatch(estFun("data.rct" = data_rct,
-                            "data.ec" = data_ec, ...)$tau.hat,
-                     error = function(e) { NA_real_ })
-          })
+      i = seq_len(n.boot), .combine = rbind) %dopar% {
+        prog_bar()
+        worker_fun(i, data.rct, data.ec, est.result, seeds[i], ...)
       }
   })
 

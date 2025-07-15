@@ -1,5 +1,4 @@
 .ada_gamma_no_rep <- function(data.rct, data.ec,
-                              outcome.type,
                               gamma.grid,
                               n.rep.gamma,
                               n.cores,
@@ -16,7 +15,7 @@
       
       fit <- ec_borrow(data.rct = data.rct,
                        data.ec = data.ec,
-                       outcome.type = outcome.type,
+                       outcome.type = data.rct$outcome.type,
                        method = "CfAIPW",
                        n.fisher = 0L,
                        n.boot = 0L,
@@ -54,7 +53,6 @@
 }
 
 .ada_gamma_with_rep<- function(data.rct, data.ec,
-                               outcome.type,
                                gamma.grid,
                                n.rep.gamma,
                                n.cores,
@@ -63,12 +61,13 @@
   id_nb <- length(gamma.grid)
   
   g <- NULL
+
   est_grid <- foreach::foreach(g = gamma.grid, 
     .packages = "intFRTKe") %dorng% {
-      
+
       fit1 <- ec_borrow(data.rct = data.rct,
                         data.ec = data.ec,
-                        outcome.type = outcome.type,
+                        outcome.type = data.rct$outcome.type,
                         method = "CfAIPW",
                         n.fisher = 0L,
                         n.boot = 0L,
@@ -82,7 +81,7 @@
         
         fit2[j] <- ec_borrow(data.rct = .subset(data.rct, fold1),
                              data.ec = data.ec,
-                             outcome.type = outcome.type,
+                             outcome.type = data.rct$outcome.type,
                              method = "CfAIPW",
                              n.fisher = 0L,
                              n.boot = 0L,
@@ -92,7 +91,7 @@
       c(fit1, fit2)
       
     }
-  
+
   res_grid <- lapply(seq_along(est_grid),
                      function(i) {
                        var_hat <- var(est_grid[[i]][-1L])

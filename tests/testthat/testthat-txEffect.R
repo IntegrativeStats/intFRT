@@ -6,12 +6,11 @@ data_rct <- dataInput(
                X1 = rnorm(n),
                X2 = rnorm(n, 3, 8),
                A = rbinom(n, 1, 0.2))),
-  outcome.model = Y~X1*X2 + A*X1*X2,
-  ps.model = A ~ 1,
-  ss.model = ~X1*X2,
-  cf.model = ~X1*X2)
-
-data_rct <- .processDataInput(data_rct, "Y", "A")
+  models = list(outcome = Y~X1*X2 + A*X1*X2,
+                ps = A ~ 1,
+                ss = ~X1*X2,
+                cf = ~X1*X2))
+data_rct$outcome.type <- "cont"
 
 n_ec <- 100L
 data_ec <- dataInput(
@@ -21,12 +20,16 @@ data_ec <- dataInput(
                X1 = rnorm(n_ec),
                X2 = rnorm(n_ec, 3, 8),
                A = 0L)),
-    outcome.model = Y~X1*X2 + A*X1*X2,
-    ps.model = A ~ 1,
-    ss.model = ~X1*X2,
-    cf.model = ~X1*X2)
-  
-data_ec <- .processDataInput(data_ec, "Y", "A")
+  models = list(outcome = Y~X1*X2 + A*X1*X2,
+                ps = A ~ 1,
+                ss = ~X1*X2,
+                cf = ~X1*X2))
+data_ec$outcome.type <- "cont"
+
+ss.regressor <- Regressor("glm", list(family = "binomial"))
+ps.regressor <- Regressor("glm", list(family = "binomial"))
+cf.regressor <- Regressor("glm")
+outcome.regressor <- Regressor("glm")
 
 test_that("`.d1()` returns expected", {
   
@@ -206,9 +209,11 @@ test_that("`.d0()` matches original code - BorrowIPW", {
   pa <- rep(mean(data_rct$A), n + n_ec)
 
   tst <- .d0(data.rct = data_rct, data.ec = data_ec, prob.a1 = pa, stable = FALSE, 
-             Y.hat = rep(0.0, n + n_ec), outcome.type = "cont", max.r = 1,
-             rct.trControl = append(caret::trainControl(method = "none"), list("MoreArgs" = list("method" = "glm"))),
-             ec.trControl = append(caret::trainControl(method = "none"), list("MoreArgs" = list("method" = "glm"))))
+             Y.hat = rep(0.0, n + n_ec), max.r = 1,
+             ss.regressor = ss.regressor,
+             ps.regressor = ps.regressor,
+             cf.regressor = cf.regressor,
+             outcome.regressor = outcome.regressor)
   attr(tst, "ESS") <- NULL
 
   expect_equal(unname(original(dat, method = "Borrow IPW", family = "gaussian", max_r = 1)$d0),
@@ -223,9 +228,11 @@ test_that("`.d0()` matches original code - BorrowStableIPW", {
   pa <- rep(mean(data_rct$A), n + n_ec)
   
   tst <- .d0(data.rct = data_rct, data.ec = data_ec, prob.a1 = pa, stable = TRUE, 
-             Y.hat = rep(0.0, n + n_ec), outcome.type = "cont", max.r = 1,
-             rct.trControl = append(caret::trainControl(method = "none"), list("MoreArgs" = list("method" = "glm"))),
-             ec.trControl = append(caret::trainControl(method = "none"), list("MoreArgs" = list("method" = "glm"))))
+             Y.hat = rep(0.0, n + n_ec), max.r = 1,
+             ss.regressor = ss.regressor,
+             ps.regressor = ps.regressor,
+             cf.regressor = cf.regressor,
+             outcome.regressor = outcome.regressor)
   attr(tst, "ESS") <- NULL
   
   expect_equal(unname(original(dat, method = "Borrow staIPW", family = "gaussian", max_r = 1)$d0),

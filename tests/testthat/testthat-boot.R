@@ -1,9 +1,16 @@
-nms <- c("mainName", "contName", "psName", "ssName", "cfName")
-data_rct[nms] <- lapply(data_rct[nms],
-                        .adjustModelCoding, colnames(data_rct$X))
+#nms <- c("mainName", "contName", "psName", "ssName", "cfName")
+#data_rct[nms] <- lapply(data_rct[nms],
+#                        .adjustModelCoding, colnames(data_rct$X))
+#
+#data_ec[nms] <- lapply(data_ec[nms],
+#                        .adjustModelCoding, colnames(data_ec$X))
 
-data_ec[nms] <- lapply(data_ec[nms],
-                        .adjustModelCoding, colnames(data_ec$X))
+data_rct$outcome.type <- "cont"
+data_ec$outcome.type <- "cont"
+ss.regressor <- Regressor("glm", list(family = "binomial"))
+ps.regressor <- Regressor("glm", list(family = "binomial"))
+cf.regressor <- Regressor("glm")
+outcome.regressor <- Regressor("glm")
 
 test_that("`.boot.default()` returns expected results", {
   dt <- data_rct
@@ -17,19 +24,14 @@ test_that("`.boot.default()` returns expected results", {
   class(dt) <- c(class(dt), "full")
   withr::with_seed(3245, {
   est_result <- estFun.ConformalBorrowACW(dt, data_ec,
-                                          ps.method = "glm",
-                                          rct.trControl = append(caret::trainControl(method = "none"),
-                                                                 list(MoreArgs = list("method" = "glm",
-                                                                                      "family" = "gaussian"))),
-                                          ec.trControl = append(caret::trainControl(method = "none"),
-                                                                list(MoreArgs = list("method" = "glm",
-                                                                                     "family" = "gaussian"))),
-                                          outcome.type = "cont",
+                                          ss.regressor = ss.regressor,
+                                          ps.regressor = ps.regressor,
+                                          cf.regressor = cf.regressor,
+                                          outcome.regressor = outcome.regressor,
                                           max.r = 1,
                                           small.n.adj = TRUE,
                                           cf.control = list("type" = "full",
-                                                            "score" = "AR",
-                                                            "method" = "glm"),
+                                                            "score" = structure("AR", class = "AR")),
                                           gamma.sel = 0.5)
   
   expected <- list("tau.hat" = est_result$tau.hat,
@@ -81,7 +83,7 @@ test_that("`.boot.default()` returns expected results", {
     
   out <- original(tibble::tibble(A = c(dt$A, data_ec$A), Y = c(dt$Y, data_ec$Y), 
                          X = cbind(1.0, rbind(cbind(dt$X), cbind(data_ec$X))), 
-                         S = c(rep(1.0, n), rep(0.0, n_ec))),
+                         S = c(rep(1.0, nrow(dt$X)), rep(0.0, nrow(data_ec$X)))),
                   family = "gaussian", small_n_adj = TRUE, max_r = 1,
                   outcome_model = "glm", cf = "full", cf_score = "AR", cf_model = "glm",
                   gamma_sel = 0.5)
@@ -99,9 +101,7 @@ test_that("`.boot.default()` returns expected results", {
 
 test_that("`.boot.default()` returns expected results", {
   dt <- data_rct
-  dt$response.name <- "Y"
-  dt$tx.name <- "A"
-  dt$qName <- c("X1", "X2", "X1:X2")
+  dt$ssName <- c("X1", "X2", "X1:X2")
   data_ec$response.name <- "Y"
   data_ec$tx.name <- "A"
   
@@ -162,22 +162,16 @@ test_that("`.boot.default()` returns expected results", {
   
   org <- original(tibble(A = c(dt$A, data_ec$A), Y = c(dt$Y, data_ec$Y), 
                          X = cbind(1.0, rbind(cbind(1, dt$X), cbind(1, data_ec$X))), 
-                         S = c(rep(1.0, n), rep(0.0, n_ec))),
+                         S = c(rep(1.0, nrow(dt$X)), rep(0.0, nrow(data_ec$X)))),
                   family = "gaussian", small_n_adj = TRUE, max_r = 1)
   
-  dt$qName <- c("X1", "X2", "X1:X2")
-  data_ec$response.name <- "Y"
-  data_ec$tx.name <- "A"
-  
+  dt$ssName <- c("X1", "X2", "X1:X2")
+
   cur <- estFun.BorrowIPW(data.rct = dt, data.ec = data_ec,
-                          ps.method = "glm",
-                          rct.trControl = append(caret::trainControl(method = "none"),
-                                                 list("MoreArgs" = list("method" = "glm",
-                                                                        "family" = "gaussian"))),
-                          ec.trControl = append(caret::trainControl(method = "none"),
-                                                list("MoreArgs" = list("method" = "glm",
-                                                                       "family" = "gaussian"))),
-                          outcome.type = "cont",
+                          ss.regressor = ss.regressor,
+                          ps.regressor = ps.regressor,
+                          cf.regressor = cf.regressor,
+                          outcome.regressor = outcome.regressor,
                           max.r = 1)
   
   expect_equal(.boot.BorrowIPW(data.rct = dt, 
@@ -185,14 +179,10 @@ test_that("`.boot.default()` returns expected results", {
                                est.result = cur, 
                                n.boot = 0L, 
                                n.cores = 1L, 
-                               ps.method = "glm",
-                               rct.trControl = append(caret::trainControl(method = "none"),
-                                                      list("MoreArgs" = list("method" = "glm",
-                                                                             "family" = "gaussian"))),
-                               ec.trControl = append(caret::trainControl(method = "none"),
-                                                     list("MoreArgs" = list("method" = "glm",
-                                                                            "family" = "gaussian"))),
-                               outcome.type = "cont",
+                               ss.regressor = ss.regressor,
+                               ps.regressor = ps.regressor,
+                               cf.regressor = cf.regressor,
+                               outcome.regressor = outcome.regressor,
                                max.r = 1,
                                sig.level = 0.7),
                .boot.default(data_rct = dt, est.result = cur, runtime = 10, sig.level = 0.7))
@@ -200,6 +190,7 @@ test_that("`.boot.default()` returns expected results", {
 })
 
 test_that("`.boot.default()` returns expected results", {
+  skip_on_cran()
   dt <- data_rct
   dt$response.name <- "Y"
   dt$tx.name <- "A"
@@ -214,14 +205,10 @@ test_that("`.boot.default()` returns expected results", {
   data_ec$tx.name <- "A"
   
   cur <- estFun.BorrowIPW(dt, data_ec,
-                          ps.method = "glm",
-                          rct.trControl = append(caret::trainControl(method = "none"),
-                                                 list("MoreArgs" = list("method" = "glm",
-                                                                        "family" = "gaussian"))),
-                          ec.trControl = append(caret::trainControl(method = "none"),
-                                                list("MoreArgs" = list("method" = "glm",
-                                                                       "family" = "gaussian"))),
-                          outcome.type = "cont",
+                          ss.regressor = ss.regressor,
+                          ps.regressor = ps.regressor,
+                          cf.regressor = cf.regressor,
+                          outcome.regressor = outcome.regressor,
                           max.r = 1)
   
   expect_no_error(new2 <- withr::with_seed(
@@ -232,11 +219,10 @@ test_that("`.boot.default()` returns expected results", {
                     n.boot = 5L, 
                     n.cores = 2L, 
                     runtime = 10,
-                    rct.method = "glm",
-                    rct.trControl = caret::trainControl(method = "none"),
-                    ec.method = "glm",
-                    ec.trControl = caret::trainControl(method = "none"),
-                    outcome.type = "cont",
+                    ss.regressor = ss.regressor,
+                    ps.regressor = ps.regressor,
+                    cf.regressor = cf.regressor,
+                    outcome.regressor = outcome.regressor,
                     max.r = 1,
                     sig.level = 0.7)))
   

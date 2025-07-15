@@ -11,10 +11,12 @@
 .d1 <- function(data.rct, data.ec, prob.a1, Y.hat) {
 
   stopifnot(
-    "`data.rct` must be a dataInput object" = !missing(data.rct) & .isDIProcessed(data.rct),
-    "`data.ec` must be a dataInput object" = !missing(data.ec) & .isDIProcessed(data.ec),
-    "`prob.a1` must be a numeric vector" = !missing(prob.a1) && .isNumericVector(prob.a1, nrow(data.rct$X) + nrow(data.ec$X)),
-    "`Y.hat` must be a numeric vector" = !missing(Y.hat) && .isNumericVector(Y.hat, nrow(data.rct$X))
+    "`data.rct` must be a dataInput object" = !missing(data.rct) & .isDI(data.rct),
+    "`data.ec` must be a dataInput object" = !missing(data.ec) & .isDI(data.ec),
+    "`prob.a1` must be a numeric vector" = !missing(prob.a1) && 
+      .isNumericVector(prob.a1, nrow(data.rct$X) + nrow(data.ec$X)),
+    "`Y.hat` must be a numeric vector" = !missing(Y.hat) && 
+      .isNumericVector(Y.hat, nrow(data.rct$X))
   )
   
   n_rct <- nrow(data.rct$X)
@@ -43,9 +45,10 @@
 .d0 <- function(data.rct, data.ec, prob.a1, stable, Y.hat, ...) {
   
   stopifnot(
-    "`data.rct` must be a dataInput object" = !missing(data.rct) & .isDIProcessed(data.rct),
-    "`data.ec` must be a dataInput object" = !missing(data.ec) & .isDIProcessed(data.ec),
-    "`prob.a1` must be a scalar numeric" = !missing(prob.a1) && .isNumericVector(prob.a1, nrow(data.rct$X) + nrow(data.ec$X)),
+    "`data.rct` must be a dataInput object" = !missing(data.rct) & .isDI(data.rct),
+    "`data.ec` must be a dataInput object" = !missing(data.ec) & .isDI(data.ec),
+    "`prob.a1` must be a scalar numeric" = !missing(prob.a1) && 
+      .isNumericVector(prob.a1, nrow(data.rct$X) + nrow(data.ec$X)),
     "`stable` must be a logical" = !missing(stable) && .isLogicalVector(stable, 1L),
     "`Y.hat` must be a numeric vector" = !missing(Y.hat) && 
       .isNumericVector(Y.hat, nrow(data.rct$X) + nrow(data.ec$X))
@@ -57,7 +60,7 @@
   if (n_ec > 0L) {
     r <- .calculateR(data.rct = data.rct, data.ec = data.ec, ...)
     
-    qhat <- .qhat(data.rct = data.rct, data.ec = data.ec)  
+    qhat <- .qhat(data.rct = data.rct, data.ec = data.ec, ...)  
   } else {
     r <- 0.0
     qhat <- rep(1.0, n_rct)

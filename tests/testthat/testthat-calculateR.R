@@ -21,12 +21,11 @@ data_rct <- dataInput(
                X1 = rnorm(n),
                X2 = rnorm(n, 3, 8),
                A = rbinom(n, 1, 0.2))),
-  outcome.model = Y~X1*X2 + A*X1*X2,
-  ps.model = A ~ 1,
-  ss.model = ~X1*X2,
-  cf.model = ~X1*X2)
-
-data_rct <- .processDataInput(data_rct, "Y", "A")
+  models = list(outcome = Y~X1*X2 + A*X1*X2,
+                ps = A ~ 1,
+                ss = ~X1*X2,
+                cf = ~X1*X2))
+data_rct$outcome.type <- "cont"
 
 n_ec <- 100L
 data_ec <- dataInput(
@@ -36,12 +35,11 @@ data_ec <- dataInput(
                X1 = rnorm(n_ec),
                X2 = rnorm(n_ec, 3, 8),
                A = 0L)),
-  outcome.model = Y~X1*X2 + A*X1*X2,
-  ps.model = A ~ 1,
-  ss.model = ~X1*X2,
-  cf.model = ~X1*X2)
-
-data_ec <- .processDataInput(data_ec, "Y", "A")
+  models = list(outcome = Y~X1*X2 + A*X1*X2,
+                ps = A ~ 1,
+                ss = ~X1*X2,
+                cf = ~X1*X2))
+data_ec$outcome.type <- "cont"
 
 dat <- as.data.frame(rbind(data_rct$X, data_ec$X))
 dat$A <- c(data_rct$A, data_ec$A)
@@ -51,34 +49,20 @@ dat$S <- c(rep(1L, n), rep(0L, n_ec))
 test_that("`.calculateR()` returns expected results", {
   expect_equal(unname(original(dat, 0.001, "gaussian")), 
                unname(.calculateR(data_rct, data_ec,
-                                  outcome.type = "cont",
                                   max.r = 0.001,
-                                  rct.trControl = append(caret::trainControl(method = "none"),
-                                                         list("MoreArgs" = list("method" = "glm"))),
-                                  
-                                  ec.trControl = append(caret::trainControl(method = "none"),
-                                                        list("MoreArgs" = list("method" = "glm"))))))
+                                  outcome.regressor = Regressor("glm"))))
 })
 
 test_that("`.calculateR()` returns expected results", {
   expect_equal(unname(original(dat, 1, "gaussian")), 
                unname(.calculateR(data_rct, data_ec,
-                                  outcome.type = "cont",
                                   max.r = 1,
-                                  rct.trControl = append(caret::trainControl(method = "none"),
-                                                         list("MoreArgs" = list("method" = "glm"))),
-                                  ec.trControl = append(caret::trainControl(method = "none"),
-                                                        list("MoreArgs" = list("method" = "glm"))))))
+                                  outcome.regressor = Regressor("glm"))))
 })
 
 test_that("`.calculateR()` returns expected results", {
   expect_equal(unname(original(dat, Inf, "gaussian")), 
                unname(.calculateR(data_rct, data_ec,
-                                  outcome.type = "cont",
                                   max.r = Inf,
-                                  rct.trControl = append(caret::trainControl(method = "none"),
-                                                         list("MoreArgs" = list("method" = "glm"))),
-                                  
-                                  ec.trControl = append(caret::trainControl(method = "none"),
-                                                        list("MoreArgs" = list("method" = "glm"))))))
+                                  outcome.regressor = Regressor("glm"))))
 })

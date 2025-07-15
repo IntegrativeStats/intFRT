@@ -53,12 +53,13 @@ Mean Squared Error (MSE) when performing Conformal Selective Borrowing.
 
 data(intFRTToy)
 
-data.rct <- dataInput(intFRTToy.rct, outcome.model = Y ~ A*X1,
-                      ps.model = A ~ 1, q.model = ~ X1, cf.model = ~ X1)
-data.ec <- dataInput(intFRTToy.ec, outcome.model = Y ~ A*X1,
-                     ps.model = A ~ 1, q.model = ~ X1, cf.model = ~ X1)
+data_objs <- dataInput(intFRTToy.rct, intFRTToy.ec,
+                       models = list(outcome = Y ~ A*X1,
+                                     ps = A ~ 1, 
+                                     ss = ~ X1, 
+                                     cf = ~ X1)
 
-#ada_g <- compute_ada_gamma(data.rct, data.ec, gamma.grid = c(0.1, 1.0))
+#ada_g <- compute_ada_gamma(data_obj[[1L]], data_obj[[2L]], gamma.grid = c(0.1, 1.0))
 #ada_g
 
 }

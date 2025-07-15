@@ -1,352 +1,414 @@
-#' @noRd
-#' @param train A dataInput object.
-#' @param test A dataInput oject.
-#' @param method A character object. The method to use for fitting the cf model.
-#' @param rct.trControl A list object as defined by caret::trainControl with possible
-#'   additional arguments set in MoreArgs. This is used to retrieve the family
-#' @param ... Additional arguments passed to .fitWithCaret_1model()
-#' 
-#' @returns A numeric vector
+#-------------------------------------------------------------------------------
+# Counterfactual Scoring and Quantile Utilities
+#
+# Provides internal functions for computing counterfactual-based scores and 
+#   prediction intervals using a variety of models, including quantile 
+#   regression, generalized random forests, and nearest neighbor methods. These 
+#   utilities are used to support flexible model-agnostic construction of 
+#   counterfactual scores for selective inference.
+#-------------------------------------------------------------------------------
+
+.warn_once_env <- new.env(parent = emptyenv())
+
+.warn_once <- function(key, msg) {
+  if (!exists(key, envir = .warn_once_env)) {
+    assign(key, TRUE, envir = .warn_once_env)
+    warning(msg, call. = FALSE)
+  }
+}
+#' Score Calculation Methods
 #'
-#' @importFrom caret trainControl
-#' @importFrom stats gaussian
-#' @include dataInput.R fitWithCaret.R stopTests.R
-.cfMeanSD <- function(train, test, method, rct.trControl, ...) {
-  
-  stopifnot(
-    "`train` must be a dataInput object" = !missing(train) && 
-      .isDIProcessed(train),
-    "`test` must be a dataInput object" = !missing(test) && 
-      .isDIProcessed(test)
-  )
-
-  cf.trControl = append(caret::trainControl(method = "none"), 
-                        list("MoreArgs" = list("method" = method,
-                                               "family" = rct.trControl$MoreArgs$family)))
-  
-  fit <- .fitWithCaret_1model(data.train = train, 
-                              data.test = test, 
-                              trControl = cf.trControl,
-                              outcome.name = "response.name",
-                              model.name = "cfName",
-                              ...)
-
-  train$Y <- abs(fit$fitted.values - train$Y)
-
-  args <- list(...)
-  args$data.train <- train
-  args$data.test <- test
-  
-  cf.trControl$MoreArgs$family <- gaussian(link = "log")
-  args$trControl <- cf.trControl
-  
-  args$outcome.name = "response.name"
-  args$model.name <- "cfName"
-  outcome.type <- args$outcome.type
-  args$outcome.type <- "cont"
-  
-  sd_fit <- do.call(.fitWithCaret_1model, args)
-
-  list("Y.hat" = fit$outcome.hat, 
-       "sd.hat" = sd_fit$outcome.hat)
+#' Implements various scoring functions used in counterfactual evaluation. These 
+#'  include absolute residual (AR), hinge loss (HL), squared hinge loss (SHL), 
+#'  binary cross entropy (BCE), accuracy proxy scores (APS, HPS), 
+#'  rank loss (RANK), and more.
+#'
+#' @noRd
+#' @param score A string or S3 object indicating the score type.
+#' @param Y Vector of observed outcomes.
+#' @param Y.hat Vector of predicted values.
+#' @param d1,d0 Optional: nearest neighbor distances for binary CF scores.
+#' @param sd.hat Optional: predicted residual standard deviation.
+#' @param ... Ignored.
+#' @returns A numeric vector of scores.
+#' @keywords internal
+.calcScore <- function(score, ...) {
+  UseMethod(".calcScore")
 }
 
-#' @noRd
-#' @param test A dataInput oject.
-#' @param args A list of arguments passed to regression method.
-#' 
-#' @returns A numeric matrix with 2 columns
+.calcScore.localAR <- function(score, Y, Y.hat, sd.hat, ...) {
+  abs(Y.hat - Y) / sd.hat
+}
+.calcScore.stdAR <- function(score, Y, Y.hat, ...) {
+  abs(Y.hat - Y) / sqrt(Y.hat * {1.0 - Y.hat})
+}
+.calcScore.NN <- function(score, Y, d1, d0, ...) {
+  {Y * d1 + {1.0 - Y} * d0} |> unname()
+}
+.calcScore.NNR <- function(score, Y, d1, d0, ...) {
+  {Y * d1 / {d0 + 1e-8} + {1.0 - Y} * d0 / {d1 + 1e-8}} |> unname()
+}
+.calcScore.AR <- function(score, Y, Y.hat) abs(Y.hat - Y)
+.calcScore.HPS <- function(score, Y, Y.hat) {
+  {{1.0 - Y.hat} * {2.0 * Y - 1} - Y} |> unname()
+}
+.calcScore.APS <- function(score, Y, Y.hat) {
+  {- {Y * ifelse(Y.hat >= 0.5, 1.0, Y.hat) +
+      {1.0 - Y} * ifelse(Y.hat <= 0.5, 1.0, 1.0 - Y.hat)}} |> unname()
+}
+.calcScore.RANK <- function(score, Y, Y.hat) {
+  {- {Y * {Y.hat > 0.5} + {1.0 - Y} * {Y.hat < 0.5}}} |> unname()
+}
+.calcScore.BCE <- function(score, Y, Y.hat) {
+  - {Y * log(Y.hat) + (1.0 - Y) * log(1.0 - Y.hat)}
+}
+.calcScore.HL <- function(score, Y, Y.hat) {
+  pmax(0.0, 1.0 - Y * log(Y.hat / (1.0 - Y.hat)) + 
+         (1.0 - Y) * log(Y.hat / (1.0 - Y.hat)))
+}
+.calcScore.SHL <- function(score, Y, Y.hat) {
+  {pmax(0.0, 1.0 - Y * log(Y.hat / (1.0 - Y.hat)) + 
+          (1.0 - Y) * log(Y.hat / (1.0 - Y.hat)))}^2
+}
+.calcScore.MSE <- function(score, Y, Y.hat) {
+  {Y - Y.hat}^2
+}
+.calcScore.EL <- function(score, Y, Y.hat) {
+  exp(-{Y - {1.0 - Y}} * log(Y.hat / {1.0 - Y.hat}))
+}
+
+
+#' Dispatch Method for Counterfactual Scores
 #'
-#' @import quantreg
-#' @include dataInput.R stopTests.R
-.cfQuantile_rq <- function(test, formula, data, tau) {
+#' Generic method for computing counterfactual scores from a fitted Regressor 
+#'   object. Specific methods include scoring strategies for quantile regression, 
+#'   local residuals, nearest neighbor distances, and parametric regressors.
+#'
+#' @noRd
+#' @param score Character or S3 score object indicating the score type.
+#' @param ... Additional arguments passed to specific methods.
+#' @keywords internal
+.cfScore <- function(score, ...) {
+  UseMethod(".cfScore")
+}
+
+
+#' Dispatch Method for Counterfactual Quantile Predictions
+#'
+#' Generic function to compute lower and upper prediction quantiles for a fitted 
+#'   Regressor object, used in conformal quantile regression or interval-based 
+#'   scoring methods.
+#'
+#' @noRd
+#' @param cf.regressor A fitted Regressor object.
+#' @param ... Additional arguments passed to specific methods.
+#' @returns A numeric matrix with two columns representing lower and upper quantile predictions.
+#' @keywords internal
+.cfQuantile <- function(cf.regressor, ...) {
+  UseMethod(".cfQuantile")
+}
+
+#' Quantile Prediction for Regressor.RQ
+#'
+#' Computes the lower and upper prediction quantiles using quantile regression (RQ).
+#'   The quantile level \code{tau} must be specified in the Regressor's \code{args}.
+#'
+#' @noRd
+#' @param cf.regressor A Regressor object of class \code{Regressor.RQ}.
+#' @param train A \code{dataInput} object containing training data.
+#' @param test A \code{dataInput} object containing test data.
+#' @param ... Ignored.
+#' 
+#' @returns A numeric matrix with 2 columns: lower and upper quantile predictions.
+#'
+#' @include dataInput.R fitWithRegressor.R Regressor.R
+#' @keywords internal
+.cfQuantile.Regressor.RQ <- function(cf.regressor, train, test, ...) {
   
   stopifnot(
-    "`test` must be a dataInput object" = !missing(test) && is.data.frame(test),
-    "`formula` must be provided" = !missing(formula) && inherits(formula, "formula"),
-    "`data` must be a data.frame" = !missing(data) && is.data.frame(data),
-    "`tau` must be numeric" = !missing(tau) && .isNumericVector(tau, 1L)
+    "`train` must be a dataInput object" = !missing(train) && .isDI(train),
+    "`test` must be a dataInput object" = !missing(test) && .isDI(test),
+    "`tau` must be specified in cf Regressor object" = "tau" %in% names(cf.regressor$args)
   )
+  
+  cf.regressor$args$tau <- cf.regressor$args$tau / 2.0
+  
+  if (cf.regressor$args$tau > 0.5) cf.regressor$args$tau <- 1.0 - cf.regressor$args$tau
+  
+  low_fit <- .fitHelper(data.train = train, 
+                        regressor = cf.regressor, 
+                        RHS = "cf", 
+                        LHS = attr(train$Y, "name"), 
+                        comp = FALSE, type = "response")
+  pred_low <- low_fit$predict(test, type = "none")
 
-  pred_low <- tryCatch(
-    withCallingHandlers(
-      quantreg::rq(formula = formula, tau = tau, data = data) |> predict(newdata = test),
-      warning = function(w) {
-        warning("warnings generated by quantreg::rq while fitting CF model\n\t",
-                conditionMessage(w), call. = FALSE)
-        invokeRestart("muffleWarning")
-        }),
-    error = function(e) {
-      stop("error from quantreg::rq while fitting CF model\n\t",
-           conditionMessage(e), call. = FALSE)
-    })
-    
-  tau <- 1.0 - tau
-  pred_high <- tryCatch(
-    withCallingHandlers(
-      quantreg::rq(formula = formula, tau = tau, data = data) |> predict(newdata = test),
-      warning = function(w) {
-        warning("warnings generated by quantreg::rq while fitting CF model\n\t",
-                conditionMessage(w), call. = FALSE)
-        invokeRestart("muffleWarning")
-        }),
-    error = function(e) {
-      stop("error from quantreg::rq while fitting CF model\n\t",
-           conditionMessage(e), call. = FALSE)
-    })
-    
+  cf.regressor$args$tau <- 1.0 - cf.regressor$args$tau
+  
+  high_fit <- .fitHelper(data.train = train, 
+                         regressor = cf.regressor, 
+                         RHS = "cf", 
+                         LHS = attr(train$Y, "name"), 
+                         comp = FALSE, type = "response")
+  pred_high <- high_fit$predict(test, type = "none")
+  
   cbind(pred_low, pred_high)
 }
 
-#' @noRd
-#' @param test A dataInput oject.
-#' @param args A list of arguments passed to regression method.
-#' 
-#' @returns A numeric matrix with 2 columns
+#' Quantile Prediction for Regressor.GRF
 #'
-#' @importFrom stats model.matrix predict update.formula
-#' @import grf
-#' @include dataInput.R stopTests.R
-.cfQuantile_rf <- function(test, formula, data, tau) {
+#' Computes lower and upper prediction quantiles using generalized random forests (GRF).
+#'   The quantile level \code{quantiles} must be specified in the Regressor's \code{args}.
+#'
+#' @noRd
+#' @param cf.regressor A Regressor object of class \code{Regressor.GRF}.
+#' @param train A \code{dataInput} object containing training data.
+#' @param test A \code{dataInput} object containing test data.
+#' @param ... Ignored.
+#' 
+#' @returns A numeric matrix with 2 columns: lower and upper quantile predictions.
+#' @keywords internal
+#'
+#' @include dataInput.R fitWithRegressor.R Regressor.R
+.cfQuantile.Regressor.GRF <- function(cf.regressor, train, test, ...) {
   
   stopifnot(
-    "`test` must be a dataInput object" = !missing(test) && is.data.frame(test),
-    "`formula` must be provided" = !missing(formula) && inherits(formula, "formula"),
-    "`data` must be a data.frame" = !missing(data) && is.data.frame(data),
-    "`tau` must be numeric" = !missing(tau) && .isNumericVector(tau, 1L)
+    "`train` must be a dataInput object" = !missing(train) && .isDI(train),
+    "`test` must be a dataInput object" = !missing(test) && .isDI(test),
+    "`quantiles` must be a scalar numeric specified in cf Regressor object" = 
+      "quantiles" %in% names(cf.regressor$args) && 
+      .isNumericVector(cf.regressor$args$quantiles) 
   )
-
-  args <- list()
-  args$X <- stats::model.matrix(formula, data)
-  args$Y <- stats::model.response(stats::model.frame(formula, data))
-  args$quantiles <- c(tau, 1.0 - tau)
   
-  test <- stats::model.matrix(formula, test)
-  
-  tryCatch(
-    withCallingHandlers({
-      tt <- do.call(grf::quantile_forest, args)
-      predict(tt, newdata = test)$predictions
-      },
-      warning = function(w) {
-        warning("warnings generated by grf::quantile_forest while fitting CF model\n\t",
-                conditionMessage(w), call. = FALSE)
-        invokeRestart("muffleWarning")
-        }),
-    error = function(e) {
-      stop("error from quantreg::rq while fitting CF model\n\t",
-           conditionMessage(e), call. = FALSE)
-    })
-}
-
-#' @noRd
-#' @param train A dataInput object.
-#' @param test A dataInput oject.
-#' @param method A character. The quantile regression method.
-#' @param tau A scalar numeric. The quantile to be estimated.
-#' 
-#' @returns A numeric matrix with 2 columns
-#'
-#' @include stopTests.R
-.cfQuantile <- function(train, test, method, tau, ...) {
-  
-  stopifnot(
-    "`train` must be a dataInput object" = !missing(train) && 
-      .isDIProcessed(train),
-    "`test` must be a dataInput object" = !missing(test) && 
-      .isDIProcessed(test),
-    "`method` must be provided" = !missing(method),
-    "`tau` must be provided" = !missing(tau) && .isNumericVector(tau, 1L)
-  )
-
-  form <- paste(train$response.name, "~", 
-                ifelse(is.null(train$cfName), "1",
-                       paste(train$cfName, collapse = " + "))) |> 
-    stats::as.formula()
-  
-  df_train <- as.data.frame(train$X)
-  df_train[[train$response.name]] <- train$Y
-  df_train[[train$tx.name]] <- train$A
-  
-  df_test <- as.data.frame(test$X)
-  df_test[[train$response.name]] <- test$Y
-  df_test[[train$tx.name]] <- test$A
-  
-  if (method == "rq") {
-    .cfQuantile_rq(test = df_test, formula = form, data = df_train, tau = tau / 2.0)
-  } else if (method == "rf") {
-    .cfQuantile_rf(test = df_test, formula = form, data = df_train, tau = tau / 2.0)
-  } else {
-    stop("cf.method not recognized", call. = FALSE)
+  if (length(cf.regressor$args$quantiles) == 1L) {
+    cf.regressor$args$quantiles <- cf.regressor$args$quantiles / 2.0
+    cf.regressor$args$quantiles <- c(cf.regressor$args$quantiles, 1.0 - cf.regressor$args$quantiles)
+  } else if (length(cf.regressor$args$quantiles) > 2L) {
+    stop("at most 2 quantiles can be specified in cf Regressor object")
   }
+  cf.regressor$args$quantiles <- sort(cf.regressor$args$quantiles)
+  
+  fit <- .fitHelper(data.train = train, 
+                    regressor = cf.regressor, 
+                    RHS = "cf", 
+                    LHS = attr(train$Y, "name"), 
+                    comp = FALSE, type = "response")
+  fit$predict(newdata = test, type = "none")
 }
 
-
-#' @noRd
-#' @param train A dataInput object.
-#' @param test A dataInput oject.
-#' @param ... Additional arguments passed to .cfMeanSD()
-#' 
-#' @returns A numeric matrix with 2 columns
+#' Counterfactual Score via Conformal Quantile Regression (CQR)
 #'
-#' @include stopTests.R
-.cfScore.localAR <- function(train, test, method, cfScore, ...) {
+#' Computes conformal prediction interval scores based on lower and upper 
+#'   quantiles estimated using a Regressor object. The score is defined as the 
+#'   absolute distance between the observed value and the predicted interval.
+#'
+#' @noRd
+#' @param train A \code{dataInput} object.
+#' @param test A \code{dataInput} object.
+#' @param cf.regressor A Regressor object with a \code{tau} or \code{quantiles} argument.
+#' @param ... Ignored.
+#' @returns A numeric vector of conformal interval scores.
+#'
+#' @include dataInput.R fitWithRegressor.R Regressor.R
+#' @keywords internal
+.cfScore.CQR <- function(score, train, test, cf.regressor, ...) {
   
   stopifnot(
     "`train` must be provided" = !missing(train),
-    "`test` must be provided" = !missing(test) && .isDIProcessed(test)
+    "`test` must be provided" = !missing(test) && .isDI(test),
+    "`cf.regressor` must be provided" = !missing(cf.regressor) && is.Regressor(cf.regressor)
   )
   
-  fit <- .cfMeanSD(train = train, test = test, method = method, ...)
-
-  switch(cfScore,
-         "localAR" = abs(fit$Y.hat - test$Y) / fit$sd.hat,
-         "stdAR" = abs(fit$Y.hat - test$Y) / sqrt(fit$Y.hat * {1.0 - fit$Y.hat}))
-  
-}
-
-#' @noRd
-#' @param train A dataInput object.
-#' @param test A dataInput oject.
-#' @param ... Additional arguments passed to .cfQuantile()
-#' 
-#' @returns A numeric matrix with 2 columns
-#'
-#' @include stopTests.R
-.cfScore.CQR <- function(train, test, method, tau, ...) {
-  
-  stopifnot(
-    "`train` must be provided" = !missing(train),
-    "`test` must be provided" = !missing(test) && .isDIProcessed(test)
-  )
-  
-  qhat <- .cfQuantile(train = train, test = test, method = method, tau = tau, ...)
-  pmax(qhat[, 1L] - test$Y, test$Y - qhat[, 2L])
+  qhat <- .cfQuantile(cf.regressor = cf.regressor, train = train, test = test)
+  res <- pmax(qhat[, 1L] - test$Y, test$Y - qhat[, 2L])
+  attr(res, "name") <- NULL
+  res
 } 
 
-#' @noRd
-#' @param train A dataInput object.
-#' @param test A dataInput oject.
-#' @param k An integer. The number of nearest neighbors
-#' 
-#' @returns A numeric matrix with 2 columns
+
+#' Estimate Mean and Residual Standard Deviation
 #'
-#' @importFrom stats as.formula model.matrix
-#' @include stopTests.R
-.cfScore.NN <- function(train, test, k, cfScore, ...) {
+#' Computes counterfactual mean and standard deviation estimates using a 
+#'   two-stage model fitted via a Regressor object. First fits the outcome, 
+#'   then estimates residual magnitude.
+#'
+#' @noRd
+#' @param train A \code{dataInput} object.
+#' @param test A \code{dataInput} object.
+#' @param cf.regressor A Regressor object.
+#' @param ... Ignored.
+#' @returns A list with elements \code{Y.hat} and \code{sd.hat}.
+#'
+#' @include dataInput.R fitWithCaret.R stopTests.R
+#' @keywords internal
+.cfMeanSD <- function(train, test, cf.regressor, ...) {
   
   stopifnot(
-    "`train` must be provided" = !missing(train) && .isDIProcessed(test),
-    "`test` must be provided" = !missing(test) && .isDIProcessed(test),
-    "`k` must be provided" = !missing(k)
+    "`train` must be a dataInput object" = !missing(train) && .isDI(train),
+    "`test` must be a dataInput object" = !missing(test) && .isDI(test),
+    "`cf.regressor` must be a Regressor object" = !missing(cf.regressor) &&
+      is.Regressor(cf.regressor)
   )
   
-  form <- paste(train$response.name, "~", 
-                ifelse(is.null(train$cfName), "1",
-                       paste(train$cfName, collapse = " + "))) |> 
-    stats::as.formula()
+  fit <- .fitHelper(data.train = train, 
+                    regressor = cf.regressor, 
+                    RHS = "cf", 
+                    LHS = attr(train$Y, "name"), 
+                    comp = FALSE, type = "response")
   
-  train_1 <- .subset(train, train$Y == 1L)
-
-  data <- as.data.frame(train_1$X)
-  data[[train$response.name]] <- train_1$Y
-  data[[train$tx.name]] <- train_1$A
+  train$Y <- abs(fit$fitted.values - train$Y)
+  train$outcome.type <- "cont"
   
-  data_test <- as.data.frame(test$X)
-  data_test[[test$response.name]] <- test$Y
-  data_test[[test$tx.name]] <- test$A
-  
-  d1 <- tryCatch(
-    withCallingHandlers(
-      RANN::nn2(data = stats::model.matrix(form, data), 
-                query = stats::model.matrix(form, data_test),
-                k = k)$nn.dists[, k],
-      warning = function(w) {
-        warning("warnings generated by RANN::nn2 while fitting CF model\n\t",
-                conditionMessage(w), call. = FALSE)
-        invokeRestart("muffleWarning")
-        }),
-    error = function(e) {
-      stop("error from RANN::nn2 while fitting CF model\n\t",
-           conditionMessage(e), call. = FALSE)
-    })
-
-  train_0 <- .subset(train, train$Y == 0L)
-  data <- as.data.frame(train_0$X)
-  data[[train$response.name]] <- train_0$Y
-  data[[train$tx.name]] <- train_0$A
-
-  d0 <- tryCatch(
-    withCallingHandlers(
-      RANN::nn2(data = stats::model.matrix(form, data), 
-                query = stats::model.matrix(form, data_test),
-                k = k)$nn.dists[, k],
-      warning = function(w) {
-        warning("warnings generated by RANN::nn2 while fitting CF model\n\t",
-                conditionMessage(w), call. = FALSE)
-        invokeRestart("muffleWarning")
-        }),
-    error = function(e) {
-      stop("error from RANN::nn2 while fitting CF model\n\t",
-           conditionMessage(e), call. = FALSE)
-    })
-
-  switch(cfScore,
-         "NN" = {test$Y * d1 + {1.0 - test$Y} * d0} |> unname(),
-         "NNR" = {test$Y * d1 / {d0 + 1e-8} + {1.0 - test$Y} * d0 / {d1 + 1e-8}} |> unname())
-}
-
-#' @noRd
-#' @param train A dataInput object.
-#' @param test A dataInput oject.
-#' @param method A character object. The regression/classification method of caret::train
-#' @param cfScore A character object. The Score function.
-#' @param outcome.type A character object. Type of response variable
-#' @param rct.trControl A list object as defined by caret::trainControl with possible
-#'   additional arguments set in MoreArgs. This is used to retrieve the family
-#' 
-#' @returns A numeric matrix with 2 columns
-#'
-#' @importFrom caret trainControl
-#' @include dataInput.R
-.cfScore.general <- function(train, test, method, cfScore, outcome.type, rct.trControl, ...) {
-  
-  stopifnot(
-    "`train` must be provided" = !missing(train),
-    "`test` must be provided" = !missing(test) && .isDIProcessed(test)
-  )
-  
-  cf.trControl = append(caret::trainControl(method = "none"), 
-                        list("MoreArgs" = list("method" = method,
-                                               "family" = rct.trControl$MoreArgs$family)))
-  
-  yhat_pred <- .fitWithCaret_1model(data.train = train, 
-                                    data.test = test, 
-                                    trControl = cf.trControl,
-                                    outcome.name = "response.name",
-                                    model.name = "cfName", 
-                                    outcome.type = outcome.type,
-                                    ...)
-
-  if (outcome.type == "bin"){
-    yhat <- pmin(pmax(yhat_pred$outcome.hat, 1e-12), 1.0 - 1e-12)
+  if (inherits(cf.regressor, "Regressor.GLM")) {
+    cf.regressor$args$family = gaussian(link = 'log')
+  } else if (inherits(cf.regressor, "Regressor.parsnip")) {
+    spec <- cf.regressor$model_spec
+    
+    # check if current spec has an engine that supports `family`
+    if ("family" %in% names(spec$eng_args)) {
+      spec <- set_engine(spec, engine = spec$engine, family = gaussian(link = "log"))
+      cf.regressor$model_spec <- spec
+    } else if (!.cfScore.env$warned) {
+      .warn_once("no family", "
+                 Regressor may not support family=gaussian(link='log'); ensure this is valid for the model backend.")
+    }
   } else {
-    yhat <- yhat_pred$outcome.hat
+    if (!"family" %in% names(cf.regressor$args)) {
+      .warn_once("no family", "
+                 Regressor may not support family=gaussian(link='log'); ensure this is valid for the model backend.")
+    }
+    cf.regressor$args$family = gaussian(link = 'log')
   }
-
-  switch(cfScore,
-         "AR" =   abs(yhat - test$Y),
-         "HPS" = {{1.0 - yhat} * {2.0 * test$Y - 1} - test$Y} |> unname(),
-         "APS" =  {- {test$Y * ifelse(yhat >= 0.5, 1.0, yhat) +
-             {1.0 - test$Y} * ifelse(yhat <= 0.5, 1.0, 1.0 - yhat)}} |> unname(),
-         "RANK" = {- {test$Y * {yhat > 0.5} + {1.0 - test$Y} * {yhat < 0.5}}} |> unname(),
-         "BCE" = - {test$Y * log(yhat) + (1.0 - test$Y) * log(1.0 - yhat)},
-         "HL" = pmax(0.0, 1.0 - test$Y * log(yhat / (1.0 - yhat)) + 
-                       (1.0 - test$Y) * log(yhat / (1.0 - yhat))),
-         "SHL" = {pmax(0.0, 1.0 - test$Y * log(yhat / (1.0 - yhat)) + 
-                         (1.0 - test$Y) * log(yhat / (1.0 - yhat)))}^2,
-         "MSE" = {test$Y - yhat}^2,
-         "EL" = exp(-{test$Y - {1.0 - test$Y}} * log(yhat / {1.0 - yhat}))
-         )
+  
+  sd_fit <- .fitHelper(data.train = train, 
+                       regressor = cf.regressor, 
+                       RHS = "cf", 
+                       LHS = attr(train$Y, "name"), 
+                       comp = FALSE, type = "response")
+  
+  list("Y.hat" = fit$predict(test, type = "response"), 
+       "sd.hat" = sd_fit$predict(test, type = "response"))
 }
 
+#' Counterfactual Score Based on Local Absolute Residuals
+#'
+#' Computes a standardized absolute residual score using local mean and residual 
+#'.  standard deviation estimates from a counterfactual Regressor model.
+#'
+#' @noRd
+#' @param train A \code{dataInput} object.
+#' @param test A \code{dataInput} object.
+#' @param cf.regressor A Regressor object.
+#' @param score A character string specifying the score type (e.g., "localAR").
+#' @param ... Ignored.
+#'
+#' @returns A numeric vector of standardized residual scores.
+#'
+#' @include dataInput.R Regressor.R
+#' @keywords internal
+.cfScore.localAR <- 
+  .cfScore.stdAR <- function(score, train, test, cf.regressor, ...) {
+  
+  stopifnot(
+    "`train` must be a dataInput object" = !missing(train) && .isDI(train),
+    "`test` must be a dataInput object" = !missing(test) && .isDI(test),
+    "`cf.regressor` must be a Regressor object" = !missing(cf.regressor) &&
+      is.Regressor(cf.regressor)
+  )
+  
+  fit <- .cfMeanSD(train = train, test = test, cf.regressor = cf.regressor)
+
+  res <- .calcScore(score, Y = test$Y, Y.hat = fit$Y.hat, sd.hat = fit$sd.hat)
+  attr(res, "name") <- NULL
+  res
+}
+
+#' Counterfactual Score Based on Nearest Neighbor Distances
+#'
+#' Computes a distance-based counterfactual score using the k-th nearest 
+#'   neighbor distance from the opposite class (binary outcomes only). The NNR 
+#'   variant computes a normalized ratio of distances.
+#'
+#' @noRd
+#' @param score Character or S3 score object ("NN" or "NNR").
+#' @param train A \code{dataInput} object with binary outcomes.
+#' @param test A \code{dataInput} object.
+#' @param cf.regressor A Regressor object with \code{k} in \code{args}.
+#' @param ... Ignored.
+#'
+#' @returns A numeric vector of distance-based scores.
+#'
+#' @include dataInput.R fitWithRegressor.R Regressor.R
+#' @keywords internal
+.cfScore.NN <- 
+  .cfScore.NNR <- function(score, train, test, cf.regressor, ...) {
+  
+  stopifnot(
+    "`train` must be provided" = !missing(train) && .isDI(train),
+    "`test` must be provided" = !missing(test) && .isDI(test),
+    "`cf.regressor` must be a Regressor object" = !missing(cf.regressor) && 
+      is.Regressor(cf.regressor)
+  )
+  if (train$outcome.type != "bin") 
+    stop("NN method cannot be used for continuous response", call. = FALSE)
+  
+  d1_fit <- .fitHelper(data.train = .subset(train, train$Y == 1L), 
+                       regressor = cf.regressor, 
+                       RHS = "cf", 
+                       LHS = attr(train$Y, "name"), 
+                       comp = FALSE, type = NA)
+  d1 <- d1_fit$predict(newdata = test, type = NA)
+
+  d0_fit <- .fitHelper(data.train = .subset(train, train$Y == 0L), 
+                       regressor = cf.regressor, 
+                       RHS = "cf", 
+                       LHS = attr(train$Y, "name"), 
+                       comp = FALSE, type = NA)
+  d0 <- d0_fit$predict(newdata = test, type = NA)
+  
+  res <- .calcScore(score, Y = test$Y, d1 = d1, d0 = d0)
+  attr(res, "name") <- NULL
+  res
+}
+
+#' Default Counterfactual Scoring Method
+#'
+#' Computes a model-based prediction score using a fitted Regressor object. For 
+#'   binary outcomes, the prediction is clamped to avoid instability in 
+#'   downstream scoring rules.
+#'
+#' @noRd
+#' @param score A score type (e.g., "AR", "BCE", "HL").
+#' @param train A \code{dataInput} object.
+#' @param test A \code{dataInput} object.
+#' @param cf.regressor A Regressor object.
+#' @param ... Ignored.
+#' 
+#' @returns A numeric vector of prediction-based scores.
+#' 
+#' @include dataInput.R fitWithRegressor.R Regressor.R
+#' @keywords internal
+.cfScore.default <- function(score, train, test, cf.regressor, ...) {
+  
+  stopifnot(
+    "`train` must be provided" = !missing(train) && .isDI(train),
+    "`test` must be provided" = !missing(test) && .isDI(test),
+    "`cf.regressor` must be a Regressor object" = !missing(cf.regressor) &&
+      is.Regressor(cf.regressor)
+  )
+  
+  fit <- .fitHelper(data.train = train, 
+                    regressor = cf.regressor, 
+                    RHS = "cf", 
+                    LHS = attr(train$Y, "name"), 
+                    comp = FALSE, type = "response")
+  
+  yhat <- fit$predict(newdata = test, type = "response")
+
+  if (train$outcome.type == "bin") {
+    yhat <- pmin(pmax(yhat, 1e-12), 1.0 - 1e-12)
+  }
+  
+  res <- .calcScore(score, Y = test$Y, Y.hat = yhat)
+  attr(res, "name") <- NULL
+  res
+}

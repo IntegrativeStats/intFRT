@@ -1,6 +1,9 @@
-data_rct <- .processDataInput(data_rct, "Y", "A")
-
-data_ec <- .processDataInput(data_ec, "Y", "A")
+data_rct$outcome.type <- "cont"
+data_ec$outcome.type <- "cont"
+ss.regressor <- Regressor("glm", list(family = "binomial"))
+ps.regressor <- Regressor("glm", list(family = "binomial"))
+cf.regressor <- Regressor("glm")
+outcome.regressor <- Regressor("glm")
 
 test_that(".fisher.default returns expected result", {
   
@@ -68,8 +71,8 @@ test_that(".fisher.default returns expected result", {
   
   class(data_rct) <- c("NoBorrowDiM", class(data_rct))
   new <- .fisher.default(data.rct = data_rct, data.ec = data_ec, n.fisher = 10L, 
-                         n.cores = 1L, outcome.type = "cont",
-                         est.result = estFun.NoBorrowDiM(data.rct = data_rct, outcome.type = "cont"),
+                         n.cores = 1L, 
+                         est.result = estFun.NoBorrowDiM(data.rct = data_rct),
                          seed = 23424)
   
   expect_equal(new$method, res_frt$method)
@@ -139,22 +142,21 @@ test_that(".fisher.default returns expected result 2", {
     
   })
   dt <- data_rct
-  dt$response.name <- "Y"
-  dt$tx.name <- "A"
-  
+
   class(dt) <- c("BorrowNaive", class(dt))
   new <- .fisher.default(data.rct = dt, data.ec = data_ec, n.fisher = 10L, 
-                         n.cores = 1L, outcome.type = "cont",
-                         est.result = estFun.BorrowNaive(data.rct = dt, data.ec = data_ec, ps.method = "glm",
-                                                         rct.trControl = append(caret::trainControl(method = "none"),
-                                                                                list("MoreArgs" = list(method = "glm"))),
-                                                         outcome.type = "cont",
+                         n.cores = 1L,
+                         est.result = estFun.BorrowNaive(data.rct = dt, data.ec = data_ec,
+                                                         ss.regressor = ss.regressor,
+                                                         ps.regressor = ps.regressor,
+                                                         cf.regressor = cf.regressor,
+                                                         outcome.regressor = outcome.regressor,
                                                          small.n.adj = TRUE),
                          seed = 23424,
-                         ps.method = "glm",
-                         rct.trControl = append(caret::trainControl(method = "none"),
-                                                list("MoreArgs" = list(method = "glm"))),
-                         outcome.type = "cont",
+                         ss.regressor = ss.regressor,
+                         ps.regressor = ps.regressor,
+                         cf.regressor = cf.regressor,
+                         outcome.regressor = outcome.regressor,
                          small.n.adj = TRUE)
 
   expect_equal(new$method, res_frt$method)

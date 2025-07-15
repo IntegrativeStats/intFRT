@@ -10,6 +10,8 @@ output:
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE, comment = NA, cache = TRUE)
 library(intFRTKe)
+print(packageVersion("intFRTKe"))
+
 library(knitr)
 library(dplyr)
 ```
@@ -548,10 +550,10 @@ we call `dataInput()` as follows:
 ```{r}
 data_objects <- dataInput(RCT = intFRTToy.rct, 
                           EC = intFRTToy.ec, 
-                          outcome.model = Y ~ X1 + X2,
-                          ps.model = A ~ 1,
-                          ss.model = ~ X2,
-                          cf.model = ~ X1 + X2)
+                          models = list(outcome = Y ~ X1 + X2,
+                                        ps = A ~ 1,
+                                        ss = ~ X2,
+                                        cf = ~ X1 + X2))
 ```
 
 <div style="background:#fffbe6; padding:10px; margin:; border: 1px solid #ddd;"">
@@ -612,6 +614,117 @@ The `EC` element has the same structure, but contains data from the external con
 
 <br><br>
 
+
+## `Regressor()` {.tabset}
+
+Several estimation routines in `intFRT` require regression steps—for example, 
+to model the outcome, the propensity score, or auxiliary quantities such as 
+sampling or conformal scores. To support flexible regression specification 
+across these settings, `intFRT` provides a unified regression wrapper 
+interface via the `Regressor()` function.
+
+This interface abstracts the underlying regression engine while enforcing a 
+consistent behavior for fitting, predicting, and coefficient extraction. 
+Regressors are passed **directly to the estimators**.
+
+<br><br>
+
+### Purpose
+
+The `Regressor` object ensures that each estimator receives:
+
+* A standardized method to **fit** a model to a formula and dataset
+* A consistent method to **predict** values on new data
+* A reliable way to **extract model coefficients**, if defined
+
+This standardization allows users to switch between regression engines 
+(e.g., `glm`, `grf`, `parsnip`, etc.) without modifying downstream 
+estimator logic.
+
+<br><br>
+
+### Construction
+
+To create a regression object, call:
+
+```{r eval = FALSE}
+Regressor(type = ..., args = list(...))
+```
+
+This returns an object of class `"Regressor"`.
+
+```{r}
+# Logistic regression using glm
+reg <- Regressor("glm", args = list(family = binomial()))
+```
+
+The `Regressor()` function supports the following engines:
+
+```{r echo = FALSE}
+df <- data.frame(
+  "Type" = c("glm", "lm", "rq", "grf", "NN", "parsnip"),
+  "Engine" = c("stats::glm()",
+               "stats::lm()",
+               "quantreg::rq()",
+               "grf::quantile_forest()",
+               "RANN::nn2()",
+               "parsnip model_spec"),
+  "args" = c("family, weights, etc.",
+             "weights, etc.",
+             "tau, method, etc.",
+             "quantiles, num.trees, etc.",
+             "k (number of neighbors)",
+             "list(model_spec = parsnip::model_spec)")
+)
+kable(df, col.names = c("Type", "Engine", "Input via args"))
+```
+
+<br><br>
+
+### Example Usage
+
+```{r}
+# binary outcome using 'stats::glm'
+glm_reg <- Regressor("glm", args = list(family = binomial()))
+
+# generalized random forest
+grf_reg <- Regressor("grf", args = list(quantiles = 0.05))
+
+# parsnip
+library(parsnip)
+spec <- linear_reg() %>% set_engine("glm")
+psnip_reg <- Regressor("parsnip", args = list(model_spec = spec))
+```
+
+<br><br>
+
+### Value Object
+
+All regressors inherit from the class `"Regressor"`. 
+
+```{r}
+class(glm_reg)         # "Regressor.GLM" "Regressor"
+```
+
+<br><br>
+
+### Integration
+
+Regressors are not required for basic use. If omitted, the estimator will 
+select a default engine (usually `glm`) based on the outcome type. To override 
+the default behavior, supply a custom `Regressor()` object directly to the estimator:
+
+```{r eval = FALSE}
+est <- est_AIPW(data.rct, data.ec,
+                outcome.model = Y ~ X1 + X2,
+                ps.model = A ~ 1,
+                reg.outcome = Regressor("glm", args = list(family = binomial())),
+                reg.ps = Regressor("parsnip", args = list(model_spec = my_spec)))
+```
+
+<br><br>
+
+
 ## `compute_ada_gamma()` 
 
 `compute_ada_gamma()` estimates the optimal CSB threshold $\gamma$ by 
@@ -660,7 +773,10 @@ several benchmark estimators for comparison.
 ec_borrow(data.rct, data.ec, 
           outcome.type = c("cont", "bin"), 
           method = c("NoDiM", "NoAIPW", "Naive", "OM", "IPW", "sIPW", "CW", "AIPW", "ACW", "CfAIPW", "CfACW"), 
-          me.method = "glm", ps.method = "glm", 
+          outcome.regressor = Regressor("glm", list(family = ifelse(outcome.type == "cont", "gaussian", "binomial"))),
+          ps.regressor = Regressor("glm", args = list("family" = "binomial")),
+          cf.regressor = outcome.regressor,
+          ss.regressor = ps.regressor,
           n.fisher = 0L, 
           n.boot = 0L, 
           gamma.select = 0.6, 
@@ -675,17 +791,22 @@ The main arguments to `ec_borrow()` are:
 
 ```{r echo = FALSE}
 df <- data.frame("Input" = c("data.rct", "data.ec", "outcome.type", "method", 
-                             "me.method", "ps.method", "n.fisher", "n.boot", 
+                             "outcome.regressor", "ps.regressor", 
+                             "cf.regressor", "ss.regressor",
+                             "n.fisher", "n.boot", 
                              "gamma.select", "cf.control", "max.r", "sig.level", "small.n.adj", "n.cores"),
                  "Type" = c("dataInput", "dataInput", "character", "character",
-                            "character", "character", "integer", "integer",
+                            "Regressor", "Regressor", "Regressor", "Regressor",
+                            "integer", "integer",
                             "numeric", "list", "numeric", "numeric", "logical", "integer"),
                  "Description" = c("The value object returned by `dataInput()` detailing the data and models for the RCT data set.",
                                    "The value object returned by `dataInput()` detailing the data and models for the EC data set.",
                                    "The type of outcome, either continuous ('cont') or binary ('bin')",
                                    "The estimator to use. See 'Estimators' tab for details.",
-                                   "The classification or regression model to use to estimate the main effects model.",
-                                   "The classification or regression model to use to estimate the propensity score model.",
+                                   "The value object returned by `Regressor()` specifying the outcome regression method.",
+                                   "The value object returned by `Regressor()` specifying the propsensity regression method.",
+                                   "The value object returned by `Regressor()` specifying the conformal score regression method.",
+                                   "The value object returned by `Regressor()` specifying the sampling score regression method.",
                                    "The number of randomizations for the Fisher randomization test.",
                                    "The number of bootstrap samples for computing standard errors.",
                                    "The conformal selective borrowing threshold.",
@@ -696,6 +817,86 @@ df <- data.frame("Input" = c("data.rct", "data.ec", "outcome.type", "method",
                                    "The number of cores to use. If 1, no parallelization is used."))
 kable(df, align = c("l", "c", "l")) |> kableExtra::kable_styling()
 ```
+
+## Conformal Procedure Control Options
+
+The conformal inference procedure in `intFRT` supports several control options 
+that govern how prediction intervals or sets are generated. This section 
+outlines the available settings and how they affect model training, prediction, 
+and score computation. These options should be passed as a list through input
+`cf.controls`.
+
+<br><br>
+
+### Conformal Type (`type`)
+
+The `type` setting determines the overall strategy used to combine the RCT and 
+EC datasets during score estimation. Available options include:
+
+* **`cv+`** (default):
+  Performs V-fold cross-validation using only the RCT data. For each fold, a 
+  model is trained on the training subset and predictions are generated for 
+  both the EC participants and the non-training RCT participants. The final 
+  conformal score is obtained by averaging predictions across all folds. 
+  The number of folds is controlled by the `cv.folds` parameter.
+
+* **`split`**:
+  Splits the RCT dataset into two parts: one for model training and one for 
+  prediction. The prediction set includes the held-out RCT participants and 
+  all EC participants. The proportion of RCT data used for training is 
+  controlled by `split.train` (default: 0.75).
+
+* **`full`**:
+  Each EC participant is iteratively combined with the entire RCT dataset to 
+  train a model, and the resulting prediction is retained. The final conformal 
+  score is the average prediction across all such iterations.
+
+* **`jackknife+`**:
+  Similar to `cv+`, but instead of specifying a fixed number of folds, it uses 
+  leave-one-out cross-validation. That is, each RCT participant is treated as 
+  its own fold.
+
+<br><br>
+
+### Additional Control Settings
+
+* **`cv.folds`**:
+  The number of cross-validation folds to use when `type = "cv+"`. Default is 10.
+
+* **`split.train`**:
+  The proportion of RCT participants used for training when `type = "split"`. Default is 0.75.
+
+* **`n.min`**:
+  Minimum number of control participants (`A = 0`) required in each outcome 
+  category (`Y = 1` and `Y = 0`) for binary outcomes. Helps ensure stability of 
+  the score estimation. Default is 3.
+
+<br><br>
+
+### Score Function (`score`)
+
+The `score` option controls how conformal scores are computed. All scoring 
+methods are paired with a user-supplied `cf.Regressor`, which defines the 
+regression or classification strategy used in the conformal prediction step. 
+The table below summarizes the available score functions, the outcome types 
+they support, and the corresponding requirements for `cf.Regressor`.
+
+| Score       | Outcome Type | Description                   | `cf.Regressor` Requirements                                             |
+| ----------- | ------------ | ----------------------------- | ----------------------------------------------------------------------- |
+| `'AR'`      | Any          | Absolute residuals (default)  | Any appropriate regression engine                                       |
+| `'localAR'` | Any          | Local absolute residuals      | Any appropriate regression engine                                       |
+| `'stdAR'`   | Any          | Standardized local residuals  | Any appropriate regression engine                                       |
+| `'CQR'`     | Any          | Conformal Quantile Regression | `type = "grf"` (requires `quantiles`) or `type = "rq"` (requires `tau`) |
+| `'NN'`      | Binary       | Nearest Neighbor              | `type = "NN"`; requires `k`                                             |
+| `'NNR'`     | Binary       | Nearest Neighbor Ratio        | `type = "NN"`; requires `k`                                             |
+| `'HPS'`     | Binary       | High Probability Score        | Any appropriate regression engine                                       |
+| `'APS'`     | Binary       | Adaptive Prediction Sets      | Any appropriate regression engine                                       |
+| `'RANK'`    | Binary       | Rank-based score              | Any appropriate regression engine                                       |
+| `'BCE'`     | Binary       | Binary Cross-Entropy          | Any appropriate regression engine                                       |
+| `'HL'`      | Binary       | Hinge Loss                    | Any appropriate regression engine                                       |
+| `'SHL'`     | Binary       | Squared Hinge Loss            | Any appropriate regression engine                                       |
+| `'MSE'`     | Binary       | Mean Squared Error            | Any appropriate regression engine                                       |
+| `'EL'`      | Binary       | Exponential Loss              | Any appropriate regression engine                                       |
 
 ### Output
 
@@ -713,7 +914,6 @@ df <- data.frame("Element" = c("n", "CfAIPW (or other method)", "CfAIPW+FRT", "g
 kable(df, escape = FALSE) |> 
   kableExtra::kable_styling(protect_latex = TRUE, bootstrap_options = c("striped", "bordered"))
 ```
-
 
 
 ## Examples {.tabset}
@@ -762,6 +962,11 @@ ada_g
 ```{r echo = FALSE, message = FALSE, results = "asis"}
 all_output <- character()
 
+print(attr(data_objects[[1L]]$Y, "name"))
+print(attr(data_objects[[1L]]$A, "name"))
+
+print(attr(data_objects[[2L]]$Y, "name"))
+print(attr(data_objects[[2L]]$A, "name"))
 withCallingHandlers(
   {
     out <- capture.output({

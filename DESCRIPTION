@@ -1,13 +1,17 @@
 Package: intFRTKe
 Title: Fisher Randomization Test and Conformal Selective Borrowing in Hybrid Controlled Trials
-Version: 0.1
+Version: 0.2
 Authors@R: c(
-    person("Ke", "Zhu", , "kezhu0828@gmail.com", role = c("aut", "cre"),
+    person("Ke", "Zhu", , "kezhu0828@gmail.com", role = c("aut"),
+           comment = c(ORCID = "0000-0001-8778-0086")),
+    person("Jiajun", "Liu", , "jiajun.liu@duke.edu", role = c("aut"),
            comment = c(ORCID = "0000-0001-8778-0086")),
     person("Shu", "Yang", role = "aut",
            comment = c(ORCID = "0000-0001-7703-707X")),
     person("Xiaofei", "Wang", role = "aut",
-           comment = c(ORCID = "0000-0001-7512-8445"))
+           comment = c(ORCID = "0000-0001-7512-8445")),
+    person("Shannon", "Holloway", , "shannon.t.holloway@gmail.com", role = c("aut", "cre"),
+           comment = c(ORCID = "0000-0001-8778-0086"))
   )
 Description: Provides tools for estimating and testing the average
     treatment effect (ATE) in hybrid controlled trials, which integrate
@@ -43,9 +47,11 @@ Suggests:
     randomForest,
     RANN
 Collate: 
+    'Regressor.R'
     'stopTests.R'
-    'fitWithCaret.R'
     'dataInput.R'
+    'fitWithCaret.R'
+    'fitWithRegressor.R'
     'cfScore.R'
     'conformalP.R'
     'utils.R'

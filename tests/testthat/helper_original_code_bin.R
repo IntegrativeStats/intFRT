@@ -1385,7 +1385,7 @@ ec_borrow_bin <- function(
           # })
         }})
       )[3] %>% unname
-      
+
       # warning for NA
       # if (nrow(out_frt) < n_fisher) {
       #   warning(paste0("nrow(out_frt) is ", nrow(out_frt), " for ",
@@ -1399,6 +1399,7 @@ ec_borrow_bin <- function(
       # prepare for p-value (five estimands)
       out_frt <- lapply(out_frt, "[[", "est") |> unlist()
       out_frt <- data.frame("est" = matrix(out_frt, ncol = 1))
+
       if (nrow(out) == 3){
         out_rep <- out[rep(seq_len(nrow(out)), times=nrow(out_frt)/3), ]
         out_frt$id <- rep(seq(1,3), times=nrow(out_frt)/3)
