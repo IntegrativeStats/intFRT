@@ -1,4 +1,3 @@
-library(purrr)
 data_rct$Y <- as.integer(data_rct$Y < stats::quantile(data_rct$Y, probs = 0.6))
 attr(data_rct$Y, "name") <- "Y"
 data_ec$Y <- as.integer(data_ec$Y < stats::quantile(data_ec$Y, probs = 0.6))

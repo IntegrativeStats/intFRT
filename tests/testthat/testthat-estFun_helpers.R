@@ -179,8 +179,9 @@ test_that("`.aipwACW()` returns expected results 2", {
             cf.regressor = cf.regressor,
             outcome.regressor = outcome.regressor)
   
+  S <- c(rep(1L, n), rep(0L, n_ec)) * (n + n_ec) / n
   expected <- list("tau.hat" = mean(d1 - d0),
-                   "sd.hat" = sqrt(sum((d1 - d0 - mean(d1 - d0))^2)) / (n + n_ec),
+                   "sd.hat" = sqrt(sum((d1 - d0 - S * mean(d1 - d0))^2)) / (n + n_ec),
                    "ess.sel" = max(0.0, attr(d0, "ESS") - sum(data_rct$A == 0L)))
   
   expect_equal(.aipwACW(data.rct = data_rct, data.ec = data_ec,

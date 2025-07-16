@@ -92,13 +92,12 @@
 
 .seOfInterest <- function(d1, d0, tau.hat, n.rct, n.ec) {
 
+  S <- c(rep(1.0, n.rct), rep(0.0, n.ec)) * (n.rct + n.ec) / n.rct
   if (length(tau.hat) == 1L) {
-    se_i <- d1 - d0
-    se <- sum({d1 - d0 - tau.hat}^2) |> sqrt()
+    se <- sum({d1 - d0 - S * tau.hat}^2) |> sqrt()
   } else {
     d1_hat <- mean(d1)
     d0_hat <- mean(d0)
-    S <- c(rep(1.0, n.rct), rep(0.0, n.ec)) * (n.rct + n.ec)/n.rct
 
     se_i <- cbind("RD" = d1 - d0 - S * tau.hat[1L],
                   "RR" = {d1 - d0 * tau.hat[2L]} / {d0_hat + 1e-12},

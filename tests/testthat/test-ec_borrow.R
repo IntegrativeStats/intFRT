@@ -265,18 +265,18 @@ test_that("compare original to new for non-conformal methods", {
 
 test_that("compare original to new for a CfAIPW with glm parsnip", {
   library(parsnip)
-  
-  glm_spec <- 
-    linear_reg() %>% 
+
+  glm_spec <-
+    linear_reg() %>%
     set_engine("glm", family = "gaussian")
   outcome.regressor <- Regressor("parsnip", glm_spec)
 
-  glm_spec_bin <- 
-    linear_reg() %>% 
+  glm_spec_bin <-
+    linear_reg() %>%
     set_engine("glm", family = "binomial")
   ps.regressor <- Regressor("parsnip", glm_spec_bin)
   ss.regressor <- Regressor("parsnip", glm_spec_bin)
-  
+
   for (score in c("AR", "localAR", "CQR")) {
     if (score == "CQR") cf.regressor <- Regressor("grf", list(quantiles = 0.05))
     if (score != "CQR") cf.regressor <- Regressor("parsnip", glm_spec)
@@ -296,7 +296,7 @@ test_that("compare original to new for a CfAIPW with glm parsnip", {
         small.n.adj = TRUE,
         seed = 684654
       ))
-    
+
     orig <- withr::with_seed(1234, ec_borrow_orig(
       Y = c(data_rct$Y, data_ec$Y),
       A = c(data_rct$A, data_ec$A),
@@ -322,7 +322,7 @@ test_that("compare original to new for a CfAIPW with glm parsnip", {
       sd_est = ifelse(score == "stdAR", "direct", "model"),
       seed = 684654
     ))
-    
+
     expect_equal(unname(new$CfAIPW$tau.hat), unname(orig$res$est[1L]))
     expect_equal(unname(new$CfAIPW$sd.hat), unname(orig$res$se[1L]))
     expect_equal(unname(new$CfAIPW$ci[1L]), unname(orig$res$ci_l[1L]))
@@ -330,7 +330,7 @@ test_that("compare original to new for a CfAIPW with glm parsnip", {
     expect_equal(unname(new$CfAIPW$p.value[2L]), unname(orig$res$p_value[1L]))
     expect_equal(unname(new$CfAIPW$n.sel), lengths(orig$out$id_sel)[1L])
     expect_equal(unname(new$CfAIPW$ess.sel), orig$out$ess_sel[1L])
-    
+
     expect_equal(unname(new$"CfAIPW+FRT"$p.value[2L]), orig$res$p_value[2L])
     expect_equal(unname(new$"CfAIPW+FRT"$est), matrix(orig$out_frt$est, nrow = 1L))
   }

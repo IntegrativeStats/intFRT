@@ -101,7 +101,7 @@
                        comp = FALSE, type = "response")
   
   prob_a1 <- fit_ps$predict(newdata = data_combined, type = "response")
-  
+
   fit_m1 <- .fitHelper(data.train = .subset(data_combined, data_combined$A == 1L), 
                        regressor = outcome.regressor, 
                        RHS = "mainName", 
@@ -131,9 +131,9 @@
 
   tau_hat <- .estOfInterest(d1, d0, data.rct$outcome.type)
   se_hat <-  .seOfInterest(d1, d0, tau_hat, n_rct, n_ec)
-  
+
   dof <- ifelse(small.n.adj, max(n_all - {fit_m0$dof + fit_m1$dof}, 1), n_all)
-  
+
   list("tau.hat" = tau_hat,
        "sd.hat" = se_hat / dof,
        "ess.sel" = max(0.0, attr(d0, "ESS") - n_rct_a0))
@@ -211,7 +211,7 @@
   se_hat <-  .seOfInterest(d1, d0, tau_hat, n_rct, 0L)
   
   dof <- ifelse(small.n.adj, max(n_rct - {fit_m0$dof + fit_m1$dof}, 1), n_rct)
-
+  
   list("tau.hat" = tau_hat,
        "sd.hat" = se_hat / dof)
 }

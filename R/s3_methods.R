@@ -83,7 +83,7 @@ plot.ecBorrow <- function(x, y, data.rct, data.ec,
     geom_ribbon(aes(.data[["score"]], ymin = .data[["pred025"]], ymax = .data[["pred975"]]),
                 fill = "grey80", alpha = 0.5) +
     geom_point(aes(.data[["score"]], .data[["Y"]], color = .data[["Type"]])) +
-    scale_color_manual(values = c("2" = "#5A5A5A", "0" = "#00ADFA", "1" = "#F8766D"),
+    scale_color_manual(values = c("2" = "#5A5A5A", "1" = "#00ADFA", "0" = "#F8766D"),
                        labels = c("2" = "RCT control", "0" = "EC (unselected)", "1" = "EC (selected)")) +
     xlab("Sampling Score") + ylab("Y") +
     theme_minimal()

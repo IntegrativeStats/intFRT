@@ -961,12 +961,6 @@ ada_g
 
 ```{r echo = FALSE, message = FALSE, results = "asis"}
 all_output <- character()
-
-print(attr(data_objects[[1L]]$Y, "name"))
-print(attr(data_objects[[1L]]$A, "name"))
-
-print(attr(data_objects[[2L]]$Y, "name"))
-print(attr(data_objects[[2L]]$A, "name"))
 withCallingHandlers(
   {
     out <- capture.output({

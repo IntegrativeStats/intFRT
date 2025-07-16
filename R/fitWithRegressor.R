@@ -98,8 +98,7 @@
 #'
 #' Fits the specified outcome regression model using the training data. 
 #'   Returns in-sample fitted values and a 
-#'   prediction function that applies the fitted model to new data using the 
-#'   same sieve basis and selection.
+#'   prediction function that applies the fitted model to new data.
 #'
 #' @noRd
 #' @param data.train A \code{dataInput} object to be used for model fitting. 

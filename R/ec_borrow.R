@@ -22,7 +22,7 @@
 #' @param ps.regressor A Regressor object. Defines the regression method
 #'   for propensity score regression steps.
 #' @param ss.regressor A Regressor object. Defines the regression method
-#'   for selection score regression steps. Defaults to value of ps.regressor.
+#'   for sample score regression steps. Defaults to value of ps.regressor.
 #' @param cf.regressor A Regressor object. Defines the regression method
 #'   for conformal procedure. Defaults to value of outcome.regressor.
 #' @param n.fisher Integer specifying the number of randomizations for the

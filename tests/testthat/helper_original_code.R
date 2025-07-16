@@ -44,7 +44,7 @@ compute_cw <- function(S, X) {
   w <- W.out$weights / n_ec
   X <- X[, -1L, drop = FALSE]
   Xscale <- WeightIt:::.make_closer_to_1(X)
-  Xtarget <- map(1:ncol(Xscale), function(j) {
+  Xtarget <- purrr::map(1:ncol(Xscale), function(j) {
     Xscale[,j] - colMeans(Xscale[S == 1, , drop=F])[j]
   }) %>% sapply(function(x) x)
   ww_init <- exp(-Xtarget[, tail(1:ncol(Xtarget), length(W.out$obj$`0`$par))] %*% W.out$obj$`0`$par)
@@ -79,12 +79,14 @@ rct_aipw <- function(dat, family, outcome_model, small_n_adj) {
     dat_rct,
     m1 + A / pA * (Y - m1) - m0 - (1 - A) / (1 - pA) * (Y - m0)
   )
+
   if (small_n_adj) {
     dof <- max(n_rct - ncol(dat$X) * 2, 1)
     se <- sqrt(sum((d - mean(d))^2) / dof^2)
   } else {
     se <- sqrt(sum((d - mean(d))^2) / n_rct^2)
   }
+
   tibble(
     est = mean(d),
     se = se
@@ -102,6 +104,7 @@ rct_ec_aipw_acw <- function(dat, family, outcome_model, max_r, small_n_adj, cw =
   m0 <- m10$m0
   
   pA <- n_rt / n_rct
+
   w1 <- with(
     dat,
     S * A / pA
@@ -145,10 +148,11 @@ rct_ec_aipw_acw <- function(dat, family, outcome_model, max_r, small_n_adj, cw =
       nx <- ncol(dat$X) + 1
     }
     dof <- max(n_all - nx * 2, 1)
-    se <- sqrt(sum((d - mean(d))^2) / dof^2)
+    se <- sqrt(sum((d - dat$S * (n_all) / n_rct * mean(d))^2) / dof^2)
   } else {
-    se <- sqrt(sum((d - mean(d))^2) / n_all^2)
+    se <- sqrt(sum((d - dat$S * (n_all) / n_rct * mean(d))^2) / n_all^2)
   }
+
   tibble(est, se, ess_sel = max(0, ESS(w0) - n_rc))
 }
 
@@ -203,7 +207,7 @@ conformal_p <- function(x, y, s, family, cf, cf_score, cf_model,
   }
   
   if (cf == "full") {
-    p_cf <- map_dbl(id_test, function(j) { # for every EC j
+    p_cf <- purrr::map_dbl(id_test, function(j) { # for every EC j
       id_train <- id_pred <- c(j, id_rc)
       dat_train <- dat_pred <- tibble(y = y[id_train], x = x[id_train, , drop = FALSE])
       if (cf_score == "AR") {
@@ -271,7 +275,7 @@ conformal_p <- function(x, y, s, family, cf, cf_score, cf_model,
     }
     score_test <- head(score_pred, length(id_test))
     score_cal <- tail(score_pred, length(id_cal))
-    p_cf <- map_dbl(score_test, function(score_test_j) {
+    p_cf <- purrr::map_dbl(score_test, function(score_test_j) {
       mean(c(score_cal >= score_test_j, 1))
     })
   } else if (cf == "cv+") {
@@ -279,7 +283,7 @@ conformal_p <- function(x, y, s, family, cf, cf_score, cf_model,
       id_rc,
       (rep(1:cv_fold, ceiling(length(id_rc) / cv_fold))[1:length(id_rc)]) %>% sample
     )
-    compare_all <- map(split_id_rc, function(id_cal) {
+    compare_all <- purrr::map(split_id_rc, function(id_cal) {
       id_train <- setdiff(id_rc, id_cal)
       dat_train <- tibble(y = y[id_train], x = x[id_train, , drop = FALSE])
       id_pred <- c(id_test, id_cal)
@@ -310,11 +314,11 @@ conformal_p <- function(x, y, s, family, cf, cf_score, cf_model,
       }
       score_test_k <- head(score_pred, length(id_test))
       score_cal_k <- tail(score_pred, length(id_cal))
-      map_dbl(score_test_k, function(score_test_l) {
+      purrr::map_dbl(score_test_k, function(score_test_l) {
         sum(score_cal_k >= score_test_l)
       })
     }) %>% sapply(function(x) x)
-    p_cf <- map_dbl(1:length(id_test), function(l) {
+    p_cf <- purrr::map_dbl(1:length(id_test), function(l) {
       (sum(compare_all[l,]) + 1) / (length(id_rc) + 1)
     })
   }
@@ -653,8 +657,6 @@ ec_borrow_orig <- function(
     if (!is.null(n_boot)) {
       runtime_boot <- system.time(withr::with_seed(seeds_steps[2L], {
         if (parallel) {
-          cat(paste0("parallel computing enabled with ", n_cores,
-                     " cores for bootstrap SE of ", method, "\n\n"))
           out_boot <- parallel::mclapply(1:n_boot, function(i) {
             dat_boot <- dat_origin %>%
               group_by(A, S) %>%
@@ -666,7 +668,7 @@ ec_borrow_orig <- function(
               NA
             })
           }, mc.cores = n_cores) %>%
-            map_dbl(~.)
+            purrr::map_dbl(~.)
         } else {
           seed_boot <- sample.int(.Machine$integer.max, size = 1L)
           
@@ -706,7 +708,7 @@ ec_borrow_orig <- function(
         ci_l = est - qnorm(1 - sig_level / 2) * se,
         ci_u = est + qnorm(1 - sig_level / 2) * se,
         p_value = (1 - pnorm(abs(est / se))) * 2,
-        n_sel = map_dbl(out$id_sel, length),
+        n_sel = purrr::map_dbl(out$id_sel, length),
         ess_sel = out$ess_sel,
         runtime = runtime + runtime_boot
       )
@@ -718,7 +720,7 @@ ec_borrow_orig <- function(
         ci_l = NA,
         ci_u = NA,
         p_value = NA,
-        n_sel = map_dbl(out$id_sel, length),
+        n_sel = purrr::map_dbl(out$id_sel, length),
         ess_sel = out$ess_sel,
         runtime = runtime
       )
@@ -731,7 +733,7 @@ ec_borrow_orig <- function(
       ci_l = est - qnorm(1 - sig_level / 2) * se,
       ci_u = est + qnorm(1 - sig_level / 2) * se,
       p_value = (1 - pnorm(abs(est / se))) * 2,
-      n_sel = map_dbl(out$id_sel, length),
+      n_sel = purrr::map_dbl(out$id_sel, length),
       ess_sel = out$ess_sel,
       runtime
     )
@@ -774,9 +776,9 @@ ec_borrow_orig <- function(
               NULL
             })
           }, mc.cores = n_cores) %>%
-            map_dfr(~.) %>%
+            purrr::map_dfr(~.) %>%
             mutate(
-              cond = floor(map_dbl(id_sel, length) / 10) == floor(res$n_sel / 10)
+              cond = floor(purrr::map_dbl(id_sel, length) / 10) == floor(res$n_sel / 10)
             )
         } else {
           seed_fisher <- sample.int(.Machine$integer.max, size = 1L)
@@ -851,7 +853,7 @@ compute_ada_gamma_orig <- function(Y, A, S, X,
     dat_ec <- tibble(Y, A, S, X) %>% filter(S == 0)
     n_rt1 <- floor(0.5 * sum(dat_rct$A == 1))
     n_rc1 <- floor(0.5 * sum(dat_rct$A == 0))
-    est_rep <- map(1:n_rep_gamma, ~ {
+    est_rep <- purrr::map(1:n_rep_gamma, ~ {
       fold1_id <- c(
         sample(which(dat_rct$A == 1), size = n_rt1),
         sample(which(dat_rct$A == 0), size = n_rc1)
@@ -869,15 +871,15 @@ compute_ada_gamma_orig <- function(Y, A, S, X,
       )$res$est[1]
       lst(est_csb, est_nb)
     })
-    var_hat <- map_dbl(est_rep, ~ {.$est_csb}) %>% var
-    bias2_hat <- mean(map_dbl(est_rep, ~ {.$est_csb - .$est_nb}), na.rm = T)^2
+    var_hat <- purrr::map_dbl(est_rep, ~ {.$est_csb}) %>% var
+    bias2_hat <- mean(purrr::map_dbl(est_rep, ~ {.$est_csb - .$est_nb}), na.rm = T)^2
     mse_hat <- var_hat + bias2_hat
     # output
     cat(paste0("For gamma_sel = ", g,
                ", MSE = ", mse_hat, "\n\n"))
     lst(mse_hat, var_hat, bias2_hat)
   }, mc.cores = n_cores)
-  gamma_grid[which.min(map_dbl(res_grid, measure))]
+  gamma_grid[which.min(purrr::map_dbl(res_grid, measure))]
 }
 
 
