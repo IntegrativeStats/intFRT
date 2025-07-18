@@ -21,7 +21,7 @@
   }
   
   if (default_list$score == "CQR") {
-    if (is.null(cf.regressor)) cf.regressor <- Regressor("grf", quantiles = 0.05)
+    if (is.null(cf.regressor)) cf.regressor <- Regressor("grf", list(quantiles = 0.05))
     if (!inherits(cf.regressor, "Regressor.RQ") && 
         !inherits(cf.regressor, "Regressor.GRF")) {
       stop("cf.regressor must be on of 'rq' or 'grf'", call. = FALSE)

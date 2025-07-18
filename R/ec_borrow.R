@@ -65,15 +65,11 @@
 #'         Require a regression `cf.Regressor`.}
 #'         \item{`"CQR"`}{Conformal quantile regression. Requires `cf.Regressor` 
 #'         of type `"rq"` (with `tau`) or `"grf"` (with `quantiles`).}
-#'         \item{Binary outcomes only:}{
-#'           \describe{
-#'             \item{`"NN"`, `"NNR"`}{Nearest-neighbor scores. Require 
-#'             `cf.Regressor(type = "NN")` with argument `k`.}
-#'             \item{`"HPS"`, `"APS"`, `"RANK"`, `"BCE"`, `"HL"`, 
+#'         \item{`"NN"`, `"NNR"`}{Nearest-neighbor scores. Require 
+#'             `cf.Regressor(type = "NN")` with argument `k`. Binary outcomes only.}
+#'         \item{`"HPS"`, `"APS"`, `"RANK"`, `"BCE"`, `"HL"`, 
 #'             `"SHL"`, `"MSE"`, `"EL"`}{Regression-based scores. 
-#'             Require an appropriate `cf.Regressor`.}
-#'           }
-#'         }
+#'             Require an appropriate `cf.Regressor`. Binary outcomes only.}
 #'       }
 #'     }
 #'   }
@@ -88,6 +84,7 @@
 #'   units used to compute the sandwich variance estimator. Default is `TRUE`.
 #' @param n.cores Integer specifying the number of cores to use for parallel
 #'   computing. Default is 1 indicating no parallelization.
+#' @param seed Optional integer.
 #'
 #' @return A list containing the following elements:
 #'    * `data.info`: A tibble containing main information about the original data:
@@ -114,16 +111,13 @@
 #' ("RD" = relative difference; "RR" = relative risk; and "OR" = odds ratio)
 #' 
 #' @examples
-#' # This example illustrates the use of the Fisher Randomization Test (FRT)
-#' # and different borrowing methods for hybrid controlled trials.
-#'
 #' data(intFRTToy)
 #' 
 #' data_obj <- dataInput(intFRTToy.rct, intFRTToy.ec,
 #'                       models = list(outcome = Y ~ A*X1,
 #'                                     ps = A ~ 1, 
 #'                                     ss = ~ X1, 
-#'                                     cf = ~ X1)
+#'                                     cf = ~ X1))
 #'
 #' # Perform Fisher Randomization Test with No Borrowing
 #' # FRT with 10 randomizations for illustration;
@@ -140,13 +134,13 @@
 #' result_csb <- ec_borrow(data.rct = data_obj[[1L]], data.ec = data_obj[[2L]], 
 #'                         outcome.type = "cont",
 #'                         method = "CfAIPW",
-#'                         gamma.sel = 0.6,
+#'                         gamma.select = 0.6,
 #'                         n.fisher = 10L)
 #' # View results
 #' print(result_csb)
 #'
+#' @importFrom stats reformulate
 #' @include boot_S3.R dataInput.R estFun_S3.R fisher_S3.R processDataInput.R stopTests.R
-#' @importFrom caret trainControl
 #' @export
 ec_borrow <- function(data.rct, data.ec, 
                       outcome.type = c("cont", "bin"),
@@ -176,8 +170,8 @@ ec_borrow <- function(data.rct, data.ec,
   method <- match.arg(method)
 
   stopifnot(
-    "`data.rct` must be provided" = !missing(data.rct) && .isDI(data.rct),
-    "`data.ec` must be provided" = !missing(data.ec) && .isDI(data.ec),
+    "`data.rct` must be provided" = !missing(data.rct) && .isDIOnEntry(data.rct),
+    "`data.ec` must be provided" = !missing(data.ec) && .isDIOnEntry(data.ec),
     "`outcome.regressor` must be a Regressor obj" = is.Regressor(outcome.regressor),
     "`ps.regressor` must be a Regressor obj" = is.Regressor(ps.regressor),
     "`ss.regressor` must be a Regressor obj" = is.Regressor(ss.regressor),
@@ -227,11 +221,11 @@ ec_borrow <- function(data.rct, data.ec,
     # update outcome models to use new common tx name
     form_as_character <- as.character(data.rct$models$outcome)
     form_as_character[3L] <- gsub(paste0("\\b", attr(data.rct$A, "name"), "\\b"), tx_name, form_as_character[3L])
-    data.rct$model$outcome <- reformula(form_as_character, response = form_as_character[2L])
+    data.rct$model$outcome <- stats::reformulate(form_as_character, response = form_as_character[2L])
     
     form_as_character <- as.character(data.ec$models$outcome)
     form_as_character[3L] <- gsub(paste0("\\b", attr(data.ec$A, "name"), "\\b"), tx_name, form_as_character[3L])
-    data.ec$model$outcome <- reformula(form_as_character, response = form_as_character[2L])
+    data.ec$model$outcome <- stats::reformulate(form_as_character, response = form_as_character[2L])
     
     attr(data.rct$A, "name") <- tx_name
     attr(data.ec$A, "name") <- tx_name

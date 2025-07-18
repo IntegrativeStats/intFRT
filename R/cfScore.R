@@ -48,32 +48,32 @@
 .calcScore.NNR <- function(score, Y, d1, d0, ...) {
   {Y * d1 / {d0 + 1e-8} + {1.0 - Y} * d0 / {d1 + 1e-8}} |> unname()
 }
-.calcScore.AR <- function(score, Y, Y.hat) abs(Y.hat - Y)
-.calcScore.HPS <- function(score, Y, Y.hat) {
+.calcScore.AR <- function(score, Y, Y.hat, ...) abs(Y.hat - Y)
+.calcScore.HPS <- function(score, Y, Y.hat, ...) {
   {{1.0 - Y.hat} * {2.0 * Y - 1} - Y} |> unname()
 }
-.calcScore.APS <- function(score, Y, Y.hat) {
+.calcScore.APS <- function(score, Y, Y.hat, ...) {
   {- {Y * ifelse(Y.hat >= 0.5, 1.0, Y.hat) +
       {1.0 - Y} * ifelse(Y.hat <= 0.5, 1.0, 1.0 - Y.hat)}} |> unname()
 }
-.calcScore.RANK <- function(score, Y, Y.hat) {
+.calcScore.RANK <- function(score, Y, Y.hat, ...) {
   {- {Y * {Y.hat > 0.5} + {1.0 - Y} * {Y.hat < 0.5}}} |> unname()
 }
-.calcScore.BCE <- function(score, Y, Y.hat) {
+.calcScore.BCE <- function(score, Y, Y.hat, ...) {
   - {Y * log(Y.hat) + (1.0 - Y) * log(1.0 - Y.hat)}
 }
-.calcScore.HL <- function(score, Y, Y.hat) {
+.calcScore.HL <- function(score, Y, Y.hat, ...) {
   pmax(0.0, 1.0 - Y * log(Y.hat / (1.0 - Y.hat)) + 
          (1.0 - Y) * log(Y.hat / (1.0 - Y.hat)))
 }
-.calcScore.SHL <- function(score, Y, Y.hat) {
+.calcScore.SHL <- function(score, Y, Y.hat, ...) {
   {pmax(0.0, 1.0 - Y * log(Y.hat / (1.0 - Y.hat)) + 
           (1.0 - Y) * log(Y.hat / (1.0 - Y.hat)))}^2
 }
-.calcScore.MSE <- function(score, Y, Y.hat) {
+.calcScore.MSE <- function(score, Y, Y.hat, ...) {
   {Y - Y.hat}^2
 }
-.calcScore.EL <- function(score, Y, Y.hat) {
+.calcScore.EL <- function(score, Y, Y.hat, ...) {
   exp(-{Y - {1.0 - Y}} * log(Y.hat / {1.0 - Y.hat}))
 }
 
@@ -238,7 +238,8 @@
 #' @param ... Ignored.
 #' @returns A list with elements \code{Y.hat} and \code{sd.hat}.
 #'
-#' @include dataInput.R fitWithCaret.R stopTests.R
+#' @import stats
+#' @include dataInput.R fitWithRegressor.R Regressor.R stopTests.R
 #' @keywords internal
 .cfMeanSD <- function(train, test, cf.regressor, ...) {
   
@@ -265,9 +266,9 @@
     
     # check if current spec has an engine that supports `family`
     if ("family" %in% names(spec$eng_args)) {
-      spec <- set_engine(spec, engine = spec$engine, family = gaussian(link = "log"))
+      spec <- parsnip::set_engine(spec, engine = spec$engine, family = gaussian(link = "log"))
       cf.regressor$model_spec <- spec
-    } else if (!.cfScore.env$warned) {
+    } else {
       .warn_once("no family", "
                  Regressor may not support family=gaussian(link='log'); ensure this is valid for the model backend.")
     }

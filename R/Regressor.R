@@ -160,6 +160,7 @@ fit.Regressor.GRF <- function(regressor, formula, data, ...) {
 }
 
 #' @noRd
+#' @importFrom stats predict
 #' @keywords internal
 predict.Regressor.GRF = function(object, newdata, type = "response", ...) {
   if (is.null(object$fit)) stop("regressor has not yet been fit")
@@ -172,6 +173,7 @@ predict.Regressor.GRF = function(object, newdata, type = "response", ...) {
 }
 
 #' @noRd
+#' @importFrom stats coef
 #' @keywords internal
 coef.Regressor.GRF = function(object, ...) {
   if (is.null(object$fit)) stop("regressor has not yet been fit")
@@ -230,6 +232,7 @@ predict.Regressor.NN <- function(object, newdata, type = "response", ...) {
 }
 
 #' @noRd
+#' @importFrom stats setNames
 #' @keywords internal
 coef.Regressor.NN = function(object, ...) {
   if (is.null(object$fit)) stop("regressor has not yet been fit")
@@ -331,9 +334,8 @@ coef.Regressor.parsnip = function(object, ...) {
 #'     \item{For `"grf"`:}{Passed to `grf::quantile_forest()`.}
 #'     \item{For `"rq"`:}{Passed to `quantreg::rq()`.}
 #'     \item{For `"NN"`:}{Passed to `RANN::nn2()`.}
-#'     \item{For `"parsnip"`:}{Must contain a single element `model_spec`, which is a model 
-#'       specification created via the \pkg{parsnip} package (e.g., from 
-#'       `logistic_reg() \%>\% set_engine("glm")`).}
+#'     \item{For `"parsnip"`:}{Must contain a single element `model_spec` 
+#'       (See example.)}
 #'   }
 #'
 #' @return An object of class `"Regressor"` that implements:
@@ -346,9 +348,6 @@ coef.Regressor.parsnip = function(object, ...) {
 #' @examples
 #' # Logistic regression with glm
 #' glm_reg <- Regressor("glm", args = list(family = binomial()))
-#'
-#' # Cox model
-#' cox_reg <- Regressor("coxph")
 #'
 #' # Parsnip model
 #' if (requireNamespace("parsnip", quietly = TRUE)) {
@@ -363,7 +362,6 @@ Regressor <- function(type = c("glm", "lm", "rq", "grf", "NN", "parsnip"), args 
   switch(type,
          "glm" = RegressorGLM(args),
          "lm" = RegressorLM(args),
-         "coxph" = RegressorCoxPH(args),
          "rq" = RegressorRQ(args),
          "grf" = RegressorGRF(args),
          "NN" = RegressorNN(args),

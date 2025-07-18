@@ -122,7 +122,7 @@
   
   regressor <- .fitDataInputWithRegressor(data.train = data.train, 
                                           regressor = regressor,
-                                          LHS = LHS, RHS = RHS)
+                                          LHS = LHS, RHS = RHS, comp = comp)
 
   pred <- .predictOnDataInputWithRegressor(regressor, 
                                            newdata = data.train, 

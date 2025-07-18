@@ -7,6 +7,7 @@
 #' @param ... Ignored.
 #' @import quantreg
 #' @import ggplot2
+#' @importFrom stats reformulate
 #' @export
 plot.ecBorrow <- function(x, y, data.rct, data.ec, 
                           cf.regressor = Regressor("grf", list("quantiles" = 0.05)), ...) {
@@ -47,11 +48,11 @@ plot.ecBorrow <- function(x, y, data.rct, data.ec,
     # update outcome models to use new common tx name
     form_as_character <- as.character(data.rct$models$outcome)
     form_as_character[3L] <- gsub(paste0("\\b", attr(data.rct$A, "name"), "\\b"), tx_name, form_as_character[3L])
-    data.rct$model$outcome <- reformula(form_as_character, response = form_as_character[2L])
+    data.rct$model$outcome <- reformulate(form_as_character, response = form_as_character[2L])
     
     form_as_character <- as.character(data.ec$models$outcome)
     form_as_character[3L] <- gsub(paste0("\\b", attr(data.ec$A, "name"), "\\b"), tx_name, form_as_character[3L])
-    data.ec$model$outcome <- reformula(form_as_character, response = form_as_character[2L])
+    data.ec$model$outcome <- reformulate(form_as_character, response = form_as_character[2L])
     
     attr(data.rct$A, "name") <- tx_name
     attr(data.ec$A, "name") <- tx_name
@@ -98,7 +99,9 @@ plot.ecBorrow <- function(x, y, data.rct, data.ec,
 print.ecBorrow <- function(x, ...) {
   method <- attr(x, "method")
   if (is.vector(x[[method]]$p.value)) x[[method]]$p.value <- matrix(x[[method]]$p.value, nrow = 1L)
+
   res_tibble <- tibble(
+    tau = names(x[[method]]$tau.hat),
     tau.hat = x[[method]]$tau.hat,
     sd.hat = x[[method]]$sd.hat,
     ci.lower = if(is.vector(x[[method]]$ci)) { x[[method]]$ci[1L] } else { x[[method]]$ci[, 1L] },

@@ -98,10 +98,11 @@
     cluster = parallel::makeCluster(n.cores, type = "PSOCK")
     doParallel::registerDoParallel(cl = cluster)
     on.exit(parallel::stopCluster(cluster))
+  } else {
+    foreach::registerDoSEQ()
   }
 
   message("Running bootstrap")
-  #progressr::handlers(global = TRUE)
 
   if (is.null(seed)) seed <- sample.int(.Machine$integer.max, size = 1L)
 
@@ -117,25 +118,27 @@
       ec_a0 <- sample(seq_len(nrow(data.ec$X)), replace = TRUE)
       data_ec <- .subset(data.ec, ec_a0)
       
-      tryCatch(estFun(data.rct = data_rct, data.ec = data_ec, ...)$tau.hat,
-               error = function(e) NA_real_)
+      tryCatch(intFRT:::estFun(data.rct = data_rct, data.ec = data_ec, ...)$tau.hat,
+               error = function(e) {stop(e$message); NA_real_})
     })
   }
     
-  i <- NULL
   progressr::with_progress({
-    prog_bar <- progressr::progressor(along = seq_len(n.boot))
-    out_boot <- foreach::foreach(
-      i = seq_len(n.boot), .combine = rbind) %dopar% {
-        prog_bar()
-        worker_fun(i, data.rct, data.ec, est.result, seeds[i], ...)
-      }
+    p <- progressr::progressor(along = seq_len(n.boot))
+    
+    out_boot <- foreach::foreach(iBoot = seq_len(n.boot), .combine = cbind) %do% {
+      result <- worker_fun(iBoot, data.rct, data.ec, est.result, seeds[iBoot], ...)
+      p()
+      result
+    }
   })
-
+  
   if (n.cores > 1L) foreach::registerDoSEQ()
 
-  est.result$sd.hat <- apply(out_boot, 2L, stats::sd, na.rm = TRUE)
-  
+  if (!is.matrix(out_boot)) out_boot <- matrix(out_boot, ncol = 1L)
+
+  est.result$sd.hat <- apply(out_boot, 1L, stats::sd, na.rm = TRUE)
+
   if (any(is.na(out_boot))) {
     warning(paste0("There are ", sum(is.na(out_boot)),
                    " NA results in bootstrap for ", class(data.rct)[1L]))

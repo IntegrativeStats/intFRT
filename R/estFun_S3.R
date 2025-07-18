@@ -128,7 +128,8 @@ estFun.BorrowNaive <- function(data.rct, data.ec, ...) {
 #'
 #' @param data.rct A list object of class dataInput.
 #' @param data.ec A list object of class dataInput.
-#' @param ... Additional arguments passed to .fitWithCaret_1model()
+#' @param outcome.regressor A Regressor object.
+#' @param ... Ignored
 #' 
 #' @returns A list containing
 #' \item{tau.hat}{A scalar numeric. The estimated treatment effect.}
@@ -136,7 +137,7 @@ estFun.BorrowNaive <- function(data.rct, data.ec, ...) {
 #' \item{id.sel}{An integer vector. The row numbers of the selected samples.}
 #'   
 #' @importFrom utils head
-#' @include dataInput.R fitWithCaret.R
+#' @include dataInput.R fitWithRegressor.R Regressor.R
 #' @keywords internal
 estFun.BorrowOM <- function(data.rct, data.ec, outcome.regressor, ...) {
   
@@ -256,7 +257,7 @@ estFun.ConformalBorrowAIPW <-
   run_conformal <- TRUE
   if (data.rct$outcome.type == "bin") {
     if (!{"n.min" %in% names(cf.control)}) 
-      stop("cf.control mal-formed; contact developer", call. = FALLSE)
+      stop("cf.control mal-formed; contact developer", call. = FALSE)
     
     if ({sum(data.rct$A == 0L & data.rct$Y == 1L) < cf.control$n.min} ||
         {sum(data.rct$A == 0L & data.rct$Y == 0L) < cf.control$n.min}) {

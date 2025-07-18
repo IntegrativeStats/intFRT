@@ -9,11 +9,10 @@ output:
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE, comment = NA, cache = TRUE)
-library(intFRTKe)
-print(packageVersion("intFRTKe"))
-
+library(intFRT)
 library(knitr)
 library(dplyr)
+library(kableExtra)
 ```
 
 # {.tabset}
@@ -29,7 +28,8 @@ historical studies or large observational data, can improve statistical
 efficiency. However, non-randomized ECs can introduce biases and inflate 
 the type I error rate, especially when the RCT sample size is small. 
 
-To address this, {cite} introduced a Fisher randomization test (FRT) that 
+To address this, [Zhu, Yang, and Wang (2025)](https://arxiv.org/abs/2410.11713) 
+introduced a Fisher randomization test (FRT) that 
 combines data from the RCT and EC into a more efficient test statistic. The 
 FRT maintains control over the type I error rate, even when the EC data may be 
 biased or confounded. However, borrowing heavily from biased ECs can reduce the 
@@ -45,6 +45,18 @@ efficiency gains with protection against bias.
 The package also includes an adaptive procedure for selecting the borrowing 
 threshold, designed to minimize estimation error and improve power.
 
+<br>
+
+<small>Zhu, K., Yang, S., and Wang, X. (2025). Enhancing Statistical Validity 
+and Power in Hybrid Controlled Trials: A Randomization Inference Approach with 
+Conformal Selective Borrowing. arXiv:2410.11713</small>
+
+<small>Liu, J., Zhu, K., Yang, S., and Wang, X. (2025). Robust Estimation and
+Inference in Hybrid Controlled Trials for Binary Outcomes: A Case Study on
+Non-Small Cell Lung Cancer. arXiv:2505.00217</small>
+
+## Framework
+
 ### Causal Inference Framework for Hybrid Controlled Trials (HCT)
 
 In the following sections, we formalize the causal inference framework used for 
@@ -55,21 +67,36 @@ structure, and outline the key assumptions required for identification.
 
 ##### Estimand
 
-The quantity of interest is the average treatment effect in the RCT population,
-defined in the potential outcomes framework as
-$$
-\tau = \mathbb{E}\{Y(1) - Y(0) \mid S = 1\},
-$$
-where $Y(1)$ and $Y(0)$ are the potential outcomes under treatment and control, 
-respectively, and $S = 1$ denotes belonging to the RCT population. Since  
-$$
-\tau = \theta_1 - \theta_0,
-$$
-where  
+The quantity of interest is a treatment effect in the randomized population, 
+defined in the potential outcomes framework. Let
+
 $$
 \theta_a = \mathbb{E}\{Y(a) \mid S = 1\}, \quad a = 0, 1,
 $$
-we focus on estimating each $\theta_a$, then plug in to estimate $\tau$. This framework also allows for estimating more general contrasts beyond the difference between $\theta_1$ and $\theta_0$, though we focus on $\tau$ here for simplicity.
+
+where $Y(a)$ is the potential outcome under treatment $a \in \{0,1\}$, 
+and $S = 1$ indicates membership in the RCT population. The choice of 
+contrast between $\theta_1$ and $\theta_0$ depends on the type of outcome:
+
+- For **continuous** outcomes, we define the average treatment effect (ATE) as
+
+$$
+\tau = \theta_1 - \theta_0.
+$$
+
+- For **binary** outcomes $Y \in \{0, 1\}$, several contrasts are commonly used:
+
+  - **Risk Difference (RD)**: \( \tau_{\mathrm{RD}} = \theta_1 - \theta_0 \)
+  - **Risk Ratio (RR)**: \( \tau_{\mathrm{RR}} = \theta_1 / \theta_0 \)
+  - **Odds Ratio (OR)**: 
+$$
+\tau_{\mathrm{OR}} = 
+\frac{\theta_1 / (1 - \theta_1)}{\theta_0 / (1 - \theta_0)}
+$$
+
+In all cases, we focus on estimating $\theta_1$ and $\theta_0$, 
+then apply the relevant contrast to obtain the treatment effect.
+
   
 ##### Data
 
@@ -120,39 +147,41 @@ efficiency, but the assumption is relaxed by Conformal Selective Borrowing
 
 ## Estimators
 
-To provide context for the core estimator implemented in this package, we begin with a set of benchmark methods. These include
+To provide context for the core estimator implemented in this package, we begin 
+with a set of benchmark methods. These include
 estimators that use only the RCT data and others that incorporate external 
 controls (ECs) with varying levels of adjustment. Although some offer gains in 
-precision, they may also introduce bias or instability—issues addressed by the 
+precision, they may also introduce bias or instability, issues addressed by the 
 conformal selective borrowing (CSB) method described later.
 
-The table below provides a high-level overview of the estimators covered in this section, including whether they borrow from external controls, adjust for covariates, or offer double robustness. Each method is described in detail below. Readers primarily interested in applying the methods may skip to the Examples tab.
+The table below provides a high-level overview of the estimators covered in this 
+section, including whether they borrow from external controls, adjust for 
+covariates, or offer double robustness. Each method is described in detail below. 
+Readers primarily interested in applying the methods may skip to the Package tab.
 
 ```{r estimator-summary-colored, echo=FALSE, results='asis', message=FALSE, warning=FALSE}
-library(kableExtra)
-
 df <- data.frame(
-  Method = c(
+  "Method" = c(
     "NbUnadj", "NbCovAdj", "Naive", "OM", "IPW",
     "sIPW", "CW", "AIPW", "ACW", "CfAIPW", "CfACW"
   ),
-  Uses.EC = c(
+  "Uses EC" = c(
     "No", "No", "Yes", "Yes", "Yes",
     "Yes", "Yes", "Yes", "Yes", "Yes (selective)", "Yes (selective)"
   ),
-  Adjusts.Covariates = c(
+  "Adjusts Covariates" = c(
     "No", "Yes", "No", "Yes", "Yes",
     "Yes", "Yes", "Yes", "Yes", "Yes", "Yes"
   ),
-  Doubly.Robust = c(
+  "Doubly Robust" = c(
     "No", "Yes", "No", "No", "No",
     "No", "No", "Yes", "Yes", "Yes", "Yes"
   ),
-  Bias.Risk = c(
+  "Bias Risk" = c(
     "Low", "Low", "High", "Medium", "Medium–High",
     "Medium", "Medium", "Low–Medium", "Low–Medium", "Low", "Low"
   ),
-  stringsAsFactors = FALSE
+  stringsAsFactors = FALSE, check.names = FALSE
 )
 
 colorize_cell <- function(x) {
@@ -165,9 +194,9 @@ colorize_cell <- function(x) {
   }
 }
 
-df$Uses.EC <- sapply(df$Uses.EC, colorize_cell)
-df$Adjusts.Covariates <- sapply(df$Adjusts.Covariates, colorize_cell)
-df$Doubly.Robust <- sapply(df$Doubly.Robust, colorize_cell)
+df$"Uses EC" <- sapply(df$"Uses EC", colorize_cell)
+df$"Adjusts Covariates" <- sapply(df$"Adjusts Covariates", colorize_cell)
+df$"Doubly Robust" <- sapply(df$"Doubly Robust", colorize_cell)
 
 kable(df, "html", escape = FALSE,
       caption = "Summary of Estimators Included in the Package",
@@ -427,14 +456,18 @@ $$
 
 <br><br>
 
-## Data
+## Package {.tabset}
+
+### Data
 
 The package includes a toy data set, `intFRTToy`, to illustrate key functions
 and estimator behavior.
 
 ```{r load_data}
-data("intFRTToy", package = "intFRTKe")
+data("intFRTToy", package = "intFRT")
 ```
+
+<br>
 
 Loading the dataset creates two `data.frame` objects in the environment:
 
@@ -475,7 +508,7 @@ For each $i = 1, \dots, n$:
 
 1. **Generate Covariates**  
    - $X_1 \sim \mathcal{U}(0,1)$  
-   - $X_2 \sim \atmcal{U}(0,1)$  
+   - $X_2 \sim \mathcal{U}(0,1)$  
 
 2. **Generate Potential Outcomes**  
    - $Y(1) = 1 + 2 X_1 + 0.1 X_2 + \varepsilon, \quad \varepsilon \sim \mathcal{N}(0,1)$ 
@@ -504,120 +537,137 @@ View(intFRT:::.generateToyData)
 
 <br><br>
 
-## `dataInput()` {.tabset}
+### `dataInput()` {.tabset}
 
-The estimators implemented in `intFRT` often require multiple model 
-specifications. To streamline input formatting, the package provides a 
-preprocessing utility, `dataInput()`. While users are encouraged to use this 
-function to prepare input for `ec_borrow()`, equivalent objects can also be 
-constructed manually. See the Value Object tab for the required structure.
+The intFRT package supports a variety of estimators that rely on model-based adjustments, including outcome modeling, propensity score adjustment, and sampling/conformal score modeling. To streamline input preparation, the dataInput() function provides a unified interface for specifying the analysis data and associated model formulas.
+
+This interface ensures consistent internal representation of models and 
+covariates, and allows users to specify as much or as little as needed; the 
+estimator will handle defaults gracefully.
 
 <br><br>
 
-### Usage Structure
+#### Purpose
 
-The function call follows the structure
+The `dataInput()` function serves as a standardized preprocessor for input data 
+and model specifications. It:
+
+- Accepts one or more data frames (e.g., RCT, EC) containing observed data
+- Applies user-supplied model formulas to extract relevant variables
+- Constructs design matrices for downstream estimators
+- Tracks which variables are used for each model component
+- This standardization improves robustness, reduces boilerplate, and 
+  facilitates estimator compatibility.
+
+<br><br>
+
+#### Construction
+
 ```{r eval = FALSE}
-dataInput(..., outcome.model, ps.model, ss.model = NULL, cf.model = NULL)
+dataInput(..., models = list())
 ```
-where the table below describes each input to `dataInput()`:
+- **...**: One or more data.frames (e.g., RCT, EC) containing the variables required for modeling
+- **models**: A named list of model formulas. Each formula defines one modeling component (see below).
+
+<br><br>
+
+The table below outlines each recognized component of the models list:
 
 ```{r echo = FALSE}
-df <- data.frame("Input" = c("...", "outcome.model", "ps.model", "ss.model", "cf.model"),
-                 "Type" = c("data.frame", "formula", "formula", "formula", "formula"),
-                 "Structure" = c("", "LHS ~ RHS", "LHS ~ RHS", "~ RHS", "~ RHS"),
-                 "Description" = c("One or more data.frames",
-                                   "The outcome model.",
-                                   "The propensity score model.",
-                                   "The sampling score model.",
-                                   "The conformal score model."))
-kable(df, align = c("l", "c", "c", "l"))
+df <- data.frame(
+  "Name" = c("outcome", "ps", "ss", "cf"),
+  "Type" = "formula",
+  "Structure" = c("LHS ~ RHS", "LHS ~ RHS", "~ RHS", "~ RHS"),
+  "Description" = c("Outcome model (e.g., `Y ~ X1 + X2`).",
+                    "Propensity score model (e.g., `A ~ X1 + X2`).",
+                    "Sampling score model (e.g., `~ X1 + X2`).",
+                    "Conformal score model (e.g., `~ X1 + X2`)."),
+  "Required for Estimators" = c("All", "All", '"IPW", "sIPW", "CW", "AIPW", "ACW", "CfAIPW", "CfACW"', '"CfAIPW", "CfACW"'),
+  check.names = FALSE
+)
+kableExtra::kable(df, "html", escape = FALSE) |>
+  kableExtra::kable_styling(full_width = FALSE) |>
+  kableExtra::column_spec(4, width = "20em") |>
+  kableExtra::column_spec(5, width = "22em")
 ```
-
-### Example 
-
-To illustrate, we will postulate the following models in the context of our
-toy datasets.
-
-- Outcome: $\mu = \beta_0 + \beta_1 X_1 + \beta_2 X_2$
-- Propensity Score: $e(X) = \gamma_0$
-- Sampling Score: $\pi(X) = \eta_0 + \eta_1 X_2$
-- Conformal Score: $f = \theta_0 + \theta_1 X_1 + \theta_2 X_2$
-
-To transform our datasets and models into the format required by the analysis tool, `ec_borrow()`,
-we call `dataInput()` as follows:
-
-```{r}
-data_objects <- dataInput(RCT = intFRTToy.rct, 
-                          EC = intFRTToy.ec, 
-                          models = list(outcome = Y ~ X1 + X2,
-                                        ps = A ~ 1,
-                                        ss = ~ X2,
-                                        cf = ~ X1 + X2))
-```
-
-<div style="background:#fffbe6; padding:10px; margin:; border: 1px solid #ddd;"">
-
-**Note:** Warnings generated during `dataInput()` indicate that the provided 
-outcome model does not include a treatment term. The function automatically 
-augments such models with a minimal treatment effect term for internal 
-consistency. This augmentation supports compatibility across packages but 
-does not affect the estimators implemented in `intFRT`, which use only the 
-main effects component of the outcome model.
-
-</div>
 <br><br>
 
-### Value Object
+#### Example Usage
 
-The output of dataInput() is a named list with one element per data source 
-(RCT and EC). Each element contains both the transformed data and the associated model inputs.
+Suppose we define the following models based on our toy dataset:
+
+- Outcome model: $\mu = \beta_0 + \beta_1 X_1 + \beta_2 X_2$
+- Propensity score: $e(X) = \gamma_0$
+- Sampling score: $\pi(X) = \eta_0 + \eta_1 X_2$
+- Conformal score: $f = \theta_0 + \theta_1 X_1 + \theta_2 X_2$
+
+<br><br>
+
+To prepare data for `ec_borrow()`, we construct:
 
 ```{r}
-class(data_objects)
-length(data_objects)
+data_objects <- dataInput(
+  RCT = intFRTToy.rct, 
+  EC = intFRTToy.ec, 
+  models = list(
+    outcome = Y ~ X1 + X2,
+    ps      = A ~ 1,
+    ss      = ~ X2,
+    cf      = ~ X1 + X2
+  )
+)
+```
+<div style="background:#fffbe6; padding:10px; margin:; border: 1px solid #ddd;""> 
+<strong>Note:</strong> If the outcome model does not include a treatment term, 
+<code>dataInput()</code> will augment it internally with a minimal contrast term. 
+This ensures consistency for packages that require treatment-aware regression, 
+but does not affect the estimators implemented in <code>intFRT</code>, 
+which use only the main effects component. </div>
+
+<br><br>
+
+#### Value Object
+
+The return value of `dataInput()` is a named list with one element per input 
+data source (e.g., RCT, EC). Each element is an object of class `"dataInput"` 
+with the following components:
+
+```{r}
 names(data_objects)
-```
-
-<br><br>
-
-The `RCT` element is a `dataInput` object (an S3 class extending a list) with the following named elements: `r paste(names(data_objects[[1L]]), collapse = ", ")`
-
-```{r}
 class(data_objects$RCT)
-names(data_objects$RCT)
 ```
 
 ```{r echo = FALSE}
 df <- data.frame(
-  "Element" = c("Y", "A", "X", "mainName", "contName", "psName", "ssName", "cfName", "complement"),
+  "Element" = c("Y", "A", "X", 
+                "models", "all.model", 
+                "mainName", "contName", "complement", "psName", "ssName", "cfName"),
   "Type" = c("numeric vector", "numeric vector", "matrix", 
-             "vector", "vector", "vector", "vector", "vector",
-             "logical"),
-  "Description" = c("The outcome of interest.",
-                    "The treatment variable.",
-                    "The design matrix.",
-                    "The columns of `X` used in the main effects component of the outcome model. $^{\\dagger}$",
-                    "The columns of `X` used in the contrasts component of the outcome model. $^{\\dagger}$",
-                    "The columns of `X` used in the propensity score model. $^{\\dagger}$",
-                    "The columns of `X` used in the sampling score model. $^{\\dagger}$",
-                    "The columns of `X` used in the conformal score model. $^{\\dagger}$",
-                    "TRUE if outcome.model used the complement of the treatment variable. $^{\\ddagger}$")
+             "list", "formula",
+             "character vector", "character vector", "logical", 
+             "character vector", "character vector", "character vector"),
+  "Description" = c("The outcome variable.",
+                    "The treatment indicator.",
+                    "The design matrix (covariates).",
+                    "A list of model formulas supplied by the user.",
+                    "The complete formula used to construct `X`.",
+                    "Variable names used in the outcome main effects.",
+                    "Variable names used in the treatment contrast term.",
+                    "TRUE if outcome model uses I(1 - A) instead of A.",
+                    "Variables used in the propensity score model.",
+                    "Variables used in the sampling score model.",
+                    "Variables used in the conformal score model.")
 )
 kable(df) |> kableExtra::kable_styling() |>
-  kableExtra::add_footnote(notation = "none", " $^{\\\\dagger}$ If intercept only, takes value 1;  $^{\\\\ddagger}$ outcome.model used I(1-A) (see Section Advanced)")
+  kableExtra::add_footnote(notation = "none", "† If intercept-only, value is '1'.")
 ```
+Each estimator uses the dataInput object to extract the appropriate variables for modeling.
 
 <br><br>
 
-The `EC` element has the same structure, but contains data from the external control group.
+### `Regressor()` {.tabset}
 
-<br><br>
-
-
-## `Regressor()` {.tabset}
-
-Several estimation routines in `intFRT` require regression steps—for example, 
+Several estimation routines in `intFRT` require regression steps, for example, 
 to model the outcome, the propensity score, or auxiliary quantities such as 
 sampling or conformal scores. To support flexible regression specification 
 across these settings, `intFRT` provides a unified regression wrapper 
@@ -629,7 +679,7 @@ Regressors are passed **directly to the estimators**.
 
 <br><br>
 
-### Purpose
+#### Purpose
 
 The `Regressor` object ensures that each estimator receives:
 
@@ -641,9 +691,13 @@ This standardization allows users to switch between regression engines
 (e.g., `glm`, `grf`, `parsnip`, etc.) without modifying downstream 
 estimator logic.
 
+Regressors are not required for basic use. If omitted, the package will 
+select a default engine (usually `glm`) based on the outcome type and 
+specified estimator. 
+
 <br><br>
 
-### Construction
+#### Construction
 
 To create a regression object, call:
 
@@ -681,7 +735,7 @@ kable(df, col.names = c("Type", "Engine", "Input via args"))
 
 <br><br>
 
-### Example Usage
+#### Example Usage
 
 ```{r}
 # binary outcome using 'stats::glm'
@@ -698,7 +752,7 @@ psnip_reg <- Regressor("parsnip", args = list(model_spec = spec))
 
 <br><br>
 
-### Value Object
+#### Value Object
 
 All regressors inherit from the class `"Regressor"`. 
 
@@ -708,30 +762,14 @@ class(glm_reg)         # "Regressor.GLM" "Regressor"
 
 <br><br>
 
-### Integration
 
-Regressors are not required for basic use. If omitted, the estimator will 
-select a default engine (usually `glm`) based on the outcome type. To override 
-the default behavior, supply a custom `Regressor()` object directly to the estimator:
-
-```{r eval = FALSE}
-est <- est_AIPW(data.rct, data.ec,
-                outcome.model = Y ~ X1 + X2,
-                ps.model = A ~ 1,
-                reg.outcome = Regressor("glm", args = list(family = binomial())),
-                reg.ps = Regressor("parsnip", args = list(model_spec = my_spec)))
-```
-
-<br><br>
-
-
-## `compute_ada_gamma()` 
+### `compute_ada_gamma()` 
 
 `compute_ada_gamma()` estimates the optimal CSB threshold $\gamma$ by 
 minimizing the empirical mean squared error (MSE) of the treatment effect estimator,
 using resampling across a specified grid of $\gamma$ values.
 
-### Usage Structure
+#### Usage Structure
 
 ```{r eval = FALSE}
 compute_ada_gamma(data.rct, data.ec,
@@ -745,29 +783,37 @@ compute_ada_gamma(data.rct, data.ec,
 The arguments to `compute_ada_gamma()` are described below:
 ```{r echo = FALSE}
 df <- data.frame("Input" = c("data.rct", "data.ec", "outcome.type", "gamma.grid", 
-                             "n.rep.gamma", "n.cores"),
-                 "Type" = c("dataInput", "dataInput", "character", "numeric vector", "integer", "integer"),
+                             "n.rep.gamma", "n.cores", "..."),
+                 "Type" = c("dataInput", "dataInput", "character", "numeric vector", "integer", "integer", ""),
                  "Description" = c("The value object returned by `dataInput()` detailing the data and models for the RCT data set.",
                                    "The value object returned by `dataInput()` detailing the data and models for the EC data set.",
                                    "The type of outcome, either continuous ('cont') or binary ('bin')",
                                    "The grid of potential gamma values to search over.",
                                    "The number of resampling iterations for estimating the MSE given a certain gamma.",
-                                   "The number of cores to use. If 1, no parallelization is used."))
+                                   "The number of cores to use. If 1, no parallelization is used.",
+                                   "Additional variables passed to `ec_borrow()`"))
 kable(df, align = c("l", "c", "l")) |> kableExtra::kable_styling()
 ```
 
-### Outputs
+#### Outputs
 
-A numeric value representing the selected gamma that minimizes the empirical MSE.
+A list containing 
 
-## `ec_borrow()` {.tabset}
+- select: the selected gamma
+- mse.hat: the estimated MSE
 
-The primary analysis tool of the `intFRT`Ke` package is `ec_borrow()`, which 
+<br><br>
+
+### `ec_borrow()` {.tabset}
+
+The primary analysis tool of the `intFRT` package is `ec_borrow()`, which 
 implements estimators for hybrid controlled trials. It supports both Conformal 
 Selective Borrowing (CSB) and Fisher Randomization Tests (FRT), as well as 
 several benchmark estimators for comparison.
 
-### Usage Structure
+<br><br>
+
+#### Usage Structure
 
 ```{r eval = FALSE}
 ec_borrow(data.rct, data.ec, 
@@ -775,7 +821,7 @@ ec_borrow(data.rct, data.ec,
           method = c("NoDiM", "NoAIPW", "Naive", "OM", "IPW", "sIPW", "CW", "AIPW", "ACW", "CfAIPW", "CfACW"), 
           outcome.regressor = Regressor("glm", list(family = ifelse(outcome.type == "cont", "gaussian", "binomial"))),
           ps.regressor = Regressor("glm", args = list("family" = "binomial")),
-          cf.regressor = outcome.regressor,
+          cf.regressor = NULL,
           ss.regressor = ps.regressor,
           n.fisher = 0L, 
           n.boot = 0L, 
@@ -784,41 +830,52 @@ ec_borrow(data.rct, data.ec,
           max.r = Inf, 
           sig.level = 0.05, 
           small.n.adj = TRUE, 
-          n.cores = 1L)
+          n.cores = 1L,
+          seed = NULL, ...)
 ```
 
 The main arguments to `ec_borrow()` are:
 
 ```{r echo = FALSE}
-df <- data.frame("Input" = c("data.rct", "data.ec", "outcome.type", "method", 
-                             "outcome.regressor", "ps.regressor", 
-                             "cf.regressor", "ss.regressor",
-                             "n.fisher", "n.boot", 
-                             "gamma.select", "cf.control", "max.r", "sig.level", "small.n.adj", "n.cores"),
-                 "Type" = c("dataInput", "dataInput", "character", "character",
-                            "Regressor", "Regressor", "Regressor", "Regressor",
-                            "integer", "integer",
-                            "numeric", "list", "numeric", "numeric", "logical", "integer"),
-                 "Description" = c("The value object returned by `dataInput()` detailing the data and models for the RCT data set.",
-                                   "The value object returned by `dataInput()` detailing the data and models for the EC data set.",
-                                   "The type of outcome, either continuous ('cont') or binary ('bin')",
-                                   "The estimator to use. See 'Estimators' tab for details.",
-                                   "The value object returned by `Regressor()` specifying the outcome regression method.",
-                                   "The value object returned by `Regressor()` specifying the propsensity regression method.",
-                                   "The value object returned by `Regressor()` specifying the conformal score regression method.",
-                                   "The value object returned by `Regressor()` specifying the sampling score regression method.",
-                                   "The number of randomizations for the Fisher randomization test.",
-                                   "The number of bootstrap samples for computing standard errors.",
-                                   "The conformal selective borrowing threshold.",
-                                   "Conformal procedure control variables",
-                                   "Maximum ratio of residual variances between RCT and EC groups.",
-                                   "The significance level for hypothesis testing.",
-                                   "If TRUE, variance is adjusted for small sample sizes in asymptotic normality inference.",
-                                   "The number of cores to use. If 1, no parallelization is used."))
-kable(df, align = c("l", "c", "l")) |> kableExtra::kable_styling()
+df <- data.frame(
+  "Input" = c("data.rct", "data.ec", "outcome.type", "method", 
+              "outcome.regressor", "ps.regressor", 
+              "cf.regressor", "ss.regressor",
+              "n.fisher", "n.boot", 
+              "gamma.select", "cf.control", "max.r", "sig.level", "small.n.adj", "n.cores", "seed", "..."),
+  "Type" = c("dataInput", "dataInput", "character", "character",
+             "Regressor", "Regressor", "Regressor", "Regressor",
+             "integer", "integer",
+             "numeric", "list", "numeric", "numeric", "logical", "integer", "integer", ""),
+  "Description" = c(
+    "A `dataInput` object containing the randomized trial (RCT) data and model specifications.",
+    "A `dataInput` object containing the external control (EC) data and model specifications.",
+    "Outcome type: either `'cont'` (continuous) or `'bin'` (binary).",
+    "The estimator to apply. See the 'Estimators' tab for valid options.",
+    "A `Regressor` object specifying the method used for outcome regression.",
+    "A `Regressor` object specifying the method used for propensity score regression.",
+    "A `Regressor` object specifying the method used for conformal score regression.",
+    "A `Regressor` object specifying the method used for sampling score regression.",
+    "Number of randomizations used in the Fisher randomization test. Set to `0` to disable.",
+    "Number of bootstrap replicates used to estimate standard errors. Set to `0` to disable.",
+    "Threshold value used for conformal selective borrowing procedures (typically in [0, 1]).",
+    "A named list of control parameters for the conformal procedure. See 'Conformal Control' tab.",
+    "Upper limit on the variance ratio (RCT / EC) to guard against unstable borrowing.",
+    "Nominal significance level used for hypothesis testing.",
+    "If `TRUE`, adjusts variance estimates for small sample sizes under asymptotic inference.",
+    "Number of CPU cores to use. If `1`, computation proceeds sequentially.",
+    "Integer seed used for reproducibility.",
+    "Additional arguments passed to internal functions (ignored by default)."
+  ),
+  check.names = FALSE
+)
+
+kableExtra::kable(df, align = c("l", "c", "l")) |>
+  kableExtra::kable_styling(full_width = FALSE) |>
+  kableExtra::column_spec(3, width = "30em")
 ```
 
-## Conformal Procedure Control Options
+#### Conformal Procedure Control Options
 
 The conformal inference procedure in `intFRT` supports several control options 
 that govern how prediction intervals or sets are generated. This section 
@@ -828,7 +885,7 @@ and score computation. These options should be passed as a list through input
 
 <br><br>
 
-### Conformal Type (`type`)
+##### Conformal Type (`type`)
 
 The `type` setting determines the overall strategy used to combine the RCT and 
 EC datasets during score estimation. Available options include:
@@ -858,7 +915,7 @@ EC datasets during score estimation. Available options include:
 
 <br><br>
 
-### Additional Control Settings
+##### Additional Control Settings
 
 * **`cv.folds`**:
   The number of cross-validation folds to use when `type = "cv+"`. Default is 10.
@@ -873,7 +930,7 @@ EC datasets during score estimation. Available options include:
 
 <br><br>
 
-### Score Function (`score`)
+##### Score Function (`score`)
 
 The `score` option controls how conformal scores are computed. All scoring 
 methods are paired with a user-supplied `cf.Regressor`, which defines the 
@@ -898,14 +955,14 @@ they support, and the corresponding requirements for `cf.Regressor`.
 | `'MSE'`     | Binary       | Mean Squared Error            | Any appropriate regression engine                                       |
 | `'EL'`      | Binary       | Exponential Loss              | Any appropriate regression engine                                       |
 
-### Output
+#### Output
 
 The value object returned is an S3 object of class `ecBorrow`, which extends a list.
 The structure of the output depends on the analysis method selected. Key elements may include:
 
 ```{r echo = FALSE}
 df <- data.frame("Element" = c("n", "CfAIPW (or other method)", "CfAIPW+FRT", "gamma.select", "id.sel", "times"),
-                 "Description" = c("A vector of the number of participants in $T$, $C_{RCT}$, RCT, $C_{EC}$",
+                 "Description" = c("A vector of the number of participants in: the RCT group, the RCT group with A = 1/0, and the EC group",
                                    "The estimated treatment effect, standard error, confidence intervals, p-value, number selected from EC and the effective sample size.",
                                    "The Fisher randomization test and its p-value.",
                                    "The value of gamma.select.",
@@ -918,7 +975,7 @@ kable(df, escape = FALSE) |>
 
 ## Examples {.tabset}
 
-### From Git
+### Continuous Outcome
 
 #### Adaptive selection threshold
 
@@ -951,11 +1008,7 @@ Y <- A * Y1 + (1 - A) * Y0
 ```
 
 ```{r, eval = FALSE}
-ada_g <- #withr::with_seed(
- # 1234,
-  compute_ada_gamma(data_objects[[1L]], data_objects[[2L]], n.rep.gamma = 10)
-#)
-
+ada_g <- compute_ada_gamma(data_objects[[1L]], data_objects[[2L]], n.rep.gamma = 10)
 ada_g
 ```
 
@@ -978,12 +1031,14 @@ withCallingHandlers(
 cat("<pre>", paste(all_output, collapse = "\n"), "</pre>")
 ```
 
+<br><br>
+
 #### Fisher Randomization Test with Conformal Selective Borrowing
 
 ```{r}
 result_csb <- ec_borrow(data_objects[[1L]], data_objects[[2L]],
                         outcome.type = "cont", method = "CfAIPW",
-                        n.fisher = 10L, gamma.select = ada_g)
+                        n.fisher = 10L, gamma.select = ada_g$selected)
 
 print(result_csb)
 ```
@@ -995,3 +1050,78 @@ result_csb$id.sel
 plot(result_csb, data.rct = data_objects[[1]], data.ec = data_objects[[2]])
 ```
 
+<br><br>
+
+### Binary Outcome
+
+```{r}
+# arbitrary adjustment of continuous Y to binary encoding
+intFRTToy.ec$binaryY <- as.integer(intFRTToy.ec$Y > median(intFRTToy.ec$Y))
+intFRTToy.rct$binaryY <- as.integer(intFRTToy.rct$Y > median(intFRTToy.rct$Y))
+
+# new dataInput objects
+data_objects <- dataInput(
+  RCT = intFRTToy.rct, 
+  EC = intFRTToy.ec, 
+  models = list(
+    outcome = binaryY ~ X1 + X2,
+    ps      = A ~ 1,
+    ss      = ~ X2,
+    cf      = ~ X1 + X2
+  )
+)
+```
+
+#### Adaptive selection threshold
+
+Note that the adaptive procedure for binary outcomes is based on only the
+risk difference.
+
+```{r, eval = FALSE}
+ada_g <- compute_ada_gamma(data_objects[[1L]], data_objects[[2L]], 
+                           outcome.type = "bin",
+                           n.rep.gamma = 10)
+ada_g
+```
+
+```{r echo = FALSE, message = FALSE, results = "asis"}
+all_output <- character()
+withCallingHandlers(
+  {
+    out <- capture.output({
+      ada_g <- compute_ada_gamma(data_objects[[1L]], data_objects[[2L]], 
+                                 outcome.type = "bin",
+                                 n.rep.gamma = 10)
+      print(ada_g)
+    })
+    all_output <- c(all_output, out)
+  },
+  message = function(m) {
+    all_output <<- c(all_output, conditionMessage(m))
+    invokeRestart("muffleMessage")
+  }
+)
+
+cat("<pre>", paste(all_output, collapse = "\n"), "</pre>")
+```
+
+<br><br>
+
+#### Fisher Randomization Test with Conformal Selective Borrowing
+
+```{r}
+result_csb <- ec_borrow(data_objects[[1L]], data_objects[[2L]],
+                        outcome.type = "bin", method = "CfAIPW",
+                        n.fisher = 10L, gamma.select = ada_g$selected)
+
+print(result_csb)
+```
+
+```{r}
+# View IDs of borrowed external controls
+result_csb$id.sel
+
+plot(result_csb, data.rct = data_objects[[1]], data.ec = data_objects[[2]])
+```
+
+<br><br>

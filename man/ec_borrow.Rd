@@ -15,7 +15,7 @@ ec_borrow(
   outcome.regressor = Regressor("glm", list(family = ifelse(outcome.type == "cont",
     "gaussian", "binomial"))),
   ps.regressor = Regressor("glm", args = list(family = "binomial")),
-  cf.regressor = outcome.regressor,
+  cf.regressor = NULL,
   ss.regressor = ps.regressor,
   n.fisher = 0L,
   n.boot = 0L,
@@ -67,7 +67,7 @@ Must be one of type = 'grf' (uses grf::quantile_forest) or
 type = 'rq' (uses quantreg::rq).}
 
 \item{ss.regressor}{A Regressor object. Defines the regression method
-for selection score regression steps. Defaults to value of ps.regressor.}
+for sample score regression steps. Defaults to value of ps.regressor.}
 
 \item{n.fisher}{Integer specifying the number of randomizations for the
 Fisher randomization test (FRT). Default is 0, meaning FRT is skipped
@@ -112,15 +112,11 @@ in each outcome category (\code{Y = 0} and \code{Y = 1}). Used for binary outcom
 Require a regression \code{cf.Regressor}.}
 \item{\code{"CQR"}}{Conformal quantile regression. Requires \code{cf.Regressor}
 of type \code{"rq"} (with \code{tau}) or \code{"grf"} (with \code{quantiles}).}
-\item{Binary outcomes only:}{
-\describe{
 \item{\code{"NN"}, \code{"NNR"}}{Nearest-neighbor scores. Require
-\code{cf.Regressor(type = "NN")} with argument \code{k}.}
+\code{cf.Regressor(type = "NN")} with argument \code{k}. Binary outcomes only.}
 \item{\code{"HPS"}, \code{"APS"}, \code{"RANK"}, \code{"BCE"}, \code{"HL"},
 \code{"SHL"}, \code{"MSE"}, \code{"EL"}}{Regression-based scores.
-Require an appropriate \code{cf.Regressor}.}
-}
-}
+Require an appropriate \code{cf.Regressor}. Binary outcomes only.}
 }
 }
 }}
@@ -139,6 +135,8 @@ units used to compute the sandwich variance estimator. Default is \code{TRUE}.}
 
 \item{n.cores}{Integer specifying the number of cores to use for parallel
 computing. Default is 1 indicating no parallelization.}
+
+\item{seed}{Optional integer.}
 
 \item{...}{Ignored.}
 
@@ -194,16 +192,13 @@ inference results based on asymptotic normality for comparison (see the
 
 }}
 \examples{
-# This example illustrates the use of the Fisher Randomization Test (FRT)
-# and different borrowing methods for hybrid controlled trials.
-
 data(intFRTToy)
 
 data_obj <- dataInput(intFRTToy.rct, intFRTToy.ec,
                       models = list(outcome = Y ~ A*X1,
                                     ps = A ~ 1, 
                                     ss = ~ X1, 
-                                    cf = ~ X1)
+                                    cf = ~ X1))
 
 # Perform Fisher Randomization Test with No Borrowing
 # FRT with 10 randomizations for illustration;
@@ -220,7 +215,7 @@ print(result_nb)
 result_csb <- ec_borrow(data.rct = data_obj[[1L]], data.ec = data_obj[[2L]], 
                         outcome.type = "cont",
                         method = "CfAIPW",
-                        gamma.sel = 0.6,
+                        gamma.select = 0.6,
                         n.fisher = 10L)
 # View results
 print(result_csb)

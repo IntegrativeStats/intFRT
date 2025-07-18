@@ -6,7 +6,7 @@
 #'   rct.trControl, rct.method, ect.trControl, and ec.method
 #' 
 #' @importFrom stats var
-#' @include dataInput.R fitWithCaret.R stopTests.R
+#' @include dataInput.R fitWithRegressor.R Regressor.R stopTests.R
 #' @keywords internal
 .calculateR <- function(data.rct, data.ec, max.r, outcome.regressor, ...) {
   

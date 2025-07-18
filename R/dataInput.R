@@ -161,6 +161,7 @@
   list("ME" = me_model, "CO" = co_model, "comp" = complement)
   
 }
+
 .processModel <- function(data, model, model.name) {
   # Create design matrix and use column headers to define mainName
   X <- stats::model.matrix(stats::update.formula(model, ~ . -1), data)
@@ -200,7 +201,7 @@
 #'   }
 #'
 #'
-#' @importFrom stats model.matrix terms
+#' @importFrom stats model.matrix reformulate terms
 #' @keywords internal
 .singleData <- function(data, models) {
   
@@ -215,7 +216,8 @@
   # identify main effects and contrast components
   outcome_components <- .separateOutcomeModel(models$outcome, models$ps)
   input_obj$mainName <- .processModel(data, outcome_components$ME)
-  input_obj$contName <- .processModel(data, outcome_components$CO)  
+  input_obj$contName <- .processModel(data, outcome_components$CO)
+  input_obj$complement <- outcome_components$comp
   
   # extract response variable from models$ps; store as A
   # because we are requiring a 3 element formula, can safely extract the 2nd element
@@ -268,7 +270,9 @@
   input_obj$models <- models
   input_obj$all.model <- mega_model
   
-  input_obj
+  first <- c("Y", "A", "X", "models", "all.model", "mainName", "contName", "complement", "psName")
+  structure(input_obj[c(first, setdiff(names(input_obj), first))], 
+            class = "dataInput")
 }
 
 .nextData <- function(data, dataInput, models) {
@@ -405,6 +409,7 @@ dataInput <- function(..., models = list()) {
   )
   
   res <- .singleData(data_objects[[1L]], models)
+
   if (length(data_objects) > 1L) {
     res <- list(res)
     for (i in 2L:length(data_objects)) {
@@ -412,6 +417,7 @@ dataInput <- function(..., models = list()) {
     }
     names(res) <- names(data_objects)
   }
+  
   res
 }
 
@@ -427,14 +433,13 @@ dataInput <- function(..., models = list()) {
 }
 
 #' @include stopTests.R
-.isDI <- function(object, object.name = "object") {
+.isDIOnEntry <- function(object, object.name = "object") {
   
   if (missing(object)) stop("`object` must be provided", call. = FALSE)
   
   if (inherits(object, "dataInput")) return(TRUE)
   
   required_elements <- c("X", "Y", "A", "mainName", "contName", "psName")
-  
   if (!is.vector(object, mode = "list") || !all(required_elements %in% names(object))) {
     stop("A dataInput object must be a named list containing elements ",
          paste(required_elements, collapse = ", "), call. = FALSE)
@@ -450,6 +455,12 @@ dataInput <- function(..., models = list()) {
   .isViableModel(object$psName, object$X, "psName")
   
   TRUE
+}
+
+#' @include stopTests.R
+.isDI <- function(object, ...) {
+  if (missing(object)) stop("`object` must be provided", call. = FALSE)
+  inherits(object, "dataInput")
 }
 
 .isReducedDI <- function(object, object.name = "object") {
@@ -492,7 +503,7 @@ dataInput <- function(..., models = list()) {
   }
   
   idx <- match(colnames(di1$X), colnames(di2$X))
-  new_d$X <- rbind(di1$X, di2$X[, idx])
+  new_d$X <- rbind(di1$X, di2$X[, idx, drop = FALSE])
   
   new_d$Y <- c(di1$Y, di2$Y)
   attr(new_d$Y, "name") <- attr(di1$Y, "name")
@@ -503,7 +514,6 @@ dataInput <- function(..., models = list()) {
 }
 
 .subset <- function(di, subset) {
-  stopifnot(length(subset) == nrow(di$X))
   di$X <- di$X[subset, , drop = FALSE]
   nm <- attr(di$Y, "name")
   di$Y <- di$Y[subset]
@@ -532,9 +542,17 @@ as.data.frame.dataInput <- function(x, row.names = NULL, optional = FALSE, ...) 
     }
   } else {
     covariates <- unique(unlist(data[RHS]))
+    if (comp && data$complement && all(RHS == "mainName")) {
+      # if complement model provided and allowed, add model is main effects
+      # add contrasts. This mean that outcome model was specified as
+      # Y ~ f_me(X) + I(1-A) f_cont(X); so if A = 1, comp should always be 
+      # false and model is f_me(X); 
+      # if A = 0, comp should always be true and model will be f_me(X) + f_cont(X)
+      covariates <- unique(c(covariates, unlist(data$contName)))
+    }
     if (is.null(covariates)) covariates <- "1"
     if (!is.character(covariates)) covariates <- as.character(covariates)
-    form <- stats::reformulate(covariates, response = attr(data[[LHS]], "name"))
+    form <- stats::reformulate(covariates, response = LHS)
   }
   form
 }

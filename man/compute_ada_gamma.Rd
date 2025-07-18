@@ -48,18 +48,15 @@ This function adaptively determines the threshold (gamma) to minimize the
 Mean Squared Error (MSE) when performing Conformal Selective Borrowing.
 }
 \examples{
-# This example illustrates the use of the Fisher Randomization Test (FRT)
-# and different borrowing methods for hybrid controlled trials.
-
 data(intFRTToy)
 
 data_objs <- dataInput(intFRTToy.rct, intFRTToy.ec,
                        models = list(outcome = Y ~ A*X1,
                                      ps = A ~ 1, 
                                      ss = ~ X1, 
-                                     cf = ~ X1)
+                                     cf = ~ X1))
 
-#ada_g <- compute_ada_gamma(data_obj[[1L]], data_obj[[2L]], gamma.grid = c(0.1, 1.0))
-#ada_g
+ada_g <- compute_ada_gamma(data_objs[[1L]], data_objs[[2L]], gamma.grid = c(0.1, 1.0))
+ada_g
 
 }

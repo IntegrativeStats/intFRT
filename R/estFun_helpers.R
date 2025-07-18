@@ -93,7 +93,7 @@
   n_all <- n_rct + n_ec
   
   data_combined <- .combine(data.rct, data.ec)
-  
+
   fit_ps <- .fitHelper(data.train = data.rct, 
                        regressor = ps.regressor, 
                        RHS = "ps", 
@@ -113,7 +113,7 @@
             data.ec = data.ec, 
             prob.a1 = prob_a1, 
             Y.hat = m1[seq_len(n_rct)])
-  
+
   fit_m0 <- .fitHelper(data.train = .subset(data_combined, data_combined$A == 0L), 
                        regressor = outcome.regressor, 
                        RHS = "mainName", 

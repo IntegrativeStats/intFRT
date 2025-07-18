@@ -1,17 +1,17 @@
-Package: intFRTKe
+Package: intFRT
 Title: Fisher Randomization Test and Conformal Selective Borrowing in Hybrid Controlled Trials
-Version: 0.2
+Version: 0.3
 Authors@R: c(
     person("Ke", "Zhu", , "kezhu0828@gmail.com", role = c("aut"),
            comment = c(ORCID = "0000-0001-8778-0086")),
     person("Jiajun", "Liu", , "jiajun.liu@duke.edu", role = c("aut"),
-           comment = c(ORCID = "0000-0001-8778-0086")),
+           comment = c(ORCID = "0000-0001-5322-2529")),
     person("Shu", "Yang", role = "aut",
            comment = c(ORCID = "0000-0001-7703-707X")),
     person("Xiaofei", "Wang", role = "aut",
            comment = c(ORCID = "0000-0001-7512-8445")),
-    person("Shannon", "Holloway", , "shannon.t.holloway@gmail.com", role = c("aut", "cre"),
-           comment = c(ORCID = "0000-0001-8778-0086"))
+    person("Shannon T.", "Holloway", , "shannon.t.holloway@gmail.com", role = c("aut", "cre"),
+           comment = c(ORCID = "0009-0005-6757-7503"))
   )
 Description: Provides tools for estimating and testing the average
     treatment effect (ATE) in hybrid controlled trials, which integrate
@@ -21,10 +21,8 @@ Description: Provides tools for estimating and testing the average
     It also features Conformal Selective Borrowing (CSB) to borrow
     comparable external controls, addressing hidden bias.
 License: MIT + file LICENSE
-URL: https://github.com/ke-zhu/intFRT
-BugReports: https://github.com/ke-zhu/intFRT/issues
+Depends: R (>= 4.1.0)
 Imports: 
-    caret,
     doParallel,
     doRNG,
     foreach,
@@ -33,25 +31,26 @@ Imports:
     parallel,
     progressr,
     quantreg,
+    RANN,
+    stats,
     tibble,
+    utils,
     WeightIt,
     withr
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
 RoxygenNote: 7.3.2
-Depends: 
-    R (>= 4.0.0)
+VignetteBuilder: knitr
 Suggests: 
     dplyr,
     forcats,
-    purrr,
-    randomForest,
-    RANN
+    knitr,
+    parsnip,
+    purrr
 Collate: 
     'Regressor.R'
     'stopTests.R'
     'dataInput.R'
-    'fitWithCaret.R'
     'fitWithRegressor.R'
     'cfScore.R'
     'conformalP.R'

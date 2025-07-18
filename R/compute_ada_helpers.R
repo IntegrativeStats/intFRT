@@ -1,116 +1,79 @@
-.ada_gamma_no_rep <- function(data.rct, data.ec,
-                              gamma.grid,
-                              n.rep.gamma,
-                              n.cores,
-                              ...) {
-  
-  id_nb <- length(gamma.grid)
-  
-  n_rct <- nrow(data.rct$X)
-  n_full <- nrow(data.ec$X) + n_rct
-  g <- NULL
-
-  est_grid <- foreach::foreach(g = gamma.grid, 
-    .packages = "intFRTKe") %dorng% {
-      
-      fit <- ec_borrow(data.rct = data.rct,
-                       data.ec = data.ec,
-                       outcome.type = data.rct$outcome.type,
-                       method = "CfAIPW",
-                       n.fisher = 0L,
-                       n.boot = 0L,
-                       gamma.select = g,
-                       n.cores = 1L, ...)
-      fit$CfAIPW[c("tau.hat", "sd.hat", "d")]
-    }
-  
-  res_grid <- lapply(seq_along(est_grid),
-                     function(i) {
-                       d_g <- est_grid[[i]]$d
-                       d_0 <- est_grid[[id_nb]]$d
-                       
-                       d_dif <- d_g - c(d_0, rep(0, length(d_g) - length(d_0)))
-                       var_dif_hat <- sum((d_dif - mean(d_dif))^2) / n_rct / n_full
-                       
-                       var_hat <- est_grid[[i]]$sd.hat^2
-                       
-                       if (gamma.grid[i] == 1) {
-                         bias2_hat <- 0
-                       } else {
-                         bias2_hat <- max(
-                           (est_grid[[i]]$tau.hat - est_grid[[id_nb]]$tau.hat)^2 - var_dif_hat,
-                           0
-                         )
-                       }
-                       mse_hat <- bias2_hat + var_hat
-                       
-                       # output
-                       message("For gamma_sel = ", gamma.grid[i], ", MSE = ", mse_hat)
-                       mse_hat
-                     }) |> unlist()
-  
-  gamma.grid[which.min(res_grid)]
-}
-
 .ada_gamma_with_rep<- function(data.rct, data.ec,
                                gamma.grid,
                                n.rep.gamma,
                                n.cores,
+                               method = NULL,
+                               n.fisher = 0L,
+                               n.boot = 0L,
+                               gamma.select = 0.0,
                                ...) {
   
   id_nb <- length(gamma.grid)
   
   g <- NULL
-
-  est_grid <- foreach::foreach(g = gamma.grid, 
-    .packages = "intFRTKe") %dorng% {
-
-      fit1 <- ec_borrow(data.rct = data.rct,
-                        data.ec = data.ec,
-                        outcome.type = data.rct$outcome.type,
-                        method = "CfAIPW",
-                        n.fisher = 0L,
-                        n.boot = 0L,
-                        gamma.select = g,
-                        n.cores = 1L, ...)$CfAIPW$tau.hat
- 
-      fit2 <- numeric(n.rep.gamma)
-      for (j in seq_len(n.rep.gamma)) {
-        fold1 <- c(sample(which(data.rct$A == 1), replace = TRUE),
-                   sample(which(data.rct$A == 0), replace = TRUE)) |> sort()
-        
-        fit2[j] <- ec_borrow(data.rct = .subset(data.rct, fold1),
-                             data.ec = data.ec,
-                             outcome.type = data.rct$outcome.type,
-                             method = "CfAIPW",
-                             n.fisher = 0L,
-                             n.boot = 0L,
-                             gamma.select = g,
-                             n.cores = 1L, ...)$CfAIPW$tau.hat
-      }
-      c(fit1, fit2)
-      
-    }
-
-  res_grid <- lapply(seq_along(est_grid),
-                     function(i) {
-                       var_hat <- var(est_grid[[i]][-1L])
-                       
-                       if (gamma.grid[i] == 1) {
-                         bias2_hat <- 0.0
-                       } else {
-                         tmp <- {est_grid[[i]][-1L] - est_grid[[id_nb]][-1L]} |> var()
-                         bias2_hat <- max(
-                           {est_grid[[i]][1L] - est_grid[[id_nb]][1L]}^2 - tmp,
-                           0.0
-                         )
-                       }
-                       mse_hat <- bias2_hat + var_hat
-                       
-                       message("For gamma_sel = ", gamma.grid[i], ", MSE = ", mse_hat)
-                       mse_hat
-                     }) |> unlist()
   
-  gamma.grid[which.min(res_grid)]
+  if (n.cores > 1L) {
+    cluster = parallel::makeCluster(n.cores, type = "PSOCK")
+    doParallel::registerDoParallel(cl = cluster)
+    on.exit(parallel::stopCluster(cluster))
+  } else {
+    foreach::registerDoSEQ()
+  }
+  
+  worker_fun <- function(ig, data.rct, data.ec, n.rep.gamma, ...) {
+
+    fit1 <- ec_borrow(data.rct = data.rct,
+                      data.ec = data.ec,
+                      outcome.type = data.rct$outcome.type,
+                      method = "CfAIPW",
+                      n.fisher = 0L,
+                      n.boot = 0L,
+                      gamma.select = gamma.grid[ig],
+                      n.cores = 1L, ...)$CfAIPW$tau.hat[1L]
+    
+    fit2 <- numeric(n.rep.gamma)
+    
+    for (j in seq_len(n.rep.gamma)) {
+      fold1 <- c(sample(which(data.rct$A == 1), replace = TRUE),
+                 sample(which(data.rct$A == 0), replace = TRUE)) |> sort()
+      fit2[j] <- ec_borrow(data.rct = .subset(data.rct,  fold1),
+                           data.ec = data.ec,
+                           outcome.type = data.rct$outcome.type,
+                           method = "CfAIPW",
+                           n.fisher = 0L,
+                           n.boot = 0L,
+                           gamma.select = gamma.grid[ig],
+                           n.cores = 1L, ...)$CfAIPW$tau.hat[1L]
+    }
+    c(fit1, fit2)
+    
+  }
+
+  progressr::with_progress({
+    p <- progressr::progressor(along = seq_len(n.boot))
+    
+    est_grid <- foreach::foreach(iGrid = seq_along(gamma.grid), .combine = rbind) %do% {
+      result <- worker_fun(ig = iGrid,
+                           data.rct = data.rct, data.ec = data.ec, n.rep.gamma = n.rep.gamma, ...)
+      p()
+      result
+    }
+  })
+  
+  if (n.cores > 1L) foreach::registerDoSEQ()
+
+  est_one <- est_grid[, 1L]
+  est_grid <- est_grid[, -1L]
+  last_grid <- nrow(est_grid)
+
+  var_hat <- apply(est_grid, 1L, var)
+  bias_hat <- {est_one - est_one[last_grid]}^2 -
+    apply(sweep(est_grid, 2, est_grid[last_grid, ], FUN = "-"), 1L, var)
+  bias_hat <- pmax(bias_hat, 0.0)
+  res_grid <- bias_hat + var_hat
+  names(res_grid) <- gamma.grid
+  
+  list("selected" = gamma.grid[which.min(res_grid)],
+       "mse.hat" = res_grid)
 
 }

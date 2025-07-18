@@ -55,15 +55,15 @@ test_that("`.separateOutcomeModel() returns expected results", {
   expect_equal(out, list(ME = ~ 1 + x, CO = ~ 1, comp = FALSE))
 })
 
-test_that("`.isDI() is working", {
-  expect_error(.isDI(),
+test_that("`.isDIOnEntry() is working", {
+  expect_error(.isDIOnEntry(),
                "`object` must be provided")
-  expect_error(.isDI(object = matrix(1:10, 10, 6, dimnames = list(NULL, c("X", "Y", "A", "mainName", "contName", "psName")))),
+  expect_error(.isDIOnEntry(object = matrix(1:10, 10, 6, dimnames = list(NULL, c("X", "Y", "A", "mainName", "contName", "psName")))),
                "A dataInput object must be a named list containing elements")
-  expect_error(.isDI(object = data.frame("X" = 1, "Y" = 1, "A" = 1, "mainName" = 1, "contName" = 1, "psName" = 1)),
+  expect_error(.isDIOnEntry(object = data.frame("X" = 1, "Y" = 1, "A" = 1, "mainName" = 1, "contName" = 1, "psName" = 1)),
                "A dataInput object must be a named list containing elements")
 
-  expect_error(.isDI(object = list("X" = matrix(1:10, 10, 3),
+  expect_error(.isDIOnEntry(object = list("X" = matrix(1:10, 10, 3),
                                    "Y" = 1:10,
                                    "A" = rep(0L, 10),
                                    "mainName" = 1L,
@@ -75,7 +75,7 @@ test_that("`.isDI() is working", {
                      object.name = "data.rwe"),
                "`$X` of a dataInput object must be a matrix with column names", fixed = TRUE)
 
-  expect_error(.isDI(object = list("X" = matrix(1:10, 10, 3,
+  expect_error(.isDIOnEntry(object = list("X" = matrix(1:10, 10, 3,
                                                 dimnames = list(NULL, c("X1", "X2", "X3"))),
                                    "Y" = 1:10,
                                    "A" = rep(0L, 10),
@@ -88,7 +88,7 @@ test_that("`.isDI() is working", {
                      object.name = "data.rwe"),
                "element `$mainName` of a dataInput object must be 1L or a character vector of column headers in `$X`",
                fixed = TRUE)
-  expect_error(.isDI(object = list("X" = matrix(1:10, 10, 3,
+  expect_error(.isDIOnEntry(object = list("X" = matrix(1:10, 10, 3,
                                                 dimnames = list(NULL, c("X1", "X2", "X3"))),
                                    "Y" = 1:10,
                                    "A" = rep(0L, 10),
@@ -101,7 +101,7 @@ test_that("`.isDI() is working", {
                      object.name = "data.rwe"),
                "element `$mainName` of a dataInput object must be 1L or a character vector of column headers in `$X`",
                fixed = TRUE)
-  expect_error(.isDI(object = list("X" = matrix(1:10, 10, 3,
+  expect_error(.isDIOnEntry(object = list("X" = matrix(1:10, 10, 3,
                                                 dimnames = list(NULL, c("X1", "X2", "X3"))),
                                    "Y" = 1:10,
                                    "A" = rep(0L, 10),
@@ -115,7 +115,7 @@ test_that("`.isDI() is working", {
                "element `$mainName` of a dataInput object must be 1L or a character vector of column headers in `$X`",
                fixed = TRUE)
 
-  expect_error(.isDI(object = list("X" = matrix(1:10, 10, 3,
+  expect_error(.isDIOnEntry(object = list("X" = matrix(1:10, 10, 3,
                                                 dimnames = list(NULL, c("X1", "X2", "X3"))),
                                    "Y" = 1:10,
                                    "A" = rep(0L, 10),
@@ -128,7 +128,7 @@ test_that("`.isDI() is working", {
                      object.name = "data.rwe"),
                "element `$contName` of a dataInput object must be 1L or a character vector of column headers in `$X`",
                fixed = TRUE)
-  expect_error(.isDI(object = list("X" = matrix(1:10, 10, 3,
+  expect_error(.isDIOnEntry(object = list("X" = matrix(1:10, 10, 3,
                                                 dimnames = list(NULL, c("X1", "X2", "X3"))),
                                    "Y" = 1:10,
                                    "A" = rep(0L, 10),
@@ -141,7 +141,7 @@ test_that("`.isDI() is working", {
                      object.name = "data.rwe"),
                "element `$contName` of a dataInput object must be 1L or a character vector of column headers in `$X`",
                fixed = TRUE)
-  expect_error(.isDI(object = list("X" = matrix(1:10, 10, 3,
+  expect_error(.isDIOnEntry(object = list("X" = matrix(1:10, 10, 3,
                                                 dimnames = list(NULL, c("X1", "X2", "X3"))),
                                    "Y" = 1:10,
                                    "A" = rep(0L, 10),
@@ -155,7 +155,7 @@ test_that("`.isDI() is working", {
                "element `$contName` of a dataInput object must be 1L or a character vector of column headers in `$X`",
                fixed = TRUE)
 
-  expect_error(.isDI(object = list("X" = matrix(1:10, 10, 3,
+  expect_error(.isDIOnEntry(object = list("X" = matrix(1:10, 10, 3,
                                                 dimnames = list(NULL, c("X1", "X2", "X3"))),
                                    "Y" = 1:10,
                                    "A" = rep(0L, 10),
@@ -168,7 +168,7 @@ test_that("`.isDI() is working", {
                      object.name = "data.rwe"),
                "element `$psName` of a dataInput object must be 1L or a character vector of column headers in `$X`",
                fixed = TRUE)
-  expect_error(.isDI(object = list("X" = matrix(1:10, 10, 3,
+  expect_error(.isDIOnEntry(object = list("X" = matrix(1:10, 10, 3,
                                                 dimnames = list(NULL, c("X1", "X2", "X3"))),
                                    "Y" = 1:10,
                                    "A" = rep(0L, 10),
@@ -181,7 +181,7 @@ test_that("`.isDI() is working", {
                      object.name = "data.rwe"),
                "element `$psName` of a dataInput object must be 1L or a character vector of column headers in `$X`",
                fixed = TRUE)
-  expect_error(.isDI(object = list("X" = matrix(1:10, 10, 3,
+  expect_error(.isDIOnEntry(object = list("X" = matrix(1:10, 10, 3,
                                                 dimnames = list(NULL, c("X1", "X2", "X3"))),
                                    "Y" = 1:10,
                                    "A" = rep(0L, 10),

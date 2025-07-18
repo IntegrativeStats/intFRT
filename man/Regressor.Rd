@@ -18,9 +18,8 @@ Use this to specify \code{family}, weights, or other fitting arguments.}
 \item{For \code{"grf"}:}{Passed to \code{grf::quantile_forest()}.}
 \item{For \code{"rq"}:}{Passed to \code{quantreg::rq()}.}
 \item{For \code{"NN"}:}{Passed to \code{RANN::nn2()}.}
-\item{For \code{"parsnip"}:}{Must contain a single element \code{model_spec}, which is a model
-specification created via the \pkg{parsnip} package (e.g., from
-\verb{logistic_reg() \\\%>\\\% set_engine("glm")}).}
+\item{For \code{"parsnip"}:}{Must contain a single element \code{model_spec}
+(See example.)}
 }}
 }
 \value{
@@ -40,9 +39,6 @@ fitting and prediction across model types.
 \examples{
 # Logistic regression with glm
 glm_reg <- Regressor("glm", args = list(family = binomial()))
-
-# Cox model
-cox_reg <- Regressor("coxph")
 
 # Parsnip model
 if (requireNamespace("parsnip", quietly = TRUE)) {

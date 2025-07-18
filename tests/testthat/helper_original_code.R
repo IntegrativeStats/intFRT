@@ -141,6 +141,7 @@ rct_ec_aipw_acw <- function(dat, family, outcome_model, max_r, small_n_adj, cw =
 
   d <- d1 - d0
   est <- mean(d)
+
   if (small_n_adj) {
     if (any(colMeans(dat$X) == 1.0)) {
       nx <- ncol(dat$X)
@@ -279,6 +280,7 @@ conformal_p <- function(x, y, s, family, cf, cf_score, cf_model,
       mean(c(score_cal >= score_test_j, 1))
     })
   } else if (cf == "cv+") {
+
     split_id_rc <- split(
       id_rc,
       (rep(1:cv_fold, ceiling(length(id_rc) / cv_fold))[1:length(id_rc)]) %>% sample

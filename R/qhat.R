@@ -56,7 +56,7 @@
 #' @returns A numeric vector of length n.rct + n.ec
 #' 
 #' @importFrom WeightIt weightit
-#' @importFrom stats model.matrix
+#' @importFrom stats model.matrix reformulate
 #' @importFrom utils tail
 #' @include dataInput.R utils.R
 #' @keywords internal

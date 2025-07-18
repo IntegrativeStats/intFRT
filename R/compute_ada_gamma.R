@@ -25,19 +25,16 @@
 #'   empirical MSE.
 #'
 #' @examples
-#' # This example illustrates the use of the Fisher Randomization Test (FRT)
-#' # and different borrowing methods for hybrid controlled trials.
-#'
 #' data(intFRTToy)
 #' 
 #' data_objs <- dataInput(intFRTToy.rct, intFRTToy.ec,
 #'                        models = list(outcome = Y ~ A*X1,
 #'                                      ps = A ~ 1, 
 #'                                      ss = ~ X1, 
-#'                                      cf = ~ X1)
+#'                                      cf = ~ X1))
 #'
-#' #ada_g <- compute_ada_gamma(data_obj[[1L]], data_obj[[2L]], gamma.grid = c(0.1, 1.0))
-#' #ada_g
+#' ada_g <- compute_ada_gamma(data_objs[[1L]], data_objs[[2L]], gamma.grid = c(0.1, 1.0))
+#' ada_g
 #'
 #' @include compute_ada_helpers.R dataInput.R ec_borrow.R stopTests.R
 #' @export
@@ -51,11 +48,12 @@ compute_ada_gamma <- function(data.rct, data.ec,
   outcome.type <- match.arg(outcome.type)
   
   stopifnot(
-    "`data.rct` must be provided" = !missing(data.rct) && .isDI(data.rct),
-    "`data.ec` must be provided" = !missing(data.ec) && .isDI(data.ec),
+    "`data.rct` must be provided" = !missing(data.rct) && .isDIOnEntry(data.rct),
+    "`data.ec` must be provided" = !missing(data.ec) && .isDIOnEntry(data.ec),
     "`gamma.grid` must be a numeric vector in [0, 1]" = .isNumericVector(gamma.grid) &&
       all(gamma.grid >= {0.0 - 1e-8}) && all(gamma.grid <= {1.0 + 1e-8}),
-    "`n.rep.gamma` must be an integer" = .isIntegerLikeVector(n.rep.gamma, 1L),
+    "`n.rep.gamma` must be a positive integer" = .isIntegerLikeVector(n.rep.gamma, 1L) &&
+      n.rep.gamma > 0,
     "`n.cores` must be an integer" = .isIntegerLikeVector(n.cores, 1L)
   )
   
@@ -68,21 +66,10 @@ compute_ada_gamma <- function(data.rct, data.ec,
   
   if (!is.null(data.ec)) data.ec$outcome.type = outcome.type
   
-  if (is.null(n.rep.gamma) || n.rep.gamma == 0L) {
-    
-    .ada_gamma_no_rep(data.rct = data.rct, data.ec = data.ec,
+  .ada_gamma_with_rep(data.rct = data.rct, data.ec = data.ec,
                       gamma.grid = gamma.grid,
                       n.rep.gamma = n.rep.gamma,
                       n.cores = n.cores,
                       ...)
-    
-  } else {
-    
-    .ada_gamma_with_rep(data.rct = data.rct, data.ec = data.ec,
-                        gamma.grid = gamma.grid,
-                        n.rep.gamma = n.rep.gamma,
-                        n.cores = n.cores,
-                        ...)
-  }
-  
+
 }

@@ -74,7 +74,7 @@ test_that(".fisher.default returns expected result", {
                          n.cores = 1L, 
                          est.result = estFun.NoBorrowDiM(data.rct = data_rct),
                          seed = 23424)
-  
+
   expect_equal(new$method, res_frt$method)
   expect_equal(unname(drop(new$est)), unname(res_frt$est))
   expect_equal(unname(new$p.value[2L]), res_frt$p.value)
@@ -82,15 +82,15 @@ test_that(".fisher.default returns expected result", {
 
 
 test_that(".fisher.default returns expected result 2", {
-  
+
   combined_data <- .combine(data_rct, data_ec)
   dat_origin <- tibble(Y = combined_data$Y,
                        A = combined_data$A,
                        S = c(rep(1, nrow(data_rct$X)), rep(0, nrow(data_ec$X))),
                        X = combined_data$X)
-  
+
   est_fun <- function(dat, outcome_model, family, small_n_adj) {
-    
+
     n_ec <- sum(dat$A == 0 & dat$S == 0)
     dat_naive <- dat %>% mutate(S = 1)
     rct_aipw(dat_naive, family, outcome_model, small_n_adj) %>%
@@ -100,20 +100,20 @@ test_that(".fisher.default returns expected result 2", {
         id_sel = list(which(dat$S == 0))
       )
   }
-  
-  
+
+
   out <- est_fun(dat_origin, outcome_model = "glm", family = "gaussian", small_n_adj = TRUE)
   n_fisher <- 10
   method <- "BorrowNaive"
-  
+
   withr::with_seed(23424, {
     seeds <- sample.int(.Machine$integer.max, size = n_fisher)
-    
+
     out_frt <- list()
     for(i in 1:n_fisher) {
       dat_rand <- dat_origin %>%
         mutate(A = {A[S == 1] <- withr::with_seed(seeds[i], sample(A[S == 1])); A})
-      
+
       out_frt[[i]] <- tryCatch({
         est_fun(dat_rand,
                 outcome_model = "glm", family = "gaussian", small_n_adj = TRUE)
@@ -127,24 +127,24 @@ test_that(".fisher.default returns expected result 2", {
       warning(paste0("nrow(out_frt) is ", nrow(out_frt), " for ",
                      method, "+FRT"))
     }
-    
+
     if (any(is.na(out_frt$est))) {
       warning(paste0("There are ", sum(is.na(out_frt$est)), " NA in ",
                      method, "+FRT"))
     }
-    
+
     # organize
     res_frt <- list(
       method = paste0(method, "+FRT"),
-      est = out_frt$est, 
+      est = out_frt$est,
       p.value = mean(c(abs(out_frt$est) >= abs(out$est), 1), na.rm = T)
     )
-    
+
   })
   dt <- data_rct
 
   class(dt) <- c("BorrowNaive", class(dt))
-  new <- .fisher.default(data.rct = dt, data.ec = data_ec, n.fisher = 10L, 
+  new <- .fisher.default(data.rct = dt, data.ec = data_ec, n.fisher = 10L,
                          n.cores = 1L,
                          est.result = estFun.BorrowNaive(data.rct = dt, data.ec = data_ec,
                                                          ss.regressor = ss.regressor,
@@ -164,30 +164,48 @@ test_that(".fisher.default returns expected result 2", {
   expect_equal(unname(new$p.value[2L]), res_frt$p.value)
 })
 
+test_that(".fisher.default returns expected result 3", {
+
+  class(data_rct) <- c("NoBorrowDiM", class(data_rct))
+  new <- .fisher.default(data.rct = data_rct, data.ec = data_ec, n.fisher = 10L,
+                         n.cores = 1L,
+                         est.result = estFun.NoBorrowDiM(data.rct = data_rct),
+                         seed = 23424)
+
+  new2 <- .fisher.default(data.rct = data_rct, data.ec = data_ec, n.fisher = 10L,
+                         n.cores = 2L,
+                         est.result = estFun.NoBorrowDiM(data.rct = data_rct),
+                         seed = 23424)
+
+  expect_equal(new$method, new2$method)
+  expect_equal(unname(drop(new$est)), unname(drop(new2$est)))
+  expect_equal(unname(new$p.value), unname(new2$p.value))
+})
+
 # test_that(".fisher.NoBorrowDiM returns expected results", {
 #   testthat::expect_null(.fisher.NoBorrowDiM(data_rct, "cont", 0L, "whatever"))
-#   
+#
 #   original <- function(dat_origin, method) {
 #     x1 <- sum(dat_origin$S == 1 & dat_origin$A == 0 & dat_origin$Y == 1)
 #     n1 <- sum(dat_origin$S == 1 & dat_origin$A == 0)
 #     x2 <- sum(dat_origin$S == 1 & dat_origin$A == 1 & dat_origin$Y == 1)
 #     n2 <- sum(dat_origin$S == 1 & dat_origin$A == 1)
-#     
+#
 #       fit <- matrix(
 #         c(x2, x1, n2 - x2, n1 - x1), 2, 2,
 #         dimnames = list(c("t", "c"), c("Event", "No Event"))
 #       ) %>% fisher.test()
-# 
+#
 #     res_frt <- list(
 #       method = paste0(method, "+FRT"),
 #       p.value = fit$p.value)
-#     
+#
 #   }
-#   
+#
 #   data_rct$Y <- withr::with_seed(23523, rbinom(length(data_rct$Y), 1, 0.3))
 #   data_ec$Y <- withr::with_seed(2342, rbinom(length(data_ec$Y), 1, 0.4))
 #   combined_data <- .combine(data_rct, data_ec)
-#   
+#
 #   dat_origin <- tibble(Y = combined_data$Y,
 #                        A = combined_data$A,
 #                        S = c(rep(1, nrow(data_rct$X)), rep(0, nrow(data_ec$X))),
@@ -195,5 +213,5 @@ test_that(".fisher.default returns expected result 2", {
 #   class(data_rct) <- c("NoBorrowDiM", class(data_rct))
 #   expect_equal(original(dat_origin, "NoBorrowDiM"),
 #                .fisher.NoBorrowDiM(data_rct, "bin", 100L, "whatever"))
-# 
+#
 # })
