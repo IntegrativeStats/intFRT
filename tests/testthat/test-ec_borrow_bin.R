@@ -197,3 +197,63 @@ test_that("compare original to new for non-conformal methods", {
     expect_equal(unname(new[[paste0(method, "+FRT")]]$est), matrix(orig$out_frt$est, nrow = 3L), tol = 1e-6)
   }
 })
+
+test_that("compare original to new for a CfAIPW", {
+  
+  for (score in c("NN")) {
+    if (score %in% c("NN")) cf.regressor <- Regressor("NN", list(k = 1L))
+    new <- withr::with_seed(1234, ec_borrow(
+      data.rct = data_rct, data.ec = data_ec,
+      outcome.type = "bin",
+      method = "CfACW",
+      cf.regressor = cf.regressor,
+      n.fisher = 10, n.boot = 100,
+      gamma.select = 0.6, max.r = Inf,
+      cf.control = list(type = "cv+", cv.folds = 10, split.train = 0.75, score = score,
+                        n.min = 3L, label.conditional = TRUE),
+      small.n.adj = TRUE,
+      seed = 684654
+    ))
+    
+    orig <- withr::with_seed(1234, ec_borrow_bin(
+      Y = c(data_rct$Y, data_ec$Y),
+      A = c(data_rct$A, data_ec$A),
+      S = c(rep(1, nrow(data_rct$X)), rep(0, nrow(data_ec$X))),
+      X = cbind(1, rbind(data_rct$X, data_ec$X)),
+      method = "Conformal Selective Borrow ACW",
+      family = "binomial",
+      n_fisher = 10,
+      n_boot = 100,
+      gamma_sel = 0.6,
+      cf = "cv+",
+      cf_score = "LC",
+      cf_model = "NN",
+      split_train = 0.75,
+      cv_fold = 10,
+      outcome_model = "glm",
+      max_r = Inf,
+      sig_level = 0.05,
+      small_n_adj = TRUE,
+      parallel = FALSE,
+      n_cores = parallel::detectCores(logical = FALSE),
+      output_frt = TRUE,
+      sd_est = ifelse(score == "stdAR", "direct", "model"),
+      seed = 684654
+    ))
+    
+    expect_equal(unname(new$CfACW$tau.hat), unname(orig$res$est[1L:3L]))
+    expect_equal(unname(new$CfACW$sd.hat), unname(orig$res$se[1L:3L]))
+    expect_equal(unname(new$CfACW$ci[, 1L]), unname(orig$res$ci_l[1L:3L]))
+    expect_equal(unname(new$CfACW$ci[, 2L]), unname(orig$res$ci_u[1L:3L]))
+    expect_equal(unname(new$CfACW$p.value[,1L]), unname(orig$res$p_value_lower[1L:3L]))
+    expect_equal(unname(new$CfACW$p.value[,2L]), unname(orig$res$p_value[1L:3L]))
+    expect_equal(unname(new$CfACW$p.value[,3L]), unname(orig$res$p_value_upper[1L:3L]))
+    expect_equal(unname(new$CfACW$n.sel), lengths(orig$out$id_sel)[1L])
+    expect_equal(unname(new$CfACW$ess.sel), orig$out$ess_sel[1L])
+    
+    expect_equal(unname(new$"CfACW+FRT"$p.value[, 1L]), orig$res$p_value_lower[4L:6L])
+    expect_equal(unname(new$"CfACW+FRT"$p.value[, 2L]), orig$res$p_value[4L:6L])
+    expect_equal(unname(new$"CfACW+FRT"$p.value[, 3L]), orig$res$p_value_upper[4L:6L])
+    expect_equal(unname(new$"CfACW+FRT"$est), matrix(orig$out_frt$est, nrow = 3L), tol = 1e-6)
+  }
+})

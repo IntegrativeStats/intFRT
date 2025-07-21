@@ -146,6 +146,90 @@ original <- function(x, y, s, family, cf, cf_score, cf_model,
         mean(c(score_cal >= score_test_j, 1))
       })
     } else if (cf == "cv+") {
+      if (cf_score=="LC"){ # label conditional conformal
+        # data split
+        id_rc_Y0 <- id_rc[which(y[id_rc]==0)] # they should be larger than 3, ow, we cannot do split, and train set is not enough
+        id_rc_Y1 <- id_rc[which(y[id_rc]==1)]
+        
+        # if (length(id_rc_Y0) < 3 || length(id_rc_Y1) < 3) {
+        #   stop("Not enough reference controls for Y=0 or Y=1 to perform label-conditional conformal split.")
+        # }
+        id_test_Y0 <- id_test[which(y[id_test]==0)]
+        id_test_Y1 <- id_test[which(y[id_test]==1)]
+
+        split_id_rc_Y0 <- split(
+          id_rc_Y0,
+          (rep(1:cv_fold, ceiling(length(id_rc_Y0) / cv_fold))[1:length(id_rc_Y0)]) %>% sample
+        )
+
+        split_id_rc_Y1 <- split(
+          id_rc_Y1,
+          (rep(1:cv_fold, ceiling(length(id_rc_Y1) / cv_fold))[1:length(id_rc_Y1)]) %>% sample
+        )
+        
+        # conformal score for Y=0
+        compare_all_Y0 <- map(split_id_rc_Y0, function(id_cal) {
+          id_train <- setdiff(id_rc_Y0, id_cal) # RC-Cali = train
+          dat_train <- tibble(y = y[id_train], x = x[id_train, , drop = FALSE])
+          id_pred <- c(id_test_Y0, id_cal) # need predicted values
+          dat_pred <- tibble(y = y[id_pred], x = x[id_pred, , drop = FALSE])
+          # 1-nearest-neighbor
+          d0 <- RANN::nn2(
+            dat_train$x[dat_train$y == 0, , drop = FALSE],
+            dat_pred$x[dat_pred$y == 0, , drop = FALSE],
+            k = 1
+          )$nn.dists %>% as.vector()
+          # compute score
+          score_pred_Y0 <- rep(0, nrow(dat_pred))
+          score_pred_Y0[dat_pred$y == 0] <- d0
+          
+          score_test_k_Y0 <- head(score_pred_Y0, length(id_test_Y0))
+          score_cal_k_Y0 <- tail(score_pred_Y0, length(id_cal))
+          # compare
+          map_dbl(score_test_k_Y0, function(score_test_l) {
+            sum(score_cal_k_Y0 >= score_test_l)
+          })
+        }) %>% sapply(function(x) x)
+        # conformal p-values for Y=0
+        p_cf_Y0 <- map_dbl(1:length(id_test_Y0), function(l) {
+          (sum(compare_all_Y0[l,]) + 1) / (length(id_rc_Y0) + 1)
+        })
+
+        # conformal score for Y=1
+        compare_all_Y1 <- map(split_id_rc_Y1, function(id_cal) {
+          id_train <- setdiff(id_rc_Y1, id_cal) # RC-Cali = train
+          dat_train <- tibble(y = y[id_train], x = x[id_train, , drop = FALSE])
+          id_pred <- c(id_test_Y1, id_cal) # need predicted values
+          dat_pred <- tibble(y = y[id_pred], x = x[id_pred, , drop = FALSE])
+          # 1-nearest-neighbor
+          d1 <- RANN::nn2(
+            dat_train$x[dat_train$y == 1, , drop = FALSE],
+            dat_pred$x[dat_pred$y == 1, , drop = FALSE],
+            k = 1
+          )$nn.dists %>% as.vector()
+          # compute score
+          score_pred_Y1 <- rep(0, nrow(dat_pred))
+          score_pred_Y1[dat_pred$y == 1] <- d1
+          
+          score_test_k_Y1 <- head(score_pred_Y1, length(id_test_Y1))
+          score_cal_k_Y1 <- tail(score_pred_Y1, length(id_cal))
+          # compare
+          map_dbl(score_test_k_Y1, function(score_test_l) {
+            sum(score_cal_k_Y1 >= score_test_l)
+          })
+        }) %>% sapply(function(x) x)
+        # conformal p-values for Y=1
+        p_cf_Y1 <- map_dbl(1:length(id_test_Y1), function(l) {
+          (sum(compare_all_Y1[l,]) + 1) / (length(id_rc_Y1) + 1)
+        })
+
+        # combine conformal p-values
+        p_cf <- rep(NA,length(id_test))
+        ind_Y0 <- match(id_test_Y0, id_test)
+        ind_Y1 <- match(id_test_Y1, id_test)
+        p_cf[ind_Y0] <- p_cf_Y0
+        p_cf[ind_Y1] <- p_cf_Y1
+      } else {
       # data split
       split_id_rc <- split(
         id_rc,
@@ -202,6 +286,7 @@ original <- function(x, y, s, family, cf, cf_score, cf_model,
       p_cf <- map_dbl(1:length(id_test), function(l) {
         (sum(compare_all[l,]) + 1) / (length(id_rc) + 1)
       })
+      }
     }
     p_cf
 
@@ -438,6 +523,33 @@ test_that("`.conformalP.cv()` returns expected results", {
     .conformalP.cv(data_test, test, outcome.type = "cont",
                    cf.regressor = Regressor("glm"),
                    cf.control = list(score = score, cv.fold = 4L)))
+  expect_equal(o, n)
+})
+
+test_that("`.conformalP.cv()` returns expected results with LC", {
+  data_test$Y <- withr::with_seed(2345, rbinom(nrow(data_test$X), 1, 0.4))
+  attr(data_test$Y, "name") <- "Y"
+  data_test$outcome.type <- "bin"
+
+  test <- data_test
+  o <- withr::with_seed(
+    23515,
+    original(x = rbind(data_test$X, test$X),
+             y = c(data_test$Y, test$Y),
+             s = c(rep(1, nrow(data_test$X)), rep(0, nrow(test$X))),
+             family = "binomial",
+             cf = "cv+",
+             cf_score = "LC",
+             cf_model = "glm",
+             split_train = 0.6, cv_fold = 4, sig_level = NA) |> unname())
+  
+  score = structure("NN", class = "NN")
+  n <- withr::with_seed(
+    23515,
+    .conformalP.cv(data_test, test, outcome.type = "bin",
+                   cf.regressor = Regressor("NN", list(k = 1L)),
+                   cf.control = list(score = score, cv.fold = 4L, label.conditional = TRUE)))
+
   expect_equal(o, n)
 })
 

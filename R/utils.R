@@ -1,6 +1,7 @@
 
 .conformalControls <- function(input.list, outcome.type, cf.regressor) {
   default_list <- list("type" = "cv+",
+                       "label.conditional" = FALSE,
                        "score" = "AR",
                        "cv.folds" = 10L,
                        "split.train" = 0.75,
@@ -66,11 +67,20 @@
   } else if (default_list$type == "full") {
     default_list$cv.folds <- NULL
     default_list$split.train <- NULL
+    # label-conditional is allowed only in cv and split
+    default_list$label.conditional <- FALSE
   } else if (default_list$type == "jackknife+") {
     default_list$type <- "jackknife"
     default_list$cv.folds <- NULL
     default_list$split.train <- NULL
+    # label-conditional is allowed only in cv and split
+    default_list$label.conditional <- FALSE
   }
+  
+  # label-conditional is allowed only for nearest-neighbor methods
+  if (outcome.type != "bin" ||
+      !{default_list$score %in% c("NN", "NNR")}) default_list$label.conditional <- FALSE
+  
   default_list$score <- structure(default_list$score, class = default_list$score)
   
   list("cf.control" = default_list, "cf.regressor" = cf.regressor)

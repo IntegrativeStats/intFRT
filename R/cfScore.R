@@ -349,22 +349,27 @@
     "`cf.regressor` must be a Regressor object" = !missing(cf.regressor) && 
       is.Regressor(cf.regressor)
   )
+    
   if (train$outcome.type != "bin") 
     stop("NN method cannot be used for continuous response", call. = FALSE)
   
-  d1_fit <- .fitHelper(data.train = .subset(train, train$Y == 1L), 
-                       regressor = cf.regressor, 
-                       RHS = "cf", 
-                       LHS = attr(train$Y, "name"), 
-                       comp = FALSE, type = NA)
-  d1 <- d1_fit$predict(newdata = test, type = NA)
-
-  d0_fit <- .fitHelper(data.train = .subset(train, train$Y == 0L), 
-                       regressor = cf.regressor, 
-                       RHS = "cf", 
-                       LHS = attr(train$Y, "name"), 
-                       comp = FALSE, type = NA)
-  d0 <- d0_fit$predict(newdata = test, type = NA)
+    if (any(train$Y == 1L)) {
+      d1_fit <- .fitHelper(data.train = .subset(train, train$Y == 1L), 
+                           regressor = cf.regressor, 
+                           RHS = "cf", 
+                           LHS = attr(train$Y, "name"), 
+                           comp = FALSE, type = NA)
+      d1 <- d1_fit$predict(newdata = test, type = NA)
+    } else d1 <- rep(0.0, nrow(test$X))
+    
+  if (any(train$Y == 0L)) {
+    d0_fit <- .fitHelper(data.train = .subset(train, train$Y == 0L), 
+                         regressor = cf.regressor, 
+                         RHS = "cf", 
+                         LHS = attr(train$Y, "name"), 
+                         comp = FALSE, type = NA)
+    d0 <- d0_fit$predict(newdata = test, type = NA)
+  } else d0 <- rep(0.0, nrow(test$X))
   
   res <- .calcScore(score, Y = test$Y, d1 = d1, d0 = d0)
   attr(res, "name") <- NULL

@@ -101,6 +101,9 @@ all EC predictions.}
 RCT participant defines a fold.}
 }
 }
+\item{label.conditional}{A logical. If TRUE, use label-conditional
+nearest neighbor (only for score="NN" or score = "NNR"). This option
+is currently limited to type="cv+" and type="split". Default is FALSE.}
 \item{cv.folds}{Integer. Number of folds to use when \code{type = "cv+"}. Default is 10.}
 \item{split.train}{Numeric. Proportion of RCT data to use for training
 when \code{type = "split"}. Default is 0.75.}

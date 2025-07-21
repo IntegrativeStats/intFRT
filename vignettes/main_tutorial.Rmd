@@ -36,7 +36,9 @@ biased or confounded. However, borrowing heavily from biased ECs can reduce the
 power of the test.  To address this, they propose a method called conformal 
 selective borrowing (CSB), which allows for borrowing only ECs that appear most
 similar to the RCT population based on observed covariates. This approach
-improves power while still guarding against bias.
+improves power while still guarding against bias. The original work was later
+extended by [Liu, Zhu, Yang, and Wang (2025)] (https://arxiv.org/abs/2505.00217)
+with a focus on binary outcomes.
 
 The CSB estimator forms the centerpiece of this package. It is a flexible, 
 doubly robust method that enables selective borrowing from ECs, balancing 
@@ -955,6 +957,12 @@ they support, and the corresponding requirements for `cf.Regressor`.
 | `'MSE'`     | Binary       | Mean Squared Error            | Any appropriate regression engine                                       |
 | `'EL'`      | Binary       | Exponential Loss              | Any appropriate regression engine                                       |
 
+##### Label Conditional (`label.conditional`)
+
+The `label.conditional` option implements the label-conditional nearest neighbor
+method proposed by Liu, et al (see reference for details). At this time, this method
+is only available for binary outcomes under type = 'cv+' or 'split' strategies.
+
 #### Output
 
 The value object returned is an S3 object of class `ecBorrow`, which extends a list.
@@ -1047,7 +1055,7 @@ print(result_csb)
 # View IDs of borrowed external controls
 result_csb$id.sel
 
-plot(result_csb, data.rct = data_objects[[1]], data.ec = data_objects[[2]])
+plot(result_csb, data.rct = data_objects[[1L]], data.ec = data_objects[[2L]])
 ```
 
 <br><br>
@@ -1057,7 +1065,7 @@ plot(result_csb, data.rct = data_objects[[1]], data.ec = data_objects[[2]])
 ```{r}
 # arbitrary adjustment of continuous Y to binary encoding
 intFRTToy.ec$binaryY <- as.integer(intFRTToy.ec$Y > median(intFRTToy.ec$Y))
-intFRTToy.rct$binaryY <- as.integer(intFRTToy.rct$Y > median(intFRTToy.rct$Y))
+intFRTToy.rct$binaryY <- as.integer(intFRTToy.rct$Y > quantile(intFRTToy.rct$Y, prob = 0.6))
 
 # new dataInput objects
 data_objects <- dataInput(
@@ -1080,7 +1088,9 @@ risk difference.
 ```{r, eval = FALSE}
 ada_g <- compute_ada_gamma(data_objects[[1L]], data_objects[[2L]], 
                            outcome.type = "bin",
-                           n.rep.gamma = 10)
+                           n.rep.gamma = 10,
+                           cf.regressor = Regressor("NN", list(k = 1))
+                           cf.control = list(score = "NN", label.conditional = TRUE))
 ada_g
 ```
 
@@ -1091,7 +1101,9 @@ withCallingHandlers(
     out <- capture.output({
       ada_g <- compute_ada_gamma(data_objects[[1L]], data_objects[[2L]], 
                                  outcome.type = "bin",
-                                 n.rep.gamma = 10)
+                                 n.rep.gamma = 10,
+                                 cf.regressor = Regressor("NN", list(k = 1)),
+                                 cf.control = list(score = "NN", label.conditional = TRUE))
       print(ada_g)
     })
     all_output <- c(all_output, out)
@@ -1112,7 +1124,9 @@ cat("<pre>", paste(all_output, collapse = "\n"), "</pre>")
 ```{r}
 result_csb <- ec_borrow(data_objects[[1L]], data_objects[[2L]],
                         outcome.type = "bin", method = "CfAIPW",
-                        n.fisher = 10L, gamma.select = ada_g$selected)
+                        n.fisher = 10L, gamma.select = ada_g$selected,
+                        cf.regressor = Regressor("NN", list(k = 1)),
+                        cf.control = list(score = "NN", label.conditional = TRUE))
 
 print(result_csb)
 ```
@@ -1121,7 +1135,7 @@ print(result_csb)
 # View IDs of borrowed external controls
 result_csb$id.sel
 
-plot(result_csb, data.rct = data_objects[[1]], data.ec = data_objects[[2]])
+plot(result_csb, data.rct = data_objects[[1L]], data.ec = data_objects[[2L]])
 ```
 
 <br><br>

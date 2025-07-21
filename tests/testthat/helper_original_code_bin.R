@@ -426,7 +426,7 @@ conformal_p_bin <- function(x, y, s, family, cf, cf_score, cf_model,
       p_cf_Y0 <- map_dbl(1:length(id_test_Y0), function(l) {
         (sum(compare_all_Y0[l,]) + 1) / (length(id_rc_Y0) + 1)
       })
-      
+
       # conformal score for Y=1
       compare_all_Y1 <- map(split_id_rc_Y1, function(id_cal) {
         id_train <- setdiff(id_rc_Y1, id_cal) # RC-Cali = train
