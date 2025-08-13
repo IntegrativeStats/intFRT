@@ -1,3 +1,4 @@
+library(dplyr)
 data_rct$Y <- rbinom(length(data_rct$Y), 1, 0.4)
 attr(data_rct$Y, "name") <- "Y"
 data_rct$outcome.type <- "bin"

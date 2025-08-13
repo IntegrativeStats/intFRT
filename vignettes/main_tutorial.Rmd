@@ -1,10 +1,15 @@
 ---
 title: "intFRT"
-author: "Ke Zhu and Shannon T. Holloway"
+author: "Ke Zhu, Jiajun Liu, and Shannon T. Holloway"
 date: "`r Sys.Date()`"
 output: 
-  html_document:
+  rmarkdown::html_document:
     mathjax: "default"
+    
+vignette: >
+  %\VignetteIndexEntry{Main tutorial}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
 ---
 
 ```{r setup, include=FALSE}

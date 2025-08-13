@@ -23,9 +23,11 @@ Description: Provides tools for estimating and testing the average
 License: MIT + file LICENSE
 Depends: R (>= 4.1.0)
 Imports: 
+    doFuture,
     doParallel,
     doRNG,
     foreach,
+    future,
     ggplot2,
     grf,
     parallel,
@@ -44,6 +46,7 @@ VignetteBuilder: knitr
 Suggests: 
     dplyr,
     forcats,
+    kableExtra,
     knitr,
     parsnip,
     purrr
@@ -67,4 +70,5 @@ Collate:
     'compute_ada_helpers.R'
     'compute_ada_gamma.R'
     'generateToyData.R'
+    'lungcancer.R'
     's3_methods.R'

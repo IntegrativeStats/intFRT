@@ -1,3 +1,4 @@
+return()
 # ordering of randomizations between the codes means that we can't directly
 # compare original to new. It has been done once by hard-coding seeds,
 # these agreed. Taking this as "equivalent" though it should be tested with

@@ -136,7 +136,13 @@
                    stats::model.matrix(attr(regressor, "formula"), 
                                        as.data.frame(newdata))
                  },
-                 coef = function() coef(regressor),
+                 coef = function() {
+                   res <- tryCatch(coef(regressor), error = function(e) NA_real_)
+                   if (!is.vector(res)) res <- NA_real_
+                   },
+                 vcov = function() {
+                   tryCatch(vcov(regressor$fit), error = function(e) NA_real_)
+                 },
                  dof = attr(regressor, "dof")),
             class = "FittedRegressor")
 }

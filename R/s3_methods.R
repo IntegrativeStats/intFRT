@@ -149,12 +149,12 @@ plot.ecBorrow <- function(x, y, data.rct, data.ec,
       color = NA,
       alpha = 0.2, show.legend = FALSE) +
     geom_point(
-      aes(sampling_score, Y_shifted, color = category), 
+      aes(sampling_score, .data[["Y_shifted"]], color = .data[["category"]]), 
       alpha = 0.6, size = 2, 
       position = position_jitter(height = 0.015, width = 0)) +
     geom_smooth(
       data = subset(df, df$category == "RCT control"),
-      aes(sampling_score, Y, color = "RCT control"),
+      aes(sampling_score, .data[["Y"]], color = "RCT control"),
       linewidth = 0.6,
       method = "glm",
       method.args = list(family = "binomial"),
@@ -162,7 +162,7 @@ plot.ecBorrow <- function(x, y, data.rct, data.ec,
       se = FALSE) +
     geom_smooth(
       data = subset(df, df$category == "EC (selected)" | df$category == "RCT control"),
-      aes(sampling_score, Y, color = "RCT control + EC (selected)"),
+      aes(sampling_score, .data[["Y"]], color = "RCT control + EC (selected)"),
       linewidth = 0.6,
       method = "glm",
       method.args = list(family = "binomial"),

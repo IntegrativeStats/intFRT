@@ -165,13 +165,29 @@ test_that(".fisher.default returns expected result 2", {
 })
 
 test_that(".fisher.default returns expected result 3", {
-
+  skip_if_not_installed("future")
+  skip_if_not_installed("doFuture")
+  skip_if_not_installed("foreach")
+  
+  
   class(data_rct) <- c("NoBorrowDiM", class(data_rct))
   new <- .fisher.default(data.rct = data_rct, data.ec = data_ec, n.fisher = 10L,
                          n.cores = 1L,
                          est.result = estFun.NoBorrowDiM(data.rct = data_rct),
                          seed = 23424)
 
+  doFuture::registerDoFuture()
+  
+  old <- future::plan()
+  withr::defer(future::plan(old))
+  
+  if (future::supportsMulticore()) {
+    future::plan(future::multicore, workers = 2)
+  } else {
+    ensure_pkg_for_workers("intFRT")
+    future::plan(future::multisession, workers = 2)
+  }
+  
   new2 <- .fisher.default(data.rct = data_rct, data.ec = data_ec, n.fisher = 10L,
                          n.cores = 2L,
                          est.result = estFun.NoBorrowDiM(data.rct = data_rct),

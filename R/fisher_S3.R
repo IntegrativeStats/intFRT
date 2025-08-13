@@ -37,16 +37,17 @@
 # }
 
 #' @importFrom withr with_seed
+#' @import doFuture
+#' @import future
 .fisher.default <- function(data.rct, data.ec, n.fisher, n.cores, est.result, seed = NULL, ...) {
   
   if (n.fisher == 0L) { return(NULL) }
   
+  doFuture::registerDoFuture()
   if (n.cores > 1L) {
-    cluster = parallel::makeCluster(n.cores, type = "PSOCK")
-    doParallel::registerDoParallel(cl = cluster)
-    on.exit(parallel::stopCluster(cluster))
+    future::plan(multisession, workers = n.cores) 
   } else {
-    foreach::registerDoSEQ()
+    future::plan(sequential)
   }
   
   message("Running Fisher Information procedure")
@@ -56,7 +57,7 @@
   seeds <- withr::with_seed(seed,
                             sample.int(.Machine$integer.max, size = n.fisher))
 
-   worker_function <- function(i, data.rct, data.ec, est.result, seeds, ...) {
+  worker_function <- function(i, data.rct, data.ec, est.result, seeds, ...) {
     data_rct <- data.rct
     nm <- attr(data.rct$A, "name")
     withr::with_seed(
@@ -65,8 +66,7 @@
         data_rct$A <- unname(sample(data.rct$A))
         attr(data_rct$A, "name") <- nm
         
-        tryCatch(intFRT:::estFun(data.rct = data_rct,
-                                 data.ec = data.ec, ..., debug = FALSE)$tau.hat,
+        tryCatch(estFun(data.rct = data_rct, data.ec = data.ec, ..., debug = FALSE)$tau.hat,
                  error = function(e) { NA_real_ })
         
       }
@@ -75,19 +75,20 @@
   }
   
   out_frt <- vector("list", n.fisher)
+  iFisher <- NULL
   
   progressr::with_progress({
     p <- progressr::progressor(along = seq_len(n.fisher))
     
-    out_frt <- foreach::foreach(iFisher = seq_len(n.fisher), .combine = cbind) %do% {
+    out_frt <- foreach::foreach(iFisher = seq_len(n.fisher), .combine = cbind, 
+                                .packages = "intFRT", 
+                                .options.future = list(seed = TRUE)) %dopar% {
       result <- worker_function(iFisher, data.rct, data.ec, est.result, seeds, ...)
       p()
       result
     }
   })
   
-  if (n.cores > 1L) foreach::registerDoSEQ()
-
   if (!is.matrix(out_frt)) out_frt <- matrix(out_frt, ncol = 1L)
 
   if (ncol(out_frt) < n.fisher) {

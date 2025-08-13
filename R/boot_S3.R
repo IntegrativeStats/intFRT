@@ -71,6 +71,8 @@
 #' @import doParallel
 #' @importFrom doRNG '%dorng%'
 #' @import foreach
+#' @import doFuture
+#' @import future
 #' @import progressr
 #' @include estFun_S3.R
 .boot.NoBorrowDiM <-
@@ -94,14 +96,13 @@
     return( .boot.default(data.rct = data.rct, 
                           est.result = est.result, ...) )
   
+  doFuture::registerDoFuture()
   if (n.cores > 1L) {
-    cluster = parallel::makeCluster(n.cores, type = "PSOCK")
-    doParallel::registerDoParallel(cl = cluster)
-    on.exit(parallel::stopCluster(cluster))
+    future::plan(multisession, workers = n.cores)
   } else {
-    foreach::registerDoSEQ()
+    future::plan(sequential)
   }
-
+    
   message("Running bootstrap")
 
   if (is.null(seed)) seed <- sample.int(.Machine$integer.max, size = 1L)
@@ -118,23 +119,23 @@
       ec_a0 <- sample(seq_len(nrow(data.ec$X)), replace = TRUE)
       data_ec <- .subset(data.ec, ec_a0)
       
-      tryCatch(intFRT:::estFun(data.rct = data_rct, data.ec = data_ec, ...)$tau.hat,
+      tryCatch(estFun(data.rct = data_rct, data.ec = data_ec, ...)$tau.hat,
                error = function(e) {stop(e$message); NA_real_})
     })
   }
-    
+  
+  iBoot <- NULL
   progressr::with_progress({
     p <- progressr::progressor(along = seq_len(n.boot))
     
-    out_boot <- foreach::foreach(iBoot = seq_len(n.boot), .combine = cbind) %do% {
+    out_boot <- foreach::foreach(iBoot = seq_len(n.boot), .combine = cbind,
+                                 .packages = "intFRT") %dopar% {
       result <- worker_fun(iBoot, data.rct, data.ec, est.result, seeds[iBoot], ...)
       p()
       result
     }
   })
   
-  if (n.cores > 1L) foreach::registerDoSEQ()
-
   if (!is.matrix(out_boot)) out_boot <- matrix(out_boot, ncol = 1L)
 
   est.result$sd.hat <- apply(out_boot, 1L, stats::sd, na.rm = TRUE)
