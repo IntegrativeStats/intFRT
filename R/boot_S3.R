@@ -69,11 +69,9 @@
 #'   
 #' @importFrom stats pnorm qnorm sd
 #' @import doParallel
-#' @importFrom doRNG '%dorng%'
+#' @import doRNG %dorng$
 #' @import foreach
-#' @import doFuture
-#' @import future
-#' @import progressr
+#' @import progressor
 #' @include estFun_S3.R
 .boot.NoBorrowDiM <-
   .boot.BorrowOM <-
@@ -96,41 +94,50 @@
     return( .boot.default(data.rct = data.rct, 
                           est.result = est.result, ...) )
   
-  doFuture::registerDoFuture()
   if (n.cores > 1L) {
-    future::plan(multisession, workers = n.cores)
+    cl <- parallel::makeCluster(n.cores, type = "PSOCK")
+    doParallel::registerDoParallel(cl)
+    on.exit({
+      try(parallel::stopCluster(cl), silent = TRUE)
+      foreach::registerDoSEQ()
+    }, add = TRUE)
   } else {
-    future::plan(sequential)
+    foreach::registerDoSEQ()
   }
     
-  message("Running bootstrap")
-
   if (is.null(seed)) seed <- sample.int(.Machine$integer.max, size = 1L)
-
+    
   seeds <- withr::with_seed(seed,
                             sample.int(.Machine$integer.max, size = n.boot))
-  
-  worker_fun <- function(i, data.rct, data.ec, est.result, seed_i, ...) {
-    withr::with_seed(seed_i, {
-      rct_a1 <- sample(which(data.rct$A == 1L), replace = TRUE)
-      rct_a0 <- sample(which(data.rct$A == 0L), replace = TRUE)
-      data_rct <- .subset(data.rct, c(rct_a1, rct_a0))
-      
-      ec_a0 <- sample(seq_len(nrow(data.ec$X)), replace = TRUE)
-      data_ec <- .subset(data.ec, ec_a0)
-      
-      tryCatch(estFun(data.rct = data_rct, data.ec = data_ec, ...)$tau.hat,
-               error = function(e) {stop(e$message); NA_real_})
-    })
+
+  message("Running bootstrap")
+
+  worker_fun <- function(i, data.rct, data.ec, est.result, ...) {
+    withr::with_seed(
+      seeds[i],
+      {
+        rct_a1 <- sample(which(data.rct$A == 1L), replace = TRUE)
+        rct_a0 <- sample(which(data.rct$A == 0L), replace = TRUE)
+        data_rct <- .subset(data.rct, c(rct_a1, rct_a0))
+        
+        ec_a0 <- sample(seq_len(nrow(data.ec$X)), replace = TRUE)
+        data_ec <- .subset(data.ec, ec_a0)
+        
+        tryCatch(estFun(data.rct = data_rct, data.ec = data_ec, ...)$tau.hat,
+                 error = function(e) {stop(e$message); NA_real_})
+      }
+    )
   }
   
   iBoot <- NULL
+  out_boot <- NULL
+  
   progressr::with_progress({
     p <- progressr::progressor(along = seq_len(n.boot))
     
     out_boot <- foreach::foreach(iBoot = seq_len(n.boot), .combine = cbind,
                                  .packages = "intFRT") %dopar% {
-      result <- worker_fun(iBoot, data.rct, data.ec, est.result, seeds[iBoot], ...)
+      result <- worker_fun(iBoot, data.rct, data.ec, est.result, ...)
       p()
       result
     }

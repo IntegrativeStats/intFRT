@@ -5,7 +5,6 @@ date: "`r Sys.Date()`"
 output: 
   rmarkdown::html_document:
     mathjax: "default"
-    
 vignette: >
   %\VignetteIndexEntry{Main tutorial}
   %\VignetteEngine{knitr::rmarkdown}

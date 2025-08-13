@@ -36,54 +36,59 @@
 #   
 # }
 
-#' @importFrom withr with_seed
-#' @import doFuture
-#' @import future
+#' @import doParallel
+#' @import doRNG %dorng$
+#' @import foreach
+#' @import progressor
+#' @include estFun_S3.R
 .fisher.default <- function(data.rct, data.ec, n.fisher, n.cores, est.result, seed = NULL, ...) {
   
   if (n.fisher == 0L) { return(NULL) }
   
-  doFuture::registerDoFuture()
   if (n.cores > 1L) {
-    future::plan(multisession, workers = n.cores) 
+    cl <- parallel::makeCluster(n.cores, type = "PSOCK")
+    doParallel::registerDoParallel(cl)
+    on.exit({
+      try(parallel::stopCluster(cl), silent = TRUE)
+      foreach::registerDoSEQ()
+    }, add = TRUE)
   } else {
-    future::plan(sequential)
+    foreach::registerDoSEQ()
   }
+  
+  if (is.null(seed)) seed <- sample.int(.Machine$integer.max, size = 1L)
+  
+  seeds <- withr::with_seed(seed,
+                            sample.int(.Machine$integer.max, size = n.fisher))
   
   message("Running Fisher Information procedure")
   
-  if (is.null(seed)) seed <- sample.int(.Machine$integer.max, size = 1L)
-
-  seeds <- withr::with_seed(seed,
-                            sample.int(.Machine$integer.max, size = n.fisher))
-
-  worker_function <- function(i, data.rct, data.ec, est.result, seeds, ...) {
-    data_rct <- data.rct
-    nm <- attr(data.rct$A, "name")
+  worker_function <- function(i, data.rct, data.ec, est.result, n.cores = 1L, ...) {
     withr::with_seed(
-      seeds[i], 
+      seeds[i],
       {
+        data_rct <- data.rct
+        nm <- attr(data.rct$A, "name")
+        
         data_rct$A <- unname(sample(data.rct$A))
         attr(data_rct$A, "name") <- nm
         
-        tryCatch(estFun(data.rct = data_rct, data.ec = data.ec, ..., debug = FALSE)$tau.hat,
+        tryCatch(estFun(data.rct = data_rct, data.ec = data.ec, n.cores = 1L, ..., debug = FALSE)$tau.hat,
                  error = function(e) { NA_real_ })
         
       }
     )
-    
   }
   
   out_frt <- vector("list", n.fisher)
   iFisher <- NULL
-  
+
   progressr::with_progress({
     p <- progressr::progressor(along = seq_len(n.fisher))
     
     out_frt <- foreach::foreach(iFisher = seq_len(n.fisher), .combine = cbind, 
-                                .packages = "intFRT", 
-                                .options.future = list(seed = TRUE)) %dopar% {
-      result <- worker_function(iFisher, data.rct, data.ec, est.result, seeds, ...)
+                                .packages = "intFRT") %dopar% {
+      result <- worker_function(iFisher, data.rct, data.ec, est.result, n.cores = 1L, ...)
       p()
       result
     }

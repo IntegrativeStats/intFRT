@@ -1140,6 +1140,7 @@ ec_borrow_bin <- function(
 
           seeds <- withr::with_seed(seed_boot,
                                     sample.int(.Machine$integer.max, size = n_boot))
+
           # five estimands
           out_boot <- list()
           for (i in 1L:n_boot) {
@@ -1160,7 +1161,7 @@ ec_borrow_bin <- function(
               })
           } 
           out_boot <-  do.call(rbind, out_boot)
-          
+
           # only one estimand
           # out_boot <- map_dbl(1:n_boot, ~ {
           #   dat_boot <- dat_origin %>%

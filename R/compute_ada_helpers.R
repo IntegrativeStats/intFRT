@@ -12,11 +12,15 @@
   
   g <- NULL
   
-  doFuture::registerDoFuture()
   if (n.cores > 1L) {
-    future::plan(multisession, workers = n.cores)
+    cl <- parallel::makeCluster(n.cores, type = "PSOCK")
+    doParallel::registerDoParallel(cl)
+    on.exit({
+      try(parallel::stopCluster(cl), silent = TRUE)
+      foreach::registerDoSEQ()
+    }, add = TRUE)
   } else {
-    future::plan(sequential)
+    foreach::registerDoSEQ()
   }
   
   worker_fun <- function(ig, data.rct, data.ec, n.rep.gamma, ...) {
@@ -49,12 +53,12 @@
   }
 
   iGrid <- NULL
+
   progressr::with_progress({
     p <- progressr::progressor(along = seq_len(n.boot))
     
     est_grid <- foreach::foreach(iGrid = seq_along(gamma.grid), .combine = rbind,
-                                 .packages = "intFRT",
-                                 .options.future = list(seed = TRUE)) %dopar% {
+                                 .packages = "intFRT") %dorng% {
       result <- worker_fun(ig = iGrid,
                            data.rct = data.rct, data.ec = data.ec, n.rep.gamma = n.rep.gamma, ...)
       p()
@@ -62,8 +66,6 @@
     }
   })
   
-  if (n.cores > 1L) foreach::registerDoSEQ()
-
   est_one <- est_grid[, 1L]
   est_grid <- est_grid[, -1L]
   last_grid <- nrow(est_grid)

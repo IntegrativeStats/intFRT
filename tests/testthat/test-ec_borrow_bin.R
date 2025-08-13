@@ -10,6 +10,7 @@ test_that("compare original to new for a CfAIPW", {
     if (score == "CQR") cf.regressor <- Regressor("grf", list(quantiles = 0.05))
     if (score %in% c("NN", "NNR")) cf.regressor <- Regressor("NN", list(k = 1L))
     if (!score %in% c("NN", "NNR", "CQR")) cf.regressor <- Regressor("glm", list(family = "binomial"))
+
     new <- withr::with_seed(1234, ec_borrow(
       data.rct = data_rct, data.ec = data_ec,
       outcome.type = "bin",
@@ -199,7 +200,7 @@ test_that("compare original to new for non-conformal methods", {
 })
 
 test_that("compare original to new for a CfAIPW", {
-  
+
   for (score in c("NN")) {
     if (score %in% c("NN")) cf.regressor <- Regressor("NN", list(k = 1L))
     new <- withr::with_seed(1234, ec_borrow(
@@ -214,7 +215,7 @@ test_that("compare original to new for a CfAIPW", {
       small.n.adj = TRUE,
       seed = 684654
     ))
-    
+
     orig <- withr::with_seed(1234, ec_borrow_bin(
       Y = c(data_rct$Y, data_ec$Y),
       A = c(data_rct$A, data_ec$A),
@@ -240,7 +241,7 @@ test_that("compare original to new for a CfAIPW", {
       sd_est = ifelse(score == "stdAR", "direct", "model"),
       seed = 684654
     ))
-    
+
     expect_equal(unname(new$CfACW$tau.hat), unname(orig$res$est[1L:3L]))
     expect_equal(unname(new$CfACW$sd.hat), unname(orig$res$se[1L:3L]))
     expect_equal(unname(new$CfACW$ci[, 1L]), unname(orig$res$ci_l[1L:3L]))
@@ -250,7 +251,7 @@ test_that("compare original to new for a CfAIPW", {
     expect_equal(unname(new$CfACW$p.value[,3L]), unname(orig$res$p_value_upper[1L:3L]))
     expect_equal(unname(new$CfACW$n.sel), lengths(orig$out$id_sel)[1L])
     expect_equal(unname(new$CfACW$ess.sel), orig$out$ess_sel[1L])
-    
+
     expect_equal(unname(new$"CfACW+FRT"$p.value[, 1L]), orig$res$p_value_lower[4L:6L])
     expect_equal(unname(new$"CfACW+FRT"$p.value[, 2L]), orig$res$p_value[4L:6L])
     expect_equal(unname(new$"CfACW+FRT"$p.value[, 3L]), orig$res$p_value_upper[4L:6L])
