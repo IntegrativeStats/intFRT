@@ -1,3 +1,7 @@
+<h5>
+Development Level: <span style="color:orange">Beta</span>
+</h5>
+
 # intFRT
 
 The goal of **intFRT** is to **int**egrate randomized controlled trials
