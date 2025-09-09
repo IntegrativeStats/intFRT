@@ -1,6 +1,3 @@
-<h5>Development Level: <span style="color:orange">Beta</span></h5>
-
-
 # intFRT
 
 The goal of **intFRT** is to **int**egrate randomized controlled trials
@@ -174,7 +171,7 @@ $mse.hat
 
     plot(result_csb, data.rct = data_objects[[1L]], data.ec = data_objects[[2L]])
 
-![](main_tutorial_to_readme_intFRT_files/figure-markdown_strict/unnamed-chunk-11-1.png)
+<img src="man/figures/README-unnamed-chunk-11-1.png" width="100%" />
 
 <br><br>
 
@@ -254,12 +251,6 @@ $mse.hat
 
     plot(result_csb, data.rct = data_objects[[1L]], data.ec = data_objects[[2L]])
 
-![](main_tutorial_to_readme_intFRT_files/figure-markdown_strict/unnamed-chunk-17-1.png)
+<img src="man/figures/README-unnamed-chunk-17-1.png" width="100%" />
 
-Zhu, K., Yang, S., and Wang, X. (2025). Enhancing Statistical Validity 
-and Power in Hybrid Controlled Trials: A Randomization Inference Approach with 
-Conformal Selective Borrowing. arXiv:2410.11713
-
-Liu, J., Zhu, K., Yang, S., and Wang, X. (2025). Robust Estimation and
-Inference in Hybrid Controlled Trials for Binary Outcomes: A Case Study on
-Non-Small Cell Lung Cancer. arXiv:2505.00217
+<br><br>
