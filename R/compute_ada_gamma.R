@@ -48,8 +48,8 @@ compute_ada_gamma <- function(data.rct, data.ec,
   outcome.type <- match.arg(outcome.type)
   
   stopifnot(
-    "`data.rct` must be provided" = !missing(data.rct) && .isDIOnEntry(data.rct),
-    "`data.ec` must be provided" = !missing(data.ec) && .isDIOnEntry(data.ec),
+    "`data.rct` must be provided" = !missing(data.rct) && is.dataInput(data.rct),
+    "`data.ec` must be provided" = !missing(data.ec) && is.dataInput(data.ec),
     "`gamma.grid` must be a numeric vector in [0, 1]" = .isNumericVector(gamma.grid) &&
       all(gamma.grid >= {0.0 - 1e-8}) && all(gamma.grid <= {1.0 + 1e-8}),
     "`n.rep.gamma` must be a positive integer" = .isIntegerLikeVector(n.rep.gamma, 1L) &&

@@ -10,8 +10,8 @@ test_that(".fisher.default returns expected result", {
   combined_data <- .combine(data_rct, data_ec)
   dat_origin <- tibble(Y = combined_data$Y,
                        A = combined_data$A,
-                       S = c(rep(1, nrow(data_rct$X)), rep(0, nrow(data_ec$X))),
-                       X = combined_data$X)
+                       S = c(rep(1, nrow(data_rct$data)), rep(0, nrow(data_ec$data))),
+                       X = model.matrix(combined_data$models$ss, combined_data$data))
   
   est_fun <- function(dat) {
     fit <- t.test(
@@ -86,9 +86,9 @@ test_that(".fisher.default returns expected result 2", {
   combined_data <- .combine(data_rct, data_ec)
   dat_origin <- tibble(Y = combined_data$Y,
                        A = combined_data$A,
-                       S = c(rep(1, nrow(data_rct$X)), rep(0, nrow(data_ec$X))),
-                       X = combined_data$X)
-
+                       S = c(rep(1, nrow(data_rct$data)), rep(0, nrow(data_ec$data))),
+                       X = model.matrix(combined_data$models$ss, combined_data$data))
+  
   est_fun <- function(dat, outcome_model, family, small_n_adj) {
 
     n_ec <- sum(dat$A == 0 & dat$S == 0)

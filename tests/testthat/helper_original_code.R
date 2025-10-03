@@ -4,10 +4,12 @@ library(purrr)
 
 fit_outcome_model <- function(dat, family, outcome_model) {
   if (outcome_model == "glm") {
-    m1 <- glm(Y ~ X, family = family, dat, subset = (dat$A == 1)) %>%
-      predict(dat, "response")
-    m0 <- glm(Y ~ X, family = family, dat, subset = (dat$A == 0)) %>%
-      predict(dat, "response")
+    m1 <- glm(Y ~ X, family = family, dat, subset = (dat$A == 1))
+
+    m1 <- predict(m1, dat, "response")
+    m0 <- glm(Y ~ X, family = family, dat, subset = (dat$A == 0))
+
+    m0 <- predict(m0, dat, "response")
   } else if (outcome_model == "rf") {
     rlang::check_installed("randomForest", reason = "to use `randomForest()`")
     if (family == "gaussian") {
@@ -42,7 +44,7 @@ compute_cw <- function(S, X) {
     data = dat_df, estimand = "ATT", method = "ebal", include.obj = T
   )
   w <- W.out$weights / n_ec
-  X <- X[, -1L, drop = FALSE]
+#  X <- X[, -1L, drop = FALSE]
   Xscale <- WeightIt:::.make_closer_to_1(X)
   Xtarget <- purrr::map(1:ncol(Xscale), function(j) {
     Xscale[,j] - colMeans(Xscale[S == 1, , drop=F])[j]
@@ -98,11 +100,9 @@ rct_ec_aipw_acw <- function(dat, family, outcome_model, max_r, small_n_adj, cw =
   n_rc <- sum(dat$A == 0 & dat$S == 1)
   n_rct <- sum(dat$S == 1)
   n_all <- dat %>% nrow
-  
   m10 <- fit_outcome_model(dat, family, outcome_model)
   m1 <- m10$m1
   m0 <- m10$m0
-  
   pA <- n_rt / n_rct
 
   w1 <- with(
@@ -285,6 +285,7 @@ conformal_p <- function(x, y, s, family, cf, cf_score, cf_model,
       id_rc,
       (rep(1:cv_fold, ceiling(length(id_rc) / cv_fold))[1:length(id_rc)]) %>% sample
     )
+    
     compare_all <- purrr::map(split_id_rc, function(id_cal) {
       id_train <- setdiff(id_rc, id_cal)
       dat_train <- tibble(y = y[id_train], x = x[id_train, , drop = FALSE])
@@ -631,7 +632,7 @@ ec_borrow_orig <- function(
       )
 
       bias_ec <- ifelse(p_cf >= gamma_sel, 0, 1)
-
+ 
       if (sum(bias_ec == 0) < 5) {
         rct_aipw(dat, family, outcome_model, small_n_adj) %>%
           mutate(

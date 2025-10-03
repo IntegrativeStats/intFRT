@@ -13,8 +13,8 @@ plot.ecBorrow <- function(x, y, data.rct, data.ec,
                           cf.regressor = Regressor("grf", list("quantiles" = 0.05)), ...) {
   
   stopifnot(
-    "`data.rct` must be provided" = !missing(data.rct) && .isDI(data.rct),
-    "`data.ec` must be provided" = !missing(data.ec) && .isDI(data.ec))
+    "`data.rct` must be provided" = !missing(data.rct) && is.dataInput(data.rct),
+    "`data.ec` must be provided" = !missing(data.ec) && is.dataInput(data.ec))
 
   if (!any({c("CfAIPW", "CfACW", "CfAIPIW+FRT", "CfACW+FRT") %in% names(x)})) {
     stop("plot method intended only for Conformal Borrowing.")
@@ -22,7 +22,7 @@ plot.ecBorrow <- function(x, y, data.rct, data.ec,
   
   if (attr(data.rct$Y, "name") != attr(data.ec$Y, "name")) {
     # identify a unique response variable name
-    response_name <- .newVariableName(c(colnames(data.rct$X), colnames(data.ec$X)), "Y")
+    response_name <- .newVariableName(c(colnames(data.rct$data), colnames(data.ec$data)), "Y")
     attr(data.rct$Y, "name") <- response_name
     attr(data.ec$Y, "name") <- response_name
     
@@ -37,7 +37,7 @@ plot.ecBorrow <- function(x, y, data.rct, data.ec,
   
   if (attr(data.rct$A, "name") != attr(data.ec$A, "name")) {
     # identify a unique treatment variable name
-    tx_name <- .newVariableName(c(colnames(data.rct$X), colnames(data.ec$X), response_name), "A")
+    tx_name <- .newVariableName(c(colnames(data.rct$data), colnames(data.ec$data), response_name), "A")
     
     # update ps models to use new common tx name
     data.rct$models$ps <- stats::reformulate(termlabels = deparse(data.rct$models$ps[[3L]]), 
@@ -63,15 +63,15 @@ plot.ecBorrow <- function(x, y, data.rct, data.ec,
   sample_score <- .qhat.BorrowIPW(data.rct, data.ec = data.ec,
                                   ss.regressor = attr(x, "regressors")[["ss"]])
 
-  data.rct$X <- cbind(data.rct$X, score = sample_score[1L:nrow(data.rct$X)])
-  data.ec$X <- cbind(data.ec$X, score = sample_score[-c(1L:nrow(data.rct$X))])
+  data.rct$data <- cbind(data.rct$data, score = sample_score[1L:nrow(data.rct$data)])
+  data.ec$data <- cbind(data.ec$data, score = sample_score[-c(1L:nrow(data.rct$data))])
   
   data.rct$cfName <- "score"
   preds <- .cfQuantile(train = .subset(data.rct, data.rct$A == 0L), 
                        test = .combine(data.rct, data.ec), 
                        cf.regressor = cf.regressor)
 
-  n_ec <- nrow(data.ec$X)
+  n_ec <- nrow(data.ec$data)
   selected_ec <- integer(n_ec)
   if (length(x$id.sel) > 0L) selected_ec[x$id.sel] <- 1L
   
@@ -98,7 +98,7 @@ plot.ecBorrow <- function(x, y, data.rct, data.ec,
   id_sel <- x$id.sel
   
   data_combined <- .combine(data.rct, data.ec)
-  data_combined$Y <- c(rep(1L, nrow(data.rct$X)), rep(0L, nrow(data.ec$X)))
+  data_combined$Y <- c(rep(1L, nrow(data.rct$data)), rep(0L, nrow(data.ec$data)))
   attr(data_combined$Y, "name") <-  attr(data.rct$Y, "name")
   
   fit <- .fitHelper(data.train = data_combined, 
@@ -109,7 +109,7 @@ plot.ecBorrow <- function(x, y, data.rct, data.ec,
   sampling_score <- fit$predict(newdata = data_combined, type = "response")
   
   category_rct <- ifelse(data.rct$A == 1L, "RCT Treatment", "RCT control")
-  category_ec <- rep("EC (unselected)", nrow(data.ec$X))
+  category_ec <- rep("EC (unselected)", nrow(data.ec$data))
   category_ec[id_sel] <- "EC (selected)"
   
   df <- data.frame("Y" = c(data.rct$Y, data.ec$Y),

@@ -41,7 +41,7 @@ data_ec <- dataInput(
                 cf = ~X1*X2))
 data_ec$outcome.type <- "cont"
 
-dat <- as.data.frame(rbind(data_rct$X, data_ec$X))
+dat <- rbind(data_rct$data, data_ec$data)
 dat$A <- c(data_rct$A, data_ec$A)
 dat$Y <- c(data_rct$Y, data_ec$Y)
 dat$S <- c(rep(1L, n), rep(0L, n_ec))

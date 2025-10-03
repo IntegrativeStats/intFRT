@@ -17,19 +17,9 @@
 #'   \code{Regressor} object.
 #'
 #' @return A fitted \code{Regressor} object with attributes:
+#'   \item{formula}{The formula object passed to the Regressor.}
 #'   \item{model.name}{The string value of the \code{model.name} argument.}
 #'   \item{dof}{The number of non-missing coefficients (degrees of freedom).}
-#'
-#' @details 
-#' The function constructs a regression formula based on the requested model type:
-#' \itemize{
-#'   \item If \code{RHS == "outcome"}, it builds a formula of the form
-#'   \code{f_main(X) + A  + A:f_contrast(X)} using \code{mainName} and \code{contName}.
-#'   \item Otherwise, it uses the specified covariate set from \code{data.train[[RHS]]}.
-#' }
-#' 
-#' The training data matrix \code{data.train$X} is converted to a \code{data.frame} and 
-#' augmented with the outcome and treatment variables before model fitting.
 #'
 #' @keywords internal
 .fitDataInputWithRegressor <- function(data.train, 
@@ -40,7 +30,7 @@
 
   stopifnot(
     "`data.train` must be a dataInput object" = !missing(data.train) && 
-      .isDI(data.train),
+      is.dataInput(data.train),
     "`regressor` must be a Regressor object" = !missing(regressor) &&
       inherits(regressor, "Regressor"),
     "`LHS` must be a character" = !missing(LHS) && .isCharacterVector(LHS, 1L),
@@ -48,17 +38,21 @@
     "`comp` must be a logical object" = .isLogicalVector(comp, 1L)
   )
 
-  form <- .formula(data = data.train, RHS = RHS, LHS = LHS, comp = comp)
+  # create the formula
+  form <- .formula(data = data.train, RHS = RHS, LHS = LHS)
 
-  # creating a data.frame object from the training data
+  # create a data.frame object from the training dataInput object
   df <- as.data.frame(data.train)
 
+  # use Regressor to fit
   regressor <- fit(regressor, formula = form, data = df)
-  
+
+  # if possible, get the degrees of freedom, NA if no coef method defined
   dof <- tryCatch(
     sum(!is.na(stats::coef(regressor))),
-    error = function(e) NA)
+    error = function(e) attr(terms(form), "intercept") + length(attr(terms(form), "term.labels")))
   
+  # keep the formula, RHS, and dof as attributes of the fit
   attr(regressor, "formula") <- form
   attr(regressor, "model.name") <- RHS
   attr(regressor, "dof") <- dof
@@ -73,48 +67,42 @@
 #'
 #' @noRd
 #' @param regressor A fitted \code{Regressor} object created using \code{.fitWithRegressor()}.
-#' @param data A \code{dataInput} object containing the prediction data. Must include
-#'   \code{X}, \code{Y}, and \code{A} entries.
+#' @param newdata A \code{dataInput} object containing the prediction data.
 #' @param type A character object indicating the type of prediction to return.
 #'
-#' @return A numeric vector of predicted values of the same length as \code{nrow(data$X)}. 
-#'   For regression models, this corresponds to predicted outcomes \eqn{\hat{Y}}; 
-#'   for classification models, this is typically the predicted probability \eqn{P(Y = 1)}.
-#'
-#' @details 
-#' The function converts the covariate matrix \code{data$X} into a \code{data.frame}, and 
-#'   adds the outcome and treatment variables. These are included to satisfy formulas 
-#'   that may reference them. The resulting data frame is passed to the \code{predict()} 
-#'   method for the supplied \code{regressor}, with \code{type = "response"}.
+#' @return A numeric vector of predicted values of the same length as 
+#'   \code{nrow(newdata$X)} or \code{nrow(newdata$data)}. 
 #'
 #' @keywords internal
 .predictOnDataInputWithRegressor <- function(regressor, newdata, type = "response", ...) {
-
   predict(regressor, newdata = as.data.frame(newdata), type = type, ...)
-  
 }
 
-#' Fit an Outcome Regressor and Return Prediction Closure
+#' Fit an Outcome Regressor and Return Prediction
 #'
 #' Fits the specified outcome regression model using the training data. 
-#'   Returns in-sample fitted values and a 
-#'   prediction function that applies the fitted model to new data.
+#'   Returns in-sample fitted values; a prediction function that applies 
+#'   the fitted model to new data; 
+#'   a function to retrieve the coefficients; a function to retrieve
+#'   the variance-covariance matrix; and the degrees of freedom.
 #'
 #' @noRd
 #' @param data.train A \code{dataInput} object to be used for model fitting. 
 #' @param regressor A \code{Regressor} object specifying the regression method to use.
 #' @param LHS A string giving the element of dataInput object holding the LHS variable.
 #' @param RHS A string the element of dataInput object holding the RHS covariate
-#'   names. (e.g., \code{"mainName"}, \code{"sieveModel"}).
+#'   names. (e.g., \code{"main"}, \code{"cont"}).
 #' @param comp A logical. If true, A -> I(1-A) in formula creation.
+#' @param type A character. The type of fitted.values to return.
 #'
-#' @return A list with components:
+#' @return An S3 FittedRegressor object that extends list with components:
 #' \describe{
 #'   \item{\code{fitted.values}}{In-sample predictions from the fitted model.}
-#'   \item{\code{selected}}{Selected basis function names used for fitting.}
-#'   \item{\code{formula}}{Full formula from which basis generated.}
 #'   \item{\code{predict}}{A function that takes new \code{dataInput}-style data 
 #'     and returns predictions using the same sieve transformation and selection.}
+#'   \item{\code{coef}}{A function to retrieve estimated parameters.}
+#'   \item{\code{vcov}}{A function to retrieve variance-covariance matrix.}
+#'   \item{\code{df}}{An integer. The degrees of freedom.}     
 #' }
 #'
 #' @keywords internal
@@ -128,22 +116,19 @@
                                            newdata = data.train, 
                                            type = type)
   
-  structure(list(fitted.values = pred, 
-                 predict = function(newdata, type = "response", ...) {
+  structure(list("fitted.values" = pred, 
+                 "predict" = function(newdata, type = "response", ...) {
                    .predictOnDataInputWithRegressor(regressor, newdata, type, ...)
                  },
-                 generateDesign = function(newdata) {
-                   stats::model.matrix(attr(regressor, "formula"), 
-                                       as.data.frame(newdata))
-                 },
-                 coef = function() {
+                 "coef" = function() {
                    res <- tryCatch(coef(regressor), error = function(e) NA_real_)
                    if (!is.vector(res)) res <- NA_real_
+                   res
                    },
-                 vcov = function() {
+                 "vcov" = function() {
                    tryCatch(vcov(regressor$fit), error = function(e) NA_real_)
                  },
-                 dof = attr(regressor, "dof")),
+                 "dof" = attr(regressor, "dof")),
             class = "FittedRegressor")
 }
 

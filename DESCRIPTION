@@ -52,6 +52,12 @@ Suggests:
     purrr
 Collate: 
     'Regressor.R'
+    'RegressorGLM.R'
+    'RegressorGRF.R'
+    'RegressorLM.R'
+    'RegressorNN.R'
+    'RegressorParsnip.R'
+    'RegressorRQ.R'
     'stopTests.R'
     'dataInput.R'
     'fitWithRegressor.R'

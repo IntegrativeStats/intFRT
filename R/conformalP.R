@@ -15,9 +15,9 @@
 
   stopifnot(
     "`train` must be a dataInput object" = !missing(train) && 
-      .isDI(train),
+      is.dataInput(train),
     "`test` must be a dataInput object" = !missing(test) && 
-      .isDI(test),
+      is.dataInput(test),
     "`score` must be provided" = !missing(score),
     "`cf.regressor` must be provided" = !missing(cf.regressor),
     "`n.test` must be an integer" = !missing(n.test) && 
@@ -61,19 +61,19 @@
                              cf.regressor, ...) {
   
   stopifnot(
-    "`data.rct` must be a dataInput object" = !missing(data.rct) && .isDI(data.rct),
-    "`data.ec` must be a dataInput object" = !missing(data.ec) && .isDI(data.ec)
+    "`data.rct` must be a dataInput object" = !missing(data.rct) && is.dataInput(data.rct),
+    "`data.ec` must be a dataInput object" = !missing(data.ec) && is.dataInput(data.ec)
   )
   
-  tmp_data <- .combine(.subset(data.ec, c(TRUE, rep(FALSE, nrow(data.ec$X)-1L))),
+  tmp_data <- .combine(.subset(data.ec, c(TRUE, rep(FALSE, nrow(data.ec$data)-1L))),
                        data.rct)
   tmp_data <- append(tmp_data,
                      data.rct[!{names(data.rct) %in% names(tmp_data)}])
   class(tmp_data) <- "dataInput"
   
-  p_cf <- numeric(nrow(data.ec$X))  
-  for (j in seq_len(nrow(data.ec$X))) {
-    tmp_data$X[1L, ] <- data.ec$X[j, ]
+  p_cf <- numeric(nrow(data.ec$data))  
+  for (j in seq_len(nrow(data.ec$data))) {
+    tmp_data$data[1L, ] <- data.ec$data[j, ]
     tmp_data$Y[1L] <- data.ec$Y[j]
     tmp_data$A[1L] <- data.ec$A[j]
     
@@ -82,7 +82,7 @@
                                      score = cf.control$score,
                                      cf.regressor = cf.regressor,
                                      n.test = 1L, 
-                                     n.cal = nrow(tmp_data$X) - 1L, ...)
+                                     n.cal = nrow(tmp_data$data) - 1L, ...)
 
   }
   p_cf
@@ -101,12 +101,12 @@
 .conformalP.split <- function(data.rct, data.ec, cf.control, cf.regressor, ...) {
   
   stopifnot(
-    "`data.rct` must be a dataInput object" = !missing(data.rct) && .isDI(data.rct),
-    "`data.ec` must be a dataInput object" = !missing(data.ec) && .isDI(data.ec)
+    "`data.rct` must be a dataInput object" = !missing(data.rct) && is.dataInput(data.rct),
+    "`data.ec` must be a dataInput object" = !missing(data.ec) && is.dataInput(data.ec)
   )
   
-  n_ec <- nrow(data.ec$X)
-  n_rct <- nrow(data.rct$X)
+  n_ec <- nrow(data.ec$data)
+  n_rct <- nrow(data.rct$data)
 
   if (isTRUE(cf.control$label.conditional) && data.rct$outcome.type == "bin") {
     id_y0 <- which(data.rct$Y == 0L)
@@ -155,20 +155,20 @@
 .conformalP.cv <- function(data.rct, data.ec, cf.control, cf.regressor, ...) {
 
   stopifnot(
-    "`data.rct` must be a dataInput object" = !missing(data.rct) && .isDI(data.rct),
-    "`data.ec` must be a dataInput object" = !missing(data.ec) && .isDI(data.ec)
+    "`data.rct` must be a dataInput object" = !missing(data.rct) && is.dataInput(data.rct),
+    "`data.ec` must be a dataInput object" = !missing(data.ec) && is.dataInput(data.ec)
   )
-  
-  n_rct <- nrow(data.rct$X)
-  n_ec <- nrow(data.ec$X)
 
+  n_rct <- nrow(data.rct$data)
+  n_ec <- nrow(data.ec$data)
+  
   if (isTRUE(cf.control$label.conditional) && data.rct$outcome.type == "bin") {
     return(.conformalP.cv.label(data.rct, data.ec, cf.control, cf.regressor, ...))
   } else {
     split_ids <- split(seq_len(n_rct),
         rep(seq_len(cf.control$cv.fold), ceiling(n_rct / cf.control$cv.fold))[seq_len(n_rct)] |> sample())
   }
-
+  
   compare_all <- list()
   
   for (i in seq_len(length(split_ids))) {
@@ -183,7 +183,6 @@
                                  n.test = n_ec, 
                                  n.cal = length(split_ids[[i]]), 
                                  cf.regressor = cf.regressor) |> unname()
-    
     compare_all[[i]] <-  tmp * {length(split_ids[[i]]) + 1.0} - 1.0
 
   }
@@ -198,8 +197,8 @@
 .conformalP.cv.label <- function(data.rct, data.ec, cf.control, cf.regressor, ...) {
   
   stopifnot(
-    "`data.rct` must be a dataInput object" = !missing(data.rct) && .isDI(data.rct),
-    "`data.ec` must be a dataInput object" = !missing(data.ec) && .isDI(data.ec)
+    "`data.rct` must be a dataInput object" = !missing(data.rct) && is.dataInput(data.rct),
+    "`data.ec` must be a dataInput object" = !missing(data.ec) && is.dataInput(data.ec)
   )
   
   id_y0 <- which(data.rct$Y == 0L)
@@ -212,14 +211,14 @@
   y1 <- .conformalP.cv(.subset(data.rct, id_y1), .subset(data.ec, data.ec$Y == 1L), 
                        cf.control, cf.regressor, ...)    
 
-  res <- numeric(nrow(data.ec$X))
+  res <- numeric(nrow(data.ec$data))
   res[data.ec$Y == 0L] <- y0
   res[data.ec$Y == 1L] <- y1
   res
   
-  res <- numeric(nrow(data.ec$X))
+  res <- numeric(nrow(data.ec$data))
   
-  id_test <- seq_len(nrow(data.ec$X))
+  id_test <- seq_len(nrow(data.ec$data))
   id_test_Y0 <- id_test[data.ec$Y == 0L]
   id_test_Y1 <- id_test[data.ec$Y == 1L]
   
@@ -240,10 +239,10 @@
   
   stopifnot(
     "`data.rct` must be a dataInput object" = !missing(data.rct) && 
-      .isDI(data.rct)
+      is.dataInput(data.rct)
   )
   
-  cf.control$cv.fold <- nrow(data.rct$X)
+  cf.control$cv.fold <- nrow(data.rct$data)
 
   .conformalP.cv(data.rct = data.rct, cf.control = cf.control, cf.regressor = cf.regressor, ...)
 }

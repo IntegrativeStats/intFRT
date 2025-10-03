@@ -12,18 +12,18 @@
 .ipw <- function(data.rct, data.ec, stable, ps.regressor, ...) {
   
   stopifnot(
-    "`data.rct` must be a dataInput object" = !missing(data.rct) && .isDI(data.rct),
-    "`data.ec` must be a dataInput object" = !missing(data.ec) && .isDI(data.ec),
+    "`data.rct` must be a dataInput object" = !missing(data.rct) && is.dataInput(data.rct),
+    "`data.ec` must be a dataInput object" = !missing(data.ec) && is.dataInput(data.ec),
     "`stable` must be a logical" = !missing(stable) && .isLogicalVector(stable, 1L),
     "`ps.regressor` must be a Regressor object" = !missing(ps.regressor) &&
       is.Regressor(ps.regressor)
   )
-  
-  n_rct <- nrow(data.rct$X)
+
+  n_rct <- nrow(data.rct$data)
   n_rct_a1 <- sum(data.rct$A)
   n_rct_a0 <- sum(data.rct$A == 0L)
   
-  n_ec <- nrow(data.ec$X)
+  n_ec <- nrow(data.ec$data)
   
   n_all <- n_rct + n_ec
   
@@ -35,16 +35,16 @@
   
   prob_a1 <- fit_ps$predict(newdata = .combine(data.rct, data.ec), type = "response")
 
-  d1 <- .d1(data.rct = data.rct, 
-            data.ec = data.ec, 
-            prob.a1 = prob_a1, 
+  d1 <- .d1(data.rct = data.rct,
+            data.ec = data.ec,
+            prob.a1 = prob_a1,
             Y.hat = rep(0.0, n_rct))
-  
-  d0 <- .d0(data.rct = data.rct, 
-            data.ec = data.ec, 
-            prob.a1 = prob_a1, 
-            stable = stable, 
-            Y.hat = rep(0.0, n_all), 
+
+  d0 <- .d0(data.rct = data.rct,
+            data.ec = data.ec,
+            prob.a1 = prob_a1,
+            stable = stable,
+            Y.hat = rep(0.0, n_all),
             ps.regressor = ps.regressor, ...)
   
   args <- list(...)
@@ -73,8 +73,8 @@
                      outcome.regressor, ...) {
   
   stopifnot(
-    "`data.rct` must be a dataInput object" = !missing(data.rct) && .isDI(data.rct),
-    "`data.ec` must be a dataInput object" = !missing(data.ec) && .isDI(data.ec),
+    "`data.rct` must be a dataInput object" = !missing(data.rct) && is.dataInput(data.rct),
+    "`data.ec` must be a dataInput object" = !missing(data.ec) && is.dataInput(data.ec),
     "`small.n.adj` must be a logical" = !missing(small.n.adj) && 
       .isLogicalVector(small.n.adj, 1L),
     "`stable` must be a logical" = !missing(stable) && .isLogicalVector(stable, 1L),
@@ -84,11 +84,11 @@
       is.Regressor(outcome.regressor)
   )
   
-  n_rct <- nrow(data.rct$X)
+  n_rct <- nrow(data.rct$data)
   n_rct_a1 <- sum(data.rct$A)
   n_rct_a0 <- sum(data.rct$A == 0L)
   
-  n_ec <- nrow(data.ec$X)
+  n_ec <- nrow(data.ec$data)
   
   n_all <- n_rct + n_ec
   
@@ -104,7 +104,7 @@
 
   fit_m1 <- .fitHelper(data.train = .subset(data_combined, data_combined$A == 1L), 
                        regressor = outcome.regressor, 
-                       RHS = "mainName", 
+                       RHS = "main", 
                        LHS = attr(data.rct$Y, "name"), 
                        comp = FALSE, type = "response")
   m1 <- fit_m1$predict(newdata = data_combined, type = "response")
@@ -116,7 +116,7 @@
 
   fit_m0 <- .fitHelper(data.train = .subset(data_combined, data_combined$A == 0L), 
                        regressor = outcome.regressor, 
-                       RHS = "mainName", 
+                       RHS = "main", 
                        LHS = attr(data.rct$Y, "name"), 
                        comp = TRUE, type = "response")
   m0 <- fit_m0$predict(newdata = data_combined, type = "response")
@@ -133,7 +133,7 @@
   se_hat <-  .seOfInterest(d1, d0, tau_hat, n_rct, n_ec)
 
   dof <- ifelse(small.n.adj, max(n_all - {fit_m0$dof + fit_m1$dof}, 1), n_all)
-
+  
   list("tau.hat" = tau_hat,
        "sd.hat" = se_hat / dof,
        "ess.sel" = max(0.0, attr(d0, "ESS") - n_rct_a0))
@@ -153,8 +153,8 @@
                   ps.regressor, outcome.regressor, ...) {
 
   stopifnot(
-    "`data.rct` must be a dataInput object" = !missing(data.rct) && .isDI(data.rct),
-    "`data.ec` must be NULL or a dataInput object" = is.null(data.ec) || .isDI(data.ec),
+    "`data.rct` must be a dataInput object" = !missing(data.rct) && is.dataInput(data.rct),
+    "`data.ec` must be NULL or a dataInput object" = is.null(data.ec) || is.dataInput(data.ec),
     "`stable` must be a logical" = .isLogicalVector(stable, 1L),
     "`small.n.adj` must be a logical" = !missing(small.n.adj) && 
       .isLogicalVector(small.n.adj, 1L),
@@ -165,11 +165,12 @@
   )
 
   n_rct_a1 <- sum(data.rct$A)
-  n_rct <- nrow(data.rct$X)
+  n_rct <- nrow(data.rct$data)
 
   data_ec <- data.rct
-  data_ec$X <- matrix(NA_real_, nrow = 0L, ncol = ncol(data.rct$X),
-                      dimnames = list(NULL, colnames(data.rct$X)))
+  data_ec$data <- as.data.frame(
+    matrix(NA_real_, nrow = 0L, ncol = ncol(data.rct$data),
+           dimnames = list(NULL, colnames(data.rct$data))))
   data_ec$Y <- numeric(0L)
   data_ec$A <- integer(0L)
 
@@ -184,7 +185,7 @@
   # outcome model
   fit_m1 <- .fitHelper(data.train = .subset(data.rct, data.rct$A == 1L), 
                        regressor = outcome.regressor, 
-                       RHS = "mainName", 
+                       RHS = "main", 
                        LHS = attr(data.rct$Y, "name"), 
                        comp = FALSE, type = "response")
   m1 <- fit_m1$predict(newdata = data.rct, type = "response")
@@ -196,7 +197,7 @@
   
   fit_m0 <- .fitHelper(data.train = .subset(data.rct, data.rct$A == 0L), 
                        regressor = outcome.regressor, 
-                       RHS = "mainName", 
+                       RHS = "main", 
                        LHS = attr(data.rct$Y, "name"), 
                        comp = TRUE, type = "response")
   m0 <- fit_m0$predict(newdata = data.rct, type = "response")

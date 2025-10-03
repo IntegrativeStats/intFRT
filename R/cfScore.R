@@ -126,8 +126,8 @@
 .cfQuantile.Regressor.RQ <- function(cf.regressor, train, test, ...) {
   
   stopifnot(
-    "`train` must be a dataInput object" = !missing(train) && .isDI(train),
-    "`test` must be a dataInput object" = !missing(test) && .isDI(test),
+    "`train` must be a dataInput object" = !missing(train) && is.dataInput(train),
+    "`test` must be a dataInput object" = !missing(test) && is.dataInput(test),
     "`tau` must be specified in cf Regressor object" = "tau" %in% names(cf.regressor$args)
   )
   
@@ -172,8 +172,8 @@
 .cfQuantile.Regressor.GRF <- function(cf.regressor, train, test, ...) {
   
   stopifnot(
-    "`train` must be a dataInput object" = !missing(train) && .isDI(train),
-    "`test` must be a dataInput object" = !missing(test) && .isDI(test),
+    "`train` must be a dataInput object" = !missing(train) && is.dataInput(train),
+    "`test` must be a dataInput object" = !missing(test) && is.dataInput(test),
     "`quantiles` must be a scalar numeric specified in cf Regressor object" = 
       "quantiles" %in% names(cf.regressor$args) && 
       .isNumericVector(cf.regressor$args$quantiles) 
@@ -186,12 +186,13 @@
     stop("at most 2 quantiles can be specified in cf Regressor object")
   }
   cf.regressor$args$quantiles <- sort(cf.regressor$args$quantiles)
-  
+
   fit <- .fitHelper(data.train = train, 
                     regressor = cf.regressor, 
                     RHS = "cf", 
                     LHS = attr(train$Y, "name"), 
                     comp = FALSE, type = "response")
+  
   fit$predict(newdata = test, type = "none")
 }
 
@@ -214,11 +215,12 @@
   
   stopifnot(
     "`train` must be provided" = !missing(train),
-    "`test` must be provided" = !missing(test) && .isDI(test),
+    "`test` must be provided" = !missing(test) && is.dataInput(test),
     "`cf.regressor` must be provided" = !missing(cf.regressor) && is.Regressor(cf.regressor)
   )
-  
+
   qhat <- .cfQuantile(cf.regressor = cf.regressor, train = train, test = test)
+
   res <- pmax(qhat[, 1L] - test$Y, test$Y - qhat[, 2L])
   attr(res, "name") <- NULL
   res
@@ -244,8 +246,8 @@
 .cfMeanSD <- function(train, test, cf.regressor, ...) {
   
   stopifnot(
-    "`train` must be a dataInput object" = !missing(train) && .isDI(train),
-    "`test` must be a dataInput object" = !missing(test) && .isDI(test),
+    "`train` must be a dataInput object" = !missing(train) && is.dataInput(train),
+    "`test` must be a dataInput object" = !missing(test) && is.dataInput(test),
     "`cf.regressor` must be a Regressor object" = !missing(cf.regressor) &&
       is.Regressor(cf.regressor)
   )
@@ -310,8 +312,8 @@
   .cfScore.stdAR <- function(score, train, test, cf.regressor, ...) {
   
   stopifnot(
-    "`train` must be a dataInput object" = !missing(train) && .isDI(train),
-    "`test` must be a dataInput object" = !missing(test) && .isDI(test),
+    "`train` must be a dataInput object" = !missing(train) && is.dataInput(train),
+    "`test` must be a dataInput object" = !missing(test) && is.dataInput(test),
     "`cf.regressor` must be a Regressor object" = !missing(cf.regressor) &&
       is.Regressor(cf.regressor)
   )
@@ -344,8 +346,8 @@
   .cfScore.NNR <- function(score, train, test, cf.regressor, ...) {
   
   stopifnot(
-    "`train` must be provided" = !missing(train) && .isDI(train),
-    "`test` must be provided" = !missing(test) && .isDI(test),
+    "`train` must be provided" = !missing(train) && is.dataInput(train),
+    "`test` must be provided" = !missing(test) && is.dataInput(test),
     "`cf.regressor` must be a Regressor object" = !missing(cf.regressor) && 
       is.Regressor(cf.regressor)
   )
@@ -360,7 +362,7 @@
                            LHS = attr(train$Y, "name"), 
                            comp = FALSE, type = NA)
       d1 <- d1_fit$predict(newdata = test, type = NA)
-    } else d1 <- rep(0.0, nrow(test$X))
+    } else d1 <- rep(0.0, nrow(test$data))
     
   if (any(train$Y == 0L)) {
     d0_fit <- .fitHelper(data.train = .subset(train, train$Y == 0L), 
@@ -369,7 +371,7 @@
                          LHS = attr(train$Y, "name"), 
                          comp = FALSE, type = NA)
     d0 <- d0_fit$predict(newdata = test, type = NA)
-  } else d0 <- rep(0.0, nrow(test$X))
+  } else d0 <- rep(0.0, nrow(test$data))
   
   res <- .calcScore(score, Y = test$Y, d1 = d1, d0 = d0)
   attr(res, "name") <- NULL
@@ -396,8 +398,8 @@
 .cfScore.default <- function(score, train, test, cf.regressor, ...) {
   
   stopifnot(
-    "`train` must be provided" = !missing(train) && .isDI(train),
-    "`test` must be provided" = !missing(test) && .isDI(test),
+    "`train` must be provided" = !missing(train) && is.dataInput(train),
+    "`test` must be provided" = !missing(test) && is.dataInput(test),
     "`cf.regressor` must be a Regressor object" = !missing(cf.regressor) &&
       is.Regressor(cf.regressor)
   )

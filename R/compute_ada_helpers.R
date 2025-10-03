@@ -1,3 +1,4 @@
+#' @importFrom doRNG "%dorng%"
 .ada_gamma_with_rep<- function(data.rct, data.ec,
                                gamma.grid,
                                n.rep.gamma,

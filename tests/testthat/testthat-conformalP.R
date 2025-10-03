@@ -462,9 +462,12 @@ test_that("`.conformalP_iteration()` returns expected results NN", {
 test_that("`.conformalP.full()` returns expected results", {
 
   test <- .subset(data_test, c(rep(TRUE, 10), rep(FALSE, n - 10)))
-  o <- original(x = rbind(data_test$X, test$X),
+  X <- rbind(model.matrix(data_test$models$cf, data_test$data),
+             model.matrix(data_test$models$cf, test$data))
+
+  o <- original(x = X,
                 y = c(data_test$Y, test$Y),
-                s = c(rep(1, nrow(data_test$X)), rep(0, nrow(test$X))),
+                s = c(rep(1, nrow(data_test$data)), rep(0, nrow(test$data))),
                 family = "gaussian",
                 cf = "full",
                 cf_score = "AR",
@@ -482,11 +485,13 @@ test_that("`.conformalP.full()` returns expected results", {
 test_that("`.conformalP.split()` returns expected results", {
 
   test <- data_test
+  X <- rbind(model.matrix(data_test$models$cf, data_test$data),
+             model.matrix(data_test$models$cf, test$data))
   o <- withr::with_seed(
     23515,
-    original(x = rbind(data_test$X, test$X),
+    original(x = X,
              y = c(data_test$Y, test$Y),
-             s = c(rep(1, nrow(data_test$X)), rep(0, nrow(test$X))),
+             s = c(rep(1, nrow(data_test$data)), rep(0, nrow(test$data))),
              family = "gaussian",
              cf = "split",
              cf_score = "AR",
@@ -506,11 +511,13 @@ test_that("`.conformalP.split()` returns expected results", {
 test_that("`.conformalP.cv()` returns expected results", {
 
   test <- data_test
+  X <- rbind(model.matrix(data_test$models$cf, data_test$data),
+             model.matrix(data_test$models$cf, test$data))
   o <- withr::with_seed(
     23515,
-    original(x = rbind(data_test$X, test$X),
+    original(x = X,
              y = c(data_test$Y, test$Y),
-             s = c(rep(1, nrow(data_test$X)), rep(0, nrow(test$X))),
+             s = c(rep(1, nrow(data_test$data)), rep(0, nrow(test$data))),
              family = "gaussian",
              cf = "cv+",
              cf_score = "AR",
@@ -527,16 +534,18 @@ test_that("`.conformalP.cv()` returns expected results", {
 })
 
 test_that("`.conformalP.cv()` returns expected results with LC", {
-  data_test$Y <- withr::with_seed(2345, rbinom(nrow(data_test$X), 1, 0.4))
+  data_test$Y <- withr::with_seed(2345, rbinom(nrow(data_test$data), 1, 0.4))
   attr(data_test$Y, "name") <- "Y"
   data_test$outcome.type <- "bin"
 
   test <- data_test
+  X <- rbind(model.matrix(data_test$models$cf, data_test$data),
+             model.matrix(data_test$models$cf, test$data))
   o <- withr::with_seed(
     23515,
-    original(x = rbind(data_test$X, test$X),
+    original(x = X,
              y = c(data_test$Y, test$Y),
-             s = c(rep(1, nrow(data_test$X)), rep(0, nrow(test$X))),
+             s = c(rep(1, nrow(data_test$data)), rep(0, nrow(test$data))),
              family = "binomial",
              cf = "cv+",
              cf_score = "LC",
@@ -556,11 +565,13 @@ test_that("`.conformalP.cv()` returns expected results with LC", {
 test_that("`.conformalP.jackknife()` returns expected results", {
 
   test <- .subset(data_test, c(rep(TRUE, 30), rep(FALSE, n - 30)))
+  X <- rbind(model.matrix(data_test$models$cf, data_test$data),
+             model.matrix(data_test$models$cf, test$data))
   o <- withr::with_seed(
     23515,
-    original(x = rbind(data_test$X, test$X),
+    original(x = X,
              y = c(data_test$Y, test$Y),
-             s = c(rep(1, nrow(data_test$X)), rep(0, nrow(test$X))),
+             s = c(rep(1, nrow(data_test$data)), rep(0, nrow(test$data))),
              family = "gaussian",
              cf = "jackknife+",
              cf_score = "AR",

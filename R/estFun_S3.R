@@ -37,7 +37,7 @@ estFun <- function(data.rct, ...) {
 estFun.NoBorrowDiM <- function(data.rct, ...) {
   
   stopifnot(
-    "`data.rct` must be a dataInput object" = !missing(data.rct) && .isDI(data.rct)
+    "`data.rct` must be a dataInput object" = !missing(data.rct) && is.dataInput(data.rct)
   )
   
   fit <- tryCatch(
@@ -86,7 +86,7 @@ estFun.NoBorrowDiM <- function(data.rct, ...) {
 estFun.NoBorrowAIPW <- function(data.rct, ...) {
   
   stopifnot(
-    "`data.rct` must be a dataInput object" = !missing(data.rct) & .isDI(data.rct)
+    "`data.rct` must be a dataInput object" = !missing(data.rct) & is.dataInput(data.rct)
   )
   
   res <- .aipw(data.rct, ...)
@@ -112,15 +112,15 @@ estFun.NoBorrowAIPW <- function(data.rct, ...) {
 estFun.BorrowNaive <- function(data.rct, data.ec, ...) {
   
   stopifnot(
-    "`data.rct` must be a dataInput object" = !missing(data.rct) && .isDI(data.rct),
-    "`data.ec` must be a dataInput object" = !missing(data.ec) && .isDI(data.ec)
+    "`data.rct` must be a dataInput object" = !missing(data.rct) && is.dataInput(data.rct),
+    "`data.ec` must be a dataInput object" = !missing(data.ec) && is.dataInput(data.ec)
   )
 
   data_combined <- .combine(data.rct, data.ec)
   
   res <- .aipw(data_combined, ...)
-  res$ess.sel <- nrow(data.ec$X)
-  res$id.sel <- seq_len(nrow(data.ec$X))
+  res$ess.sel <- nrow(data.ec$data)
+  res$id.sel <- seq_len(nrow(data.ec$data))
   res
 }
 
@@ -142,8 +142,8 @@ estFun.BorrowNaive <- function(data.rct, data.ec, ...) {
 estFun.BorrowOM <- function(data.rct, data.ec, outcome.regressor, ...) {
   
   stopifnot(
-    "`data.rct` must be a dataInput object" = !missing(data.rct) && .isDI(data.rct),
-    "`data.ec` must be a dataInput object" = !missing(data.ec) && .isDI(data.ec),
+    "`data.rct` must be a dataInput object" = !missing(data.rct) && is.dataInput(data.rct),
+    "`data.ec` must be a dataInput object" = !missing(data.ec) && is.dataInput(data.ec),
     "`outcome.regressor` must be a Regressor object" = !missing(outcome.regressor) &&
       is.Regressor(outcome.regressor)
   )
@@ -153,25 +153,25 @@ estFun.BorrowOM <- function(data.rct, data.ec, outcome.regressor, ...) {
 
   fit_m1 <- .fitHelper(data.train = .subset(data_combined, data_combined$A == 1L), 
                        regressor = outcome.regressor, 
-                       RHS = "mainName", 
+                       RHS = "main", 
                        LHS = attr(data.rct$Y, "name"), 
                        comp = FALSE, type = "response")
   m1 <- fit_m1$predict(newdata = data_combined, type = "response")
   
   fit_m0 <- .fitHelper(data.train = .subset(data_combined, data_combined$A == 0L), 
                        regressor = outcome.regressor, 
-                       RHS = "mainName", 
+                       RHS = "main", 
                        LHS = attr(data.rct$Y, "name"), 
                        comp = TRUE, type = "response")
   m0 <- fit_m0$predict(newdata = data_combined, type = "response")
   
-  tau_hat <- .estOfInterest(utils::head(m1, nrow(data.rct$X)), 
-                            utils::head(m0, nrow(data.rct$X)), 
+  tau_hat <- .estOfInterest(utils::head(m1, nrow(data.rct$data)), 
+                            utils::head(m0, nrow(data.rct$data)), 
                             data.rct$outcome.type)
 
   list("tau.hat" = tau_hat,
-       "ess.sel" = nrow(data.ec$X),
-       "id.sel" = seq_len(nrow(data.ec$X)))
+       "ess.sel" = nrow(data.ec$data),
+       "id.sel" = seq_len(nrow(data.ec$data)))
 }
 
 #' @noRd
@@ -190,14 +190,15 @@ estFun.BorrowOM <- function(data.rct, data.ec, outcome.regressor, ...) {
 estFun.BorrowIPW <- 
   estFun.BorrowStableIPW <- 
   estFun.BorrowCW <- function(data.rct, data.ec, ...) {
-
+    
   stopifnot(
-    "`data.rct` must be a dataInput object" = !missing(data.rct) && .isDI(data.rct),
-    "`data.ec` must be a dataInput object" = !missing(data.ec) && .isDI(data.ec)
+    "`data.rct` must be a dataInput object" = !missing(data.rct) && is.dataInput(data.rct),
+    "`data.ec` must be a dataInput object" = !missing(data.ec) && is.dataInput(data.ec)
   )
-  
+
   .ipw(data.rct = data.rct, data.ec = data.ec, 
-       stable = !inherits(data.rct, "BorrowIPW"), ...)
+                stable = !inherits(data.rct, "BorrowIPW"), ...)
+
 }
 
 #' @noRd
@@ -216,13 +217,13 @@ estFun.BorrowAIPW <-
   estFun.BorrowACW <- function(data.rct, data.ec, ...) {
   
   stopifnot(
-    "`data.rct` must be a dataInput object" = !missing(data.rct) && .isDI(data.rct),
-    "`data.ec` must be a dataInput object" = !missing(data.ec) && .isDI(data.ec)
+    "`data.rct` must be a dataInput object" = !missing(data.rct) && is.dataInput(data.rct),
+    "`data.ec` must be a dataInput object" = !missing(data.ec) && is.dataInput(data.ec)
   )
 
   res <- .aipwACW(data.rct = data.rct, data.ec = data.ec, stable = TRUE, ...)
 
-  res$id.sel <- seq_len(nrow(data.ec$X))
+  res$id.sel <- seq_len(nrow(data.ec$data))
   
   res
 }
@@ -247,13 +248,13 @@ estFun.ConformalBorrowAIPW <-
                                         ..., debug = FALSE) {
   
   stopifnot(
-    "`data.rct` must be a dataInput object" = !missing(data.rct) && .isDI(data.rct),
-    "`data.ec` must be a dataInput object" = !missing(data.ec) && .isDI(data.ec),
+    "`data.rct` must be a dataInput object" = !missing(data.rct) && is.dataInput(data.rct),
+    "`data.ec` must be a dataInput object" = !missing(data.ec) && is.dataInput(data.ec),
     "`gamma.sel` must be a scalar numeric" = !missing(gamma.sel) &&
       .isNumericVector(gamma.sel, 1L),
     "`cf.control` must be a list" = !missing(cf.control) && is.list(cf.control)
   )
-  
+
   run_conformal <- TRUE
   if (data.rct$outcome.type == "bin") {
     if (!{"n.min" %in% names(cf.control)}) 
@@ -269,7 +270,6 @@ estFun.ConformalBorrowAIPW <-
     p_cf <- .conformalP(data.rct = .subset(data.rct, data.rct$A == 0L), 
                         data.ec = data.ec, 
                         cf.control = cf.control, ...)
-
     bias_ec <- ifelse(p_cf >= gamma.sel, 0L, 1L)
   }
 

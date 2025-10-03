@@ -11,16 +11,16 @@
 .d1 <- function(data.rct, data.ec, prob.a1, Y.hat) {
 
   stopifnot(
-    "`data.rct` must be a dataInput object" = !missing(data.rct) & .isDI(data.rct),
-    "`data.ec` must be a dataInput object" = !missing(data.ec) & .isDI(data.ec),
+    "`data.rct` must be a dataInput object" = !missing(data.rct) & is.dataInput(data.rct),
+    "`data.ec` must be a dataInput object" = !missing(data.ec) & is.dataInput(data.ec),
     "`prob.a1` must be a numeric vector" = !missing(prob.a1) && 
-      .isNumericVector(prob.a1, nrow(data.rct$X) + nrow(data.ec$X)),
+      .isNumericVector(prob.a1, nrow(data.rct$data) + nrow(data.ec$data)),
     "`Y.hat` must be a numeric vector" = !missing(Y.hat) && 
-      .isNumericVector(Y.hat, nrow(data.rct$X))
+      .isNumericVector(Y.hat, nrow(data.rct$data))
   )
   
-  n_rct <- nrow(data.rct$X)
-  n_ec <- nrow(data.ec$X)
+  n_rct <- nrow(data.rct$data)
+  n_ec <- nrow(data.ec$data)
   n_all <- n_rct + n_ec
   
   c(n_all / n_rct * {Y.hat + data.rct$A / prob.a1[seq_len(n_rct)] * {data.rct$Y - Y.hat}}, 
@@ -45,16 +45,16 @@
 .d0 <- function(data.rct, data.ec, prob.a1, stable, Y.hat, ...) {
   
   stopifnot(
-    "`data.rct` must be a dataInput object" = !missing(data.rct) & .isDI(data.rct),
-    "`data.ec` must be a dataInput object" = !missing(data.ec) & .isDI(data.ec),
+    "`data.rct` must be a dataInput object" = !missing(data.rct) & is.dataInput(data.rct),
+    "`data.ec` must be a dataInput object" = !missing(data.ec) & is.dataInput(data.ec),
     "`prob.a1` must be a scalar numeric" = !missing(prob.a1) && 
-      .isNumericVector(prob.a1, nrow(data.rct$X) + nrow(data.ec$X)),
+      .isNumericVector(prob.a1, nrow(data.rct$data) + nrow(data.ec$data)),
     "`stable` must be a logical" = !missing(stable) && .isLogicalVector(stable, 1L),
     "`Y.hat` must be a numeric vector" = !missing(Y.hat) && 
-      .isNumericVector(Y.hat, nrow(data.rct$X) + nrow(data.ec$X))
+      .isNumericVector(Y.hat, nrow(data.rct$data) + nrow(data.ec$data))
   )
-  n_rct <- nrow(data.rct$X)
-  n_ec <- nrow(data.ec$X)
+  n_rct <- nrow(data.rct$data)
+  n_ec <- nrow(data.ec$data)
   n_all <- n_rct + n_ec
   
   if (n_ec > 0L) {

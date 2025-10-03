@@ -64,7 +64,7 @@ data_ec <- dataInput(
 data_ec$outcome.type <- "cont"
 
 
-dat <- as.data.frame(rbind(data_rct$X, data_ec$X))
+dat <- rbind(data_rct$data, data_ec$data)
 dat$A <- c(data_rct$A, data_ec$A)
 dat$Y <- c(data_rct$Y, data_ec$Y)
 dat$S <- c(rep(1L, n), rep(0L, n_ec))
@@ -76,6 +76,6 @@ test_that("`.qhat.BorrowIPW()` returns expected results", {
 })
 
 test_that("`.qhat.BorrowCW()` returns expected results", {
-  expect_equal(unname(compute_cw(dat$S, data.matrix(dat[, c("X1", "X2", "X1:X2")]))), 
+  expect_equal(unname(compute_cw(dat$S, model.matrix(data_ec$models$cf, dat)[, -1L])), 
                unname(.qhat.BorrowCW(data_rct, data_ec)))
 })

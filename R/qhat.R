@@ -5,7 +5,7 @@
 #' Estimate P(S=1|X)
 #' 
 #' @noRd
-#' @param data.rct A dataInput object. Expected to now include element ssName.
+#' @param data.rct A dataInput object. Expected to now include element models$ss.
 #' @param data.ec A dataInput object.
 #' @param ... Ignored.
 #'
@@ -20,13 +20,13 @@
   .qhat.ConformalBorrowAIPW <- function(data.rct, data.ec, ss.regressor, ...) {
   
   stopifnot(
-    "`data.rct` must be a dataInput object" = !missing(data.rct) && .isDI(data.rct),
-    "`data.ec` must be a dataInput object" = !missing(data.ec) && .isDI(data.ec),
-    "`data.rct$models` must include ss" = "ssName" %in% names(data.rct)
+    "`data.rct` must be a dataInput object" = !missing(data.rct) && is.dataInput(data.rct),
+    "`data.ec` must be a dataInput object" = !missing(data.ec) && is.dataInput(data.ec),
+    "`data.rct$models` must include ss" = "ss" %in% names(data.rct$models)
   )
     
-  n_rct <- nrow(data.rct$X)
-  n_ec <- nrow(data.ec$X)
+  n_rct <- nrow(data.rct$data)
+  n_ec <- nrow(data.ec$data)
   
   nm <- attr(data.rct$Y, "name")
   data.rct$Y <- rep(1L, n_rct)
@@ -49,7 +49,7 @@
 #' Estimate P(S=1|X)
 #' 
 #' @noRd
-#' @param data.rct A dataInput object. Expected to now include element ssName.
+#' @param data.rct A dataInput object. Expected to now include element models$ss.
 #' @param data.ec A dataInput object.
 #' @param ... Ignored.
 #'
@@ -65,13 +65,13 @@
   .qhat.BorrowACW <- function(data.rct, data.ec, ...) {
     
   stopifnot(
-    "`data.rct` must be a dataInput object" = !missing(data.rct) & .isDI(data.rct),
-    "`data.ec` must be a dataInput object" = !missing(data.ec) & .isDI(data.ec),
-    "`data.rct$models` must include ss" = "ssName" %in% names(data.rct)
+    "`data.rct` must be a dataInput object" = !missing(data.rct) & is.dataInput(data.rct),
+    "`data.ec` must be a dataInput object" = !missing(data.ec) & is.dataInput(data.ec),
+    "`data.rct$models` must include ss" = "ss" %in% names(data.rct$models)
   )
 
-  n_rct <- nrow(data.rct$X)
-  n_ec <- nrow(data.ec$X)
+  n_rct <- nrow(data.rct$data)
+  n_ec <- nrow(data.ec$data)
   
   df <- as.data.frame(.combine(data.rct, data.ec))
   df$Y <- c(rep(1L, n_rct), rep(0L, n_ec))

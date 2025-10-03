@@ -99,14 +99,14 @@ test_that("`.aipw()` returns expected results 2", {
   class(data_rct) <- c("BorrowAIPW", class(data_rct))
 
   data_ec <- data_rct
-  data_ec$X <- matrix(NA_real_, nrow = 0L, ncol = ncol(data_rct$X),
-                     dimnames = list(NULL, colnames(data_rct$X)))
+  data_ec$data <- data.frame(matrix(NA_real_, nrow = 0L, ncol = ncol(data_rct$data),
+                                    dimnames = list(NULL, colnames(data_rct$data))))
   data_ec$Y <- numeric(0L)
   data_ec$A <- integer(0L)
   
   prob_a1 <- rep(mean(data_rct$A), n + 0)
 
-  fit_m1 <- glm(reformulate(data_rct$mainName, response = "Y"),
+  fit_m1 <- glm(update.formula(data_rct$roles$main, Y~.),
                 data = as.data.frame.dataInput(.subset(data_rct, data_rct$A == 1L)),
                 family = "gaussian")
   
@@ -117,7 +117,7 @@ test_that("`.aipw()` returns expected results 2", {
             prob.a1 = prob_a1, 
             Y.hat = m1)
   
-  fit_m0 <- glm(reformulate(data_rct$mainName, response = "Y"),
+  fit_m0 <- glm(update.formula(data_rct$roles$main, Y~.),
                 data = as.data.frame.dataInput(.subset(data_rct, data_rct$A == 0L)),
                 family = "gaussian")
   
@@ -152,7 +152,7 @@ test_that("`.aipwACW()` returns expected results 2", {
   
   prob_a1 <- rep(mean(data_rct$A), n + n_ec)
   
-  fit_m1 <- glm(reformulate(data_combined$mainName, response = "Y"),
+  fit_m1 <- glm(update.formula(data_combined$roles$main, Y~.),
                 data = as.data.frame.dataInput(.subset(data_combined, data_combined$A == 1L)),
                 family = "gaussian")
   
@@ -163,7 +163,7 @@ test_that("`.aipwACW()` returns expected results 2", {
             prob.a1 = prob_a1, 
             Y.hat = m1[1:n])
   
-  fit_m0 <- glm(reformulate(data_combined$mainName, response = "Y"),
+  fit_m0 <- glm(update.formula(data_combined$roles$main, Y~.),
                 data = as.data.frame.dataInput(.subset(data_combined, data_combined$A == 0L)),
                 family = "gaussian")
   

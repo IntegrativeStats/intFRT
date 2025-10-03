@@ -1,13 +1,30 @@
+#' Ensure that there is no treatment variable on RHS of formula
+#' 
+#' @noRd
+#' @param model A formula.
+#' @param tx.name A character string
+#' @keywords internal
 .checkNoTreatmentInRHSOnly <- function(model, tx.name) {
-  factors <- attr(stats::terms(model), "factors")
-  if (!is.null(rownames(factors)) && tx.name %in% rownames(factors)) {
-    stop("Treatment variable '", tx.name, "' should not appear in the RHS-only model:\n  ",
+  
+  stopifnot(inherits(model, "formula"), .isCharacterVector(tx.name, 1L))
+  
+  rhs <- if (length(model) == 3L) model[[3L]] else model[[2L]]
+  
+  covariates <- unique(all.vars(rhs))
+  
+  if (tx.name %in% covariates) {
+    stop("treatment variable '", tx.name, "' should not appear in the RHS-only model:\n  ",
          deparse(model), call. = FALSE)
   }
+  invisible(NULL)
 }
 
 
 #' Extract response variable from provided formula
+#'
+#' Note: It is assumed that all NA processing has occured prior to calling
+#'   this function, thus ensuring that the extracted response will be of the
+#'   dimension as all covariate matrices.
 #'
 #' @noRd
 #' @param formula A formula object of the form LHS ~ RHS
@@ -35,6 +52,8 @@
          call. = FALSE)
   }
   
+  if (survival::is.Surv(response)) return(response)
+  
   if (!is.atomic(response) || is.matrix(response)) {
     stop("response variable must be a vector object", call. = FALSE)
   }
@@ -45,274 +64,258 @@
 #' Process `outcome.model` to identify main effects and contrast components
 #'
 #' @noRd
-#' @param outcome.model A formula object of the form LHS ~ RHS
+#' @param outcome.model A formula object.
 #' @param ps.model A formula object of the form LHS ~ RHS. Used to extract
 #'   variable name of treatment.
 #'
 #' @returns A list object. Element ME contains a formula representation of the
 #'   main effect model. Element CO contains a formula representation of the
-#'   Z for the HTE.
+#'   Z for the HTE. Element comp is TRUE if outcome model used I(1-A) rather
+#'   than A; FALSE otherwise.
 #'
 #' @importFrom stats as.formula terms
 #' @keywords internal
-.separateOutcomeModel <- function(outcome.model, ps.model) {
+.separateRoles <- function(outcome.model, ps.model) {
   
   stopifnot(
-    "`outcome.model` must be a formula of the form LHS ~ RHS" = !missing(outcome.model) &&
-      inherits(outcome.model, "formula") && length(outcome.model) == 3L,
-    "`ps.model` must be a formula of the form LHS ~ RHS" = !missing(ps.model) &&
-      inherits(ps.model, "formula") && length(ps.model) == 3L)
+    "`outcome.model` must be a formula" = 
+      !missing(outcome.model) &&
+      inherits(outcome.model, "formula"),
+    "`ps.model` must be a formula of the form LHS ~ RHS" = 
+      !missing(ps.model) &&
+      inherits(ps.model, "formula") && 
+      length(ps.model) == 3L)
   
-  avar <- ps.model[[2L]] |> as.character()
+  avar <- deparse(ps.model[[2L]])
   
-  outcome_factors <- attr(stats::terms(outcome.model), "factors")
+  outcome_labels <- attr(stats::terms(outcome.model), "term.labels")
   
-  if (length(outcome_factors) == 0L) {
-    warning("no treatment variable in `outcome.model`; assumed HTE ~ A\n", 
+  if (length(outcome_labels) == 0L) {
+    warning("no treatment variable in `outcome.model`; assumed HTE ~ ", avar, "\n", 
             call. = FALSE)
-    outcome_factors <- matrix(1L, nrow = 1L, ncol = 1L,
-                              dimnames = list(avar, avar))
-    
+    outcome_labels <- avar
   }
   
-  # main effects are those terms that do not interact with avar
-  factors_a_row <- which(rownames(outcome_factors) == avar)
+  vars_per_term <- lapply(outcome_labels, function(x) all.vars(str2lang(x)))
   
-  # To accommodate the possibility of having a more complex model for
-  # those under treatment 0, we will allow for the possibility of 
-  # specifying the contrasts component as I(1-A)
-  new_factors_a_row <- which(gsub(" ", "", rownames(outcome_factors)) == paste0("I(1-", avar, ")"))
+  depend_on_tx <- vapply(vars_per_term, 
+                         function(x) avar %in% x,
+                         logical(1L))
   
-  if (length(factors_a_row) == 0L && length(new_factors_a_row) == 0L) {
-    
-    warning("no treatment variable in `outcome.model`; assumed HTE ~ A\n", 
-            call. = FALSE)
-    
-    # add a row and column for the treatment variable
-    outcome_factors <- rbind(outcome_factors,
-                             integer(ncol(outcome_factors)))
-    rownames(outcome_factors)[nrow(outcome_factors)] <- avar
-    
-    outcome_factors <- cbind(outcome_factors,
-                             c(rep(0L, nrow(outcome_factors) - 1L), 1L))
-    colnames(outcome_factors)[ncol(outcome_factors)] <- avar
-    
-    factors_a_row <- which(rownames(outcome_factors) == avar)
-  } else if (length(factors_a_row) > 1L) {
-    stop("multiple rows attributed to ", avar,
-         " in attr(stats::terms(outcome.model), 'factor')",
-         " verify input", call. = FALSE)
-  } else if (length(new_factors_a_row) > 1L) {
-    stop("multiple rows attributed to I(1 - ", avar,
-         ") in attr(stats::terms(outcome.model), 'factor')",
-         " verify input", call. = FALSE)
-  } else if (length(new_factors_a_row) == 1L && length(factors_a_row) == 1L) {
-    stop("cannot use both ", avar, " and I(1 - ", avar, ")", call. = FALSE)
-  }
-  
-  if (length(new_factors_a_row) > 0L) {
-    complement <- TRUE
-    factors_a_row <- new_factors_a_row
-  } else {
-    complement <- FALSE
-  }
-  
-  # separate the factors matrix into main effects and Z
-  avar_related_cols <- which(outcome_factors[factors_a_row, ] > 0)
-  avar_related_cols_names <- colnames(outcome_factors)[avar_related_cols]
-  
-  me_factors <- outcome_factors[, -avar_related_cols, drop = FALSE]
-  co_factors <- outcome_factors[, avar_related_cols, drop = FALSE]
-  
-  # remove avar row
-  me_factors <- me_factors[-factors_a_row, , drop = FALSE]
-  co_factors <- co_factors[-factors_a_row, , drop = FALSE]
-  
-  if (complement) {
-    co_factors <- co_factors[, gsub(" ", "", colnames(co_factors)) != paste0("I(1-", avar, ")"), drop = FALSE]
-  } else {
-    co_factors <- co_factors[, colnames(co_factors) != avar, drop = FALSE]
-  }
-  
-  if (any(colSums(me_factors) == 0L) || any(colSums(co_factors) == 0L)) {
-    stop("failed to separate main effects and Z; contact developer", call. = FALSE)
-  }
-  
-  # column names of me_factors defines main effects model
-  if (is.null(colnames(me_factors))) {
-    me_model <- stats::as.formula("~ 1")
-  } else  {
-    me_model <- stats::as.formula(paste("~ 1",
-                                        paste(colnames(me_factors), collapse = "+"),
-                                        sep = "+"))
-  }
-  
-  # have to be more clever for contrasts to remove avar from expression
-  co_model <- "1"
-  i <- 1L
-  while (i <= ncol(co_factors)) {
-    if (all(co_factors[, i] == 0L)) next
-    co_model <- c(co_model,
-                  paste(rownames(co_factors)[co_factors[, i] > 0L], collapse = ":"))
-    i <- i + 1L
-  }
-  co_model <- stats::as.formula(paste("~", paste(co_model, collapse = "+")))
-  
-  list("ME" = me_model, "CO" = co_model, "comp" = complement)
-  
-}
+  main_effect_terms <- outcome_labels[!depend_on_tx]
+  if (is.null(main_effect_terms) || length(main_effect_terms) == 0L)
+    main_effect_terms <- "1"
 
-.processModel <- function(data, model, model.name) {
-  # Create design matrix and use column headers to define mainName
-  X <- stats::model.matrix(stats::update.formula(model, ~ . -1), data)
-  res <- colnames(X)
-  if (length(res) == 0L) res <- 1L
-  res
+  main_effect_terms <- stats::reformulate(main_effect_terms, response = NULL, env = baseenv())
+  .checkNoTreatmentInRHSOnly(main_effect_terms, avar)
+  
+  contrast_terms <- outcome_labels[depend_on_tx]
+  
+  if (is.null(contrast_terms) || length(contrast_terms) == 0L) {
+    warning("no treatment variable in `outcome.mode`; assumed HTE ~ ", avar, "\n",
+            call. = FALSE)
+    contrast_terms <- avar
+  }
+  contrast_terms <- gsub(" ", "", contrast_terms)
+
+  has_comp <- any(grepl(paste0("I\\(1-", avar, "\\)"), contrast_terms))
+  
+  which_tr <- avar
+  if (has_comp) which_tr <- paste0("I\\(1-", avar, "\\)")
+  
+  # first covariate
+  contrast_terms <- gsub(paste0("^", which_tr, ":"), "", contrast_terms)
+  # last covariate
+  contrast_terms <- gsub(paste0(":", which_tr, "$"), "", contrast_terms)
+  # middle covariate
+  contrast_terms <- gsub(paste0(":", which_tr, ":"), ":", contrast_terms)
+  # only covariate
+  contrast_terms <- gsub(paste0("^", which_tr, "$"), "1", contrast_terms)
+
+  contrast_terms <- stats::reformulate(contrast_terms, response = NULL, env = baseenv())
+  tryCatch(
+    .checkNoTreatmentInRHSOnly(contrast_terms, avar),
+    error = function(e) {
+      stop("unable to separate treatement variable; model can include either A or I(1-A), not both",
+           call. = FALSE)
+    })
+  
+  list("ME" = main_effect_terms, "CO" = contrast_terms, "comp" = has_comp)
+  
 }
 
 #' Prepare Required Data Inputs for Primary Tools For a Single data.frame
 #'
-#' Provided a data.frame and models for the outcome and propensity regressions,
+#' Provided a data.frame and models,
 #'   generates a list in the format required by the primary tool.
+#'   
+#' Note that in creating the mega model the na.action is na.omit, so this
+#'   is a cleaning step
 #'
 #' @noRd
 #' @param data A data.frame object. Must contain the outcome of 
 #'   interest, the treatment, and all model covariates.
-#' @param outcome.model A formula object. Must be of the form LHS ~ RHS. The
-#'   LHS is the outcome of interest. The RHS defines the main effects model and
-#'   the Z covariates of the treatment effect function; i.e., of the form
-#'   LHS ~ main_effects + treatment_variable * Z.
-#' @param ps.model A formula object. The propensity score model. Must be of the 
-#'   form LHS ~ RHS, where LHS is the treatment variable.
+#' @param models A named list containing all required models.
 #'
 #' @returns A list, object appropriately formatted for use 
 #'   as input to in \code{analysis()}.
 #'   \itemize{
-#'     \item \code{X}: The covariate matrix excluding an intercept. It
-#'       contains all covariates required of the models specified through inputs.
+#'     \item \code{data}: The user provided data.frame cleaned to exclude NA.
 #'     \item \code{Y} The response vector.
 #'     \item \code{A} The treatment vector.
-#'     \item \code{mainName} The column headers of X defining the main effects
-#'       component of the outcome model or 1, indicating an intercept-only model.
-#'     \item \code{contName} The column headers of X defining Z or 1, indicating
-#'       an intercept-only model.
-#'     \item \code{psName} The column headers of X defining the propensity score
-#'       model or 1, indicating an intercept-only model.
+#'     \item \code{models} A named list of the models.
+#'     \item \code{roles} A names list of the rmst components.
+#'     \item \code{mega.model} A concatenation of all models.
+#'     \item \code{n} The number of rows in data.
 #'   }
 #'
 #'
-#' @importFrom stats model.matrix reformulate terms
 #' @keywords internal
 .singleData <- function(data, models) {
   
-  input_obj <- structure(list(), class = "dataInput")
+  # extract all variables from models and construct a model.frame to identify
+  # rows that will be omitted.
+  mega_vars <- lapply(models, all.vars) |> unlist() |> unique()
+  mega_terms <- lapply(models, 
+                       function(m) attr(stats::terms(m), "term.labels")) |> unlist() |> unique()
+  mega_vars <- {c(mega_vars, mega_terms)} |> unique()
+  mega_model <- if (length(mega_vars) > 0L) {
+    stats::reformulate(mega_vars, env = baseenv()) 
+  } else {
+    ~ 1
+  }
+  mf <- stats::model.frame(mega_model, 
+                           data = data, 
+                           na.action = stats::na.omit)
   
-  ### Process the outcome model
+  # use the model.frame to identify the rows that will need to be omitted and
+  # modify provided data.frame
+  omit <- attr(mf, "na.action")
+  data <- data[setdiff(seq_len(nrow(data)), omit), , drop = FALSE]
   
-  # extract response variable from outcome.model; store as Y
-  input_obj$Y <- .extractResponseVariable(models$outcome, data)
-  attr(input_obj$Y, "name") <- deparse(models$outcome[[2L]])
+  ### If provided, process the outcome model to identify roles
   
-  # identify main effects and contrast components
-  outcome_components <- .separateOutcomeModel(models$outcome, models$ps)
-  input_obj$mainName <- .processModel(data, outcome_components$ME)
-  input_obj$contName <- .processModel(data, outcome_components$CO)
-  input_obj$complement <- outcome_components$comp
+  if (!is.null(models$outcome)) {
+    # identify main effects and contrast components
+    rmst_components <- .separateRoles(models$outcome, models$ps)
+    roles <- list(
+      "main" = rmst_components$ME,
+      "cont" = rmst_components$CO,
+      "complement" = rmst_components$comp)
+  } else {
+    roles <- list("main" = NA, "cont" = NA, "complement" = FALSE)
+  }
+  
+  # extract response variable from outcome; store as Y
+  Y <- .extractResponseVariable(models$outcome, data) |> unname()
+  attr(Y, "name") <- deparse(models$outcome[[2L]])
+  
+  ## it absolutely must be a survival object here
+#  if (!survival::is.Surv(Y)) 
+#    stop("the LHS of the pc model must be a Surv object", call. = FALSE)
+#  attr(Y, "name") <- "ySurv"
   
   # extract response variable from models$ps; store as A
   # because we are requiring a 3 element formula, can safely extract the 2nd element
-  input_obj$A <- .extractResponseVariable(models$ps, data)
-  if (!is.numeric(input_obj$A)) {
-    if (is.character(input_obj$A)) input_obj$A <- factor(input_obj$A)
-    input_obj$A <- unclass(input_obj$A) - 1L
-  } else if (!is.integer(input_obj$A)) {
-    if (!isTRUE(all.equal(input_obj$A, round(input_obj$A, 0L)))) {
-      stop("methods do no support continuous treatments", call. = FALSE)
-    }
-    input_obj$A <- as.integer(round(input_obj$A, 0L))
+  # treatment; coerce to {0,1}
+  tvar <- deparse(models$ps[[2L]])
+  A <- data[[tvar]] |> unname()
+  
+  if (is.factor(A)) {
+    if (nlevels(A) > 2L) stop("treatment factor must have no more than 2 levels", call. = FALSE)
+    A <- as.integer(A) - 1L
+  } else if (is.character(A)) {
+    fA <- factor(A)
+    if (nlevels(fA) > 2L) stop("treatment must have no more than 2 unique values", call. = FALSE)
+    A <- as.integer(fA) - 1L
+  } else {
+    if (!isTRUE(all.equal(A, round(A)))) stop("continuous treatments not supported", call. = FALSE)
+    A <- as.integer(round(A))
+    if (!all(A %in% 0:1)) stop("treatment must be binary 0/1")
   }
-  if (!all(input_obj$A %in% c(0L, 1L))) {
-    stop("treatment could not be coersced to binary 0/1", call. = FALSE)
-  }
+  attr(A, "name") <- tvar
   
-  attr(input_obj$A, "name") <- deparse(models$ps[[2L]])
-  input_obj$psName <- .processModel(data, models$ps)
+  di <- list()
+  di$data <- data
+  di$Y <- Y
+  di$A <- A
+  di$models <- models
+  di$roles <- roles
+  di$mega.model <- mega_model
+  di$n <- nrow(data)
   
-  model_names <- c("mainName", "contName", "psName")
-  
-  for (nm in setdiff(names(models), c("outcome", "ps"))) {
-    .checkNoTreatmentInRHSOnly(models[[nm]], attr(input_obj$A, "name"))
-    var_names <- attr(terms(models[[nm]]), "term.labels")
-    input_obj[[paste0(nm, "Name")]] <- var_names
-    model_names <- c(model_names, paste0(nm, "Name"))
-  }
-  
-  ### Create design matrix containing all covariates
-  mega_model <- unique(unlist(input_obj[model_names]))
-  mega_model <- mega_model[mega_model != "1"]
-  if (length(mega_model) == 0L) mega_model <- "1"
-  mega_model <- stats::reformulate(mega_model)
-  
-  for (i in models) {
-    # ensure offset variables are included in the mega_model
-    offset_terms <- attr(terms(i), "offset")
-    if (!is.null(offset_terms)) {
-      offset_vars <- all.vars(attr(terms(i), "variables"))[offset_terms]
-      rhs_terms <- attr(terms(mega_model), "term.labels")
-      rhs_vars <- unique(c(rhs_terms, offset_vars))
-      mega_model <- reformulate(rhs_vars)
-    }
-  }
-  
-  input_obj$X <- stats::model.matrix(mega_model, data)[, -1L, drop = FALSE]
-  
-  ### Storing models for convenience
-  input_obj$models <- models
-  input_obj$all.model <- mega_model
-  
-  first <- c("Y", "A", "X", "models", "all.model", "mainName", "contName", "complement", "psName")
-  structure(input_obj[c(first, setdiff(names(input_obj), first))], 
-            class = "dataInput")
+  structure(di, class = "dataInput")
 }
 
-.nextData <- function(data, dataInput, models) {
+# simplified initialization step used when more than 1 dataset
+# is provided in call to dataInput()
+.nextData <- function(data, dataInput, models = dataInput$models) {
   
-  input_obj <- dataInput
+  stopifnot(inherits(dataInput, "dataInput"))
   
-  ### Process the outcome model
+  # use original dataInput object to identify all required covariates
+  need <- all.vars(dataInput$mega.model)
   
-  # extract response variable from outcome.model; store as Y
-  input_obj$Y <- .extractResponseVariable(models$outcome, data)
-  attr(input_obj$Y, "name") <- attr(dataInput$Y, "name")
+  # identify if any are missing. if yes, add as 0s
+  missing_vars <- setdiff(need, colnames(data))
+  if (length(missing_vars) > 0L) {
+    message("adding ", paste(missing_vars, collapse = ", "), "to data as 0s")
+    data[setdiff(need, colnames(data))] <- 0.0
+  }
+  
+  mf <- stats::model.frame(dataInput$mega.model, 
+                           data = data, 
+                           na.action = stats::na.omit)
+  # use model.frame to identify rows that need to be omitted
+  omit <- attr(mf, "na.action")
+  data <- data[setdiff(seq_len(nrow(data)), omit), , drop = FALSE]
+  
+  # extract Y and A
+  Ynew <- .extractResponseVariable(models$outcome, data) |> unname()
+#  if (!survival::is.Surv(Ynew)) 
+#    stop("the LHS of the pc model must be a Surv object", call. = FALSE)
+  attr(Ynew, "name") <- attr(dataInput$Y, "name")
+  
+  tvar <- attr(dataInput$A, "name")
+  if (is.null(tvar))
+    stop("a name has been dropped; contact developer", call. = FALSE)
+  Anew <- data[[tvar]] |> unname()
+  
+  # treatment; coerce to {0,1}
+  if (is.factor(Anew)) {
+    if (nlevels(Anew) > 2L) 
+      stop("treatment factor must have no more than 2 levels", call. = FALSE)
+    Anew <- as.integer(Anew) - 1L
+  } else if (is.character(Anew)) {
+    fA <- factor(Anew)
+    if (nlevels(fA) > 2L) 
+      stop("treatment must have no more than 2 unique values", call. = FALSE)
+    Anew <- as.integer(fA) - 1L
+  } else {
+    if (!isTRUE(all.equal(Anew, round(Anew)))) 
+      stop("continuous treatments not supported", call. = FALSE)
+    Anew <- as.integer(round(Anew))
+    if (!all(Anew %in% 0:1)) stop("treatment must be binary 0/1")
+  }
+  attr(Anew, "name") <- tvar
+  
+  # build a dataInput for the new data
+  di <- list()
+  di$data <- data
+  di$Y <- Ynew
+  di$A <- Anew
+  di$models <- dataInput$models
+  di$roles <- dataInput$roles
+  di$mega.model <- dataInput$mega.model
+  di$n <- nrow(data)
+  
+  structure(di, class = "dataInput")
 
-  input_obj$A <- data[[attr(dataInput$A, "name")]]
-  if (!is.numeric(input_obj$A)) {
-    if (is.character(input_obj$A)) input_obj$A <- factor(input_obj$A)
-    input_obj$A <- unclass(input_obj$A) - 1L
-  } else if (!is.integer(input_obj$A)) {
-    if (!isTRUE(all.equal(input_obj$A, round(input_obj$A, 0L)))) {
-      stop("methods do no support continuous treatments", call. = FALSE)
-    }
-    input_obj$A <- as.integer(round(input_obj$A, 0L))
-  }
-  attr(input_obj$A, "name") <- attr(dataInput$A, "name")
-  if (!all(input_obj$A %in% c(0L, 1L))) {
-    stop("treatment could not be coersced to binary 0/1", call. = FALSE)
-  }
-  
-  ### Create design matrix containing all covariates
-  mega_model <- dataInput$all.model
-  input_obj$X <- tryCatch(
-    stats::model.matrix(mega_model, data)[, -1L, drop = FALSE],
-    error = function(e) {
-      stop("error while generating design matrix\n\t",
-           e$message, call. = FALSE)
-    })
-  
-  input_obj
 }
 
-#' Prepare Data for Flexible Outcome and Propensity Modeling
+
+
+#' Prepare Data for Flexible Modeling
 #'
 #' Constructs a standardized input object for modeling tools that estimate
 #'   outcomes, treatment effects, etc. using user-specified regression
@@ -325,60 +328,46 @@
 #'   treatment, and all covariates referenced in the model formulas.
 #' @param models A named list of formula objects. Must contain at minimum:
 #'   \describe{
-#'     \item{`outcome`}{A formula of the form `Y ~ ...`, where `Y` is the outcome
-#'       of interest and the
-#'       RHS includes the main effects and interaction terms (if applicable).}
+#'     \item{`outcome`}{A formula of the form `Y ~ m + A:c`, where the
+#'     LHS is a continuous or binary vector and the
+#'     RHS defines the outcome model.}
 #'     \item{`ps`}{A formula of the form `A ~ ...`, where `A` is the binary
 #'       treatment assignment and the RHS defines the propensity score model.
 #'       Constant models (e.g., via `offset()`) are supported.}
 #'   }
-#'   Additional named formulas (e.g., `cf`, `ss`) may be provided
-#'   to support estimators that require specialized models. These will be processed
-#'   similarly, and their covariate names stored in corresponding elements such as
-#'   `cfName` or `ssName`.
+#'   Additional named formulas (e.g., `rmst`) may be provided
+#'   to support estimators that require specialized models.
 #'
 #' @return A list (or list of lists, if multiple datasets are provided) with class
 #'   `"dataInput"`. Each element contains:
 #'   \describe{
-#'     \item{`X`}{A design matrix containing all covariates used across all 
-#'       model components, excluding the intercept. Variables used in `offset()` 
-#'       terms are included if necessary for prediction.}
-#'     \item{`Y`}{The response variable, a numeric vector.}
+#'     \item{`data`}{The provided data cleaned of NAs and streamlined to only
+#'       the covariates required of models.}
+#'     \item{`Y`}{The response variable, a Surv object.}
 #'     \item{`A`}{A binary treatment vector, coerced to 0/1.}
-#'     \item{`mainName`}{Character vector of column names in `X` used in the 
-#'       main effects of the outcome model.}
-#'     \item{`contName`}{Character vector of column names in `X` used in 
-#'       interaction terms with treatment (Z covariates).}
-#'     \item{`psName`}{Character vector of column names in `X` used in the 
-#'       propensity score model.}
+#'     \item{`roles`}{A list of term labels for specific components of the rmst. 
+#'       Also indicates of complement of treatment used.}
 #'     \item{`models`}{The original model list.}
-#'     \item{`all.model`}{The full formula used to construct the design matrix `X`.}
+#'     \item{`mega.model`}{A formula containing all model variables.}
+#'     \item{`n`}{The number of rows in data.}
 #'   }
 #'
 #' @details
-#' This function builds a design matrix that merges all model-specific covariates
-#'   into a unified `X`, ensuring consistency for downstream fitting and prediction.
-#'
-#' The response variable (`Y`) may be a numeric vector (for continuous or binary outcomes).
-#'   
 #' Treatment variables (`A`) are coerced to integer 0/1 values if not already in that form.
 #'   Non-binary treatments or continuous values will trigger an error.
 #'
 #' The `models` list must include at least `outcome` and `ps`, which define the
-#'   outcome regression and the propensity score model, respectively. Additional
-#'   formulas may be included (e.g., `ss`, `cf`) to support more
-#'   complex estimators; these will be parsed, validated, and stored automatically
-#'   with their associated variable names extracted from the design matrix.
+#'   outcome and the propensity score model, respectively. 
+#'   Additional formulas may be included (e.g., `ss`, `cf`) to support more
+#'   complex estimators.
 #'
 #' @examples
 #' data("intFRTToy")
 #'
 #' data_object <- dataInput(intFRTToy.rct,
-#'                          intFRTToy.ec,
-#'                          models = list(outcome = Y ~ X1 + X2 * A,
-#'                                        ps = A ~ X1 * X2))
+#'                          models = list(ps = A ~ 1,
+#'                                        outcome = Y ~ X1 + X2 * A))
 #'
-#' @importFrom stats as.formula model.matrix
 #' @export
 dataInput <- function(..., models = list()) {
   
@@ -409,7 +398,7 @@ dataInput <- function(..., models = list()) {
   )
   
   res <- .singleData(data_objects[[1L]], models)
-
+  
   if (length(data_objects) > 1L) {
     res <- list(res)
     for (i in 2L:length(data_objects)) {
@@ -422,137 +411,269 @@ dataInput <- function(..., models = list()) {
 }
 
 #' @include stopTests.R
-.isViableModel <- function(model, X, model.name) {
-  if (!{{.isNumericVector(model, 1L) && isTRUE(all.equal(model, 1))} ||
-      {.isCharacterVector(model) && all(model %in% colnames(X))}}) {
-    stop("element `$", model.name, "` ",
-         "of a dataInput object must be 1L or a character vector of column headers in `$X`",
-         call. = FALSE)
-  }
-  TRUE
-}
-
-#' @include stopTests.R
-.isDIOnEntry <- function(object, object.name = "object") {
-  
-  if (missing(object)) stop("`object` must be provided", call. = FALSE)
-  
-  if (inherits(object, "dataInput")) return(TRUE)
-  
-  required_elements <- c("X", "Y", "A", "mainName", "contName", "psName")
-  if (!is.vector(object, mode = "list") || !all(required_elements %in% names(object))) {
-    stop("A dataInput object must be a named list containing elements ",
-         paste(required_elements, collapse = ", "), call. = FALSE)
-  }
-  
-  if (!{.isNamedNumericMatrix(object$X) || ncol(object$X) == 0L}) {
-    stop("`$X` of a dataInput object must be a matrix with column names",
-         call. = FALSE)
-  }
-  
-  .isViableModel(object$mainName, object$X, "mainName")
-  .isViableModel(object$contName, object$X, "contName")
-  .isViableModel(object$psName, object$X, "psName")
-  
-  TRUE
-}
-
-#' @include stopTests.R
-.isDI <- function(object, ...) {
+is.dataInput <- function(object, ...) {
   if (missing(object)) stop("`object` must be provided", call. = FALSE)
   inherits(object, "dataInput")
 }
 
-.isReducedDI <- function(object, object.name = "object") {
-  
-  if (missing(object)) stop("`object` must be provided", call. = FALSE)
-  
-  required_elements <- c("X", "Y")
-  
-  if (is.data.frame(object) || !is.list(object) || !all(required_elements %in% names(object))) {
-    stop("`", object.name, "` must be a named list containing elements ",
-         paste(required_elements, collapse = ", "), call. = FALSE)
-  }
-  
-  if (is.null(object$X) || !{.isNamedNumericMatrix(object$X) || ncol(object$X) == 0L}) {
-    stop("`", object.name, "$X` must be a matrix with column names",
-         call. = FALSE)
-  }
-  
-  TRUE
-}
-
-#' Combine the data object. Note that only the models from di1 are kept.
+#' Convert the data.frame version to model matrices. Note that intercepts
+#'   are not kept
+#' 
 #' @noRd
-.combine <- function(di1, di2) {
-  stopifnot(.isDI(di1), .isDI(di2))
-  new_d <- di1
+#' @param di A dataInput object
+#' 
+#' @returns a dataInput.MM object
+#' @keywords internal
+.convertToModelMatrix <- function(di) {
   
-  add_0_to_di1 <- setdiff(colnames(di2$X), colnames(di1$X))
-  if (length(add_0_to_di1) > 0L) {
-    mat <- matrix(NA_real_, nrow = nrow(di1$X), ncol = length(add_0_to_di1),
-                  dimnames = list(NULL, add_0_to_di1))
-    di1$X <- cbind(di1$X, mat)
+  mm <- matrix(0.0, nrow = nrow(di$data), ncol = 0L)
+  for (i in seq_along(di$models)) {
+    # create design matrix for model i
+    tmp <- stats::model.matrix(stats::update.formula(di$models[[i]],  ~ . - 1), di$data)
+    
+    # if there is an offset in the model, stop with error -- not allowed at this time
+    if (!is.null(attr(stats::terms(di$models[[i]]), "offset"))) 
+      stop("offset(.) is currently not supported", call. = FALSE)
+    
+    # bind the columns of the design matrix that have not yet been added
+    mm <- cbind(mm, tmp[, setdiff(colnames(tmp), colnames(mm)), drop = FALSE])
+    
+    # models are converted to indices of the full design matrix
+    di$models[[i]] <- match(colnames(tmp), colnames(mm))
   }
   
-  add_0_to_di2 <- setdiff(colnames(di1$X), colnames(di2$X))
-  if (length(add_0_to_di2) > 0L) {
-    mat <- matrix(NA_real_, nrow = nrow(di2$X), ncol = length(add_0_to_di2),
-                  dimnames = list(NULL, add_0_to_di2))
-    di2$X <- cbind(di2$X, mat)
+  role_formula_names <- intersect(names(di$roles), c("main", "cont"))
+  for (nm in role_formula_names) {
+    if (!is.null(attr(stats::terms(di$roles[[nm]]), "offset"))) 
+      stop("offset(.) is currently not supported", call. = FALSE)
+    
+    tmp <- stats::model.matrix(stats::update.formula(di$roles[[nm]], ~ . - 1), di$data)
+    
+    mm <- cbind(mm, tmp[, setdiff(colnames(tmp), colnames(mm)), drop = FALSE])
+    di$roles[[nm]] <- match(colnames(tmp), colnames(mm))
   }
+  di$X <- mm
+  di$data <- NULL
+  di$n <- nrow(di$X)
   
-  idx <- match(colnames(di1$X), colnames(di2$X))
-  new_d$X <- rbind(di1$X, di2$X[, idx, drop = FALSE])
-  
-  new_d$Y <- c(di1$Y, di2$Y)
-  attr(new_d$Y, "name") <- attr(di1$Y, "name")
-  new_d$A <- c(di1$A, di2$A)
-  attr(new_d$A, "name") <- attr(di1$A, "name")
-  class(new_d) <- sort(unique(c(class(di1), class(di2))))
-  new_d
-}
-
-.subset <- function(di, subset) {
-  di$X <- di$X[subset, , drop = FALSE]
-  nm <- attr(di$Y, "name")
-  di$Y <- di$Y[subset]
-  attr(di$Y, "name") <- nm
-  nm <- attr(di$A, "name")
-  di$A <- di$A[subset]
-  attr(di$A, "name") <- nm
+  class(di) <- c("MM", class(di))
   di
 }
 
-#' @keywords internal
-as.data.frame.dataInput <- function(x, row.names = NULL, optional = FALSE, ...) {
-  df <- as.data.frame(x$X)
-  df[[attr(x$Y, "name")]] <- x$Y
-  df[[attr(x$A, "name")]] <- x$A
-  df
+#' @include stopTests.R
+is.dataInput.MM <- function(object, ...) {
+  if (missing(object)) stop("`object` must be provided", call. = FALSE)
+  inherits(object, "dataInput") && inherits(object, "MM")
 }
 
-.formula <- function(data, RHS, LHS, comp = FALSE) {
-  
-  if (length(RHS) == 1L && RHS %in% names(data$models)) {
-    # taking from user provided input
-    form <- data$models[[RHS]]
-    if (length(form) == 2L) {
-      form <- stats::reformulate(deparse(form[[2]]), response = LHS)
+
+
+#' @export
+as.data.frame.dataInput <- function(x, ..., model) {
+  if (inherits(x, "MM")) {
+    if (missing(model)) 
+      stop("`model` must be provided; contact developer", call. = FALSE)
+    
+    idx <- if (model %in% names(x$roles)) {
+      x$roles[[model]]
+    } else if (model %in% names(x$models)) {
+      x$models[[model]]
+    } else {
+      stop("unknown `model` name: ", model, call. = FALSE)
     }
+    data.frame(stats::setNames(list(x$Y), attr(x$Y, "name")),
+               stats::setNames(list(x$A), attr(x$A, "name")),
+               as.data.frame(x$X[, idx, drop = FALSE]),
+               check.names = FALSE)
   } else {
-    covariates <- unique(unlist(data[RHS]))
-    if (comp && data$complement && all(RHS == "mainName")) {
-      # if complement model provided and allowed, add model is main effects
-      # add contrasts. This mean that outcome model was specified as
-      # Y ~ f_me(X) + I(1-A) f_cont(X); so if A = 1, comp should always be 
-      # false and model is f_me(X); 
-      # if A = 0, comp should always be true and model will be f_me(X) + f_cont(X)
-      covariates <- unique(c(covariates, unlist(data$contName)))
-    }
-    if (is.null(covariates)) covariates <- "1"
-    if (!is.character(covariates)) covariates <- as.character(covariates)
-    form <- stats::reformulate(covariates, response = LHS)
+    res <- x$data
+    res[[attr(x$Y, "name")]] <- x$Y
+    res[[attr(x$A, "name")]] <- x$A
+    res
   }
-  form
+}
+
+.na_like <- function(x, n) {
+  if (is.factor(x)) return(factor(rep(levels(x)[1L], n), levels = levels(x)))
+  if (is.integer(x)) return(rep(0L, n))
+  if (is.numeric(x)) return(rep(0.0, n))
+  if (is.logical(x)) return(rep(FALSE, n))
+  # fallback
+  vector(mode = storage.mode(x), length = n)
+}
+
+.pad_df_cols <- function(df, all_cols, prototypes) {
+  for (nm in setdiff(all_cols, names(df))) {
+    df[[nm]] <- .na_like(prototypes[[nm]], nrow(df))
+  }
+  df[all_cols]
+}
+
+
+#' Combine the data objects. Note that only the models from di1 are kept.
+#' Combine two dataInput objects (rows), keeping di1's models/roles
+#' columns are reconciled by name: zero-filled and reordered.
+#' @noRd
+.combine <- function(di1, di2) {
+  
+  stopifnot(is.dataInput(di1), is.dataInput(di2))
+  
+#  if (!identical(survival::is.Surv(di1$Y), survival::is.Surv(di2$Y)))
+#    stop("outcome types differ (Surv vs non-Surv).", call. = FALSE)
+  
+  res <- di1
+  
+  res$Y <- c(di1$Y, di2$Y)
+  attr(res$Y, "name") <- attr(di1$Y, "name")
+  
+  res$A <- c(di1$A, di2$A)
+  attr(res$A, "name") <- attr(di1$A, "name")
+  if (inherits(di1, "MM") && inherits(di2, "MM")) {
+    
+    c1 <- colnames(di1$X)
+    c2 <- colnames(di2$X)
+    
+    # zero-fill missing columns in di2
+    if (length(setdiff(c1, c2)) > 0L) {
+      add <- setdiff(c1, c2)
+      di2$X <- cbind(di2$X, 
+                     matrix(0.0, nrow = nrow(di2$X),
+                            ncol = length(add),
+                            dimnames = list(NULL, add)))
+    }
+    # order according to di1$X
+    X2 <- di2$X[, c1, drop = FALSE]
+    
+    res$X <- rbind(di1$X, X2)
+    res$n <- nrow(res$X)
+  } else if (is.data.frame(di1$data) && is.data.frame(di2$data)) {
+    c1 <- colnames(di1$data)
+    d2 <- .pad_df_cols(di2$data, c1, di1$data)
+    res$data <- rbind(di1$data, d2)
+    res$n <- nrow(res$data)
+  } else {
+    print(inherits(di1, "MM"))
+    print(inherits(di2, "MM"))
+    print(is.data.frame(di1$data))
+    print(is.data.frame(di2$data))
+    stop("mixing data structures is not supported; contact developer", call. = FALSE)
+  }
+  
+  class(res) <- class(di1)
+  
+  res
+}
+
+#' Subset a dataInput object
+#' 
+#' @noRd
+#' @param di A dataInput object
+#' @param subset A TRUE/FALSE vector or vector of indices
+#' 
+#' @returns A dataInput object
+.subset <- function(di, subset) {
+  stopifnot(is.dataInput(di), {is.logical(subset) || is.integer(subset)})
+  
+  if (inherits(di, "MM")) {
+    if (.isLogicalVector(subset)) {
+      stopifnot("subset must be a logical vector or a vector of indices" = 
+                  length(subset) == nrow(di$X))
+    }
+    if (.isIntegerLikeVector(subset)) {
+      stopifnot("subset must be a vector of indices" = 
+                  max(subset) <= nrow(di$X))
+    }
+    di$X <- di$X[subset, , drop = FALSE]
+    di$n <- nrow(di$X)
+  } else {
+    if (.isLogicalVector(subset)) {
+      stopifnot("subset must be a logical vector or a vector of indices" = 
+                  length(subset) == nrow(di$data))
+    }
+    if (.isIntegerLikeVector(subset)) {
+      stopifnot("subset must be a vector of indices" = 
+                  max(subset) <= nrow(di$data))
+    }
+    di$data <- di$data[subset, , drop = FALSE]
+    di$n <- nrow(di$data)
+  }
+  
+  nm <- attr(di$Y, "name")
+  di$Y <- di$Y[subset]
+  attr(di$Y, "name") <- nm
+  if (is.factor(di$Y)) di$Y <- droplevels(di$Y)
+  
+  nm <- attr(di$A, "name")
+  di$A <- di$A[subset]
+  attr(di$A, "name") <- nm
+  if (is.factor(di$A)) di$A <- droplevels(di$A)
+  
+  di
+}
+
+#' Add a new column to the design matrix or data.frame
+#' 
+#' @noRd
+#' @param di A dataInput or dataInput.MM object
+#' @param vec A vector. The values to add.
+#' @param nm A character. The column header for the new variable
+#' 
+#' @returns A dataInput or dataInput.MM object with the vector added to
+#'  X or data element
+#' @keywords internal
+.add <- function(di, vec, nm) {
+  
+  if (inherits(di, "MM")) {
+    if (length(vec) != nrow(di$X)) stop("inappropriate length vector")
+    di$X <- cbind(di$X, vec)
+    colnames(di$X)[ncol(di$X)] <- nm
+  } else {
+    if (length(vec) != nrow(di$data)) stop("inappropriate length vector")
+    di$data[[nm]] <- vec
+  }
+  di
+}
+
+#' Retrieve a specific model formula
+#' 
+#' @noRd
+#' @param data The dataInput object
+#' @param RHS A character. Must be a "role" or a "model"
+#' @param LHS A character. The outcome variable.
+#' 
+#' @returns A formula object
+.formula <- function(data, RHS, LHS) {
+  
+  if (inherits(data, "MM")) {
+    if (length(RHS) == 1L && RHS %in% names(data$models)) {
+      # RHS is the name of a formula provided by the user when creating dataInput
+      form <- colnames(data$X)[data$models[[RHS]]]
+    } else if (length(RHS) == 1L && RHS %in% names(data$roles)) {
+      # RHS is the name of a formula provided by the user when creating dataInput
+      form <- colnames(data$X)[data$roles[[RHS]]]
+    } else {
+      stop("unsupported model specified; contact developer ", RHS, call. = FALSE)
+    }
+    
+    form <- stats::reformulate(form, response = LHS)
+    return(form)
+  } else {
+    if (length(RHS) == 1L && RHS %in% names(data$models)) {
+      # RHS is the name of a formula provided by the user when creating dataInput
+      form <- data$models[[RHS]]
+    } else if (length(RHS) == 1L && RHS %in% names(data$roles)) {
+      # RHS is the name of a formula provided by the user when creating dataInput
+      form <- data$roles[[RHS]]
+    } else {
+      stop("unsupported model specified; contact developer ", RHS, call. = FALSE)
+    }
+    
+    if (length(form) == 2L) {
+      form <- stats::reformulate(deparse(form[[2L]]), response = LHS)
+    } else {
+      form <- stats::reformulate(deparse(form[[3L]]), response = LHS)
+    }
+    return(form)
+  }
+  
 }

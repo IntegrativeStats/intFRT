@@ -97,9 +97,13 @@ data_test <- suppressWarnings(dataInput(
 data_test$outcome.type <- "cont"
 
 test_that("AR", {
-  o <- original(x = rbind(data_test$X, data_test$X), 
+  X <- rbind(model.matrix(data_test$models$ss, data_test$data),
+             model.matrix(data_test$models$ss, data_test$data))
+  X <- X[, -1L, drop = FALSE]
+  
+  o <- original(x = X, 
            y = c(data_test$Y, data_test$Y), 
-           s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
+           s = c(rep(1L, nrow(data_test$data)), rep(0L,nrow(data_test$data))), 
            family = "gaussian", 
            cf_score = "AR", 
            cf_model = "glm", 
@@ -108,13 +112,16 @@ test_that("AR", {
   score <- structure("AR", class = "AR")
   n <- .cfScore.default(score, data_test, data_test, cf.regressor = Regressor("glm"))
 
-  expect_equal(o, n)
+  expect_equal(unname(o), n)
 })
 
 test_that("local AR", {
-  o <- original(x = rbind(data_test$X, data_test$X),
+  X <- rbind(model.matrix(data_test$models$ss, data_test$data),
+             model.matrix(data_test$models$ss, data_test$data))
+  X <- X[, -1L, drop = FALSE]
+  o <- original(x = X,
                 y = c(data_test$Y, data_test$Y),
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))),
+                s = c(rep(1L, nrow(data_test$data)), rep(0L,nrow(data_test$data))),
                 family = "gaussian",
                 cf_score = "local AR",
                 cf_model = "glm",
@@ -123,13 +130,17 @@ test_that("local AR", {
   score <- structure("localAR", class = "localAR")
   n <- .cfScore.localAR(score, data_test, data_test,
                         cf.regressor = Regressor("glm"))
-  expect_equal(o, n)
+  expect_equal(unname(o), n)
 })
 
 test_that("CQR rq", {
-  o <- original(x = rbind(data_test$X, data_test$X),
+  X <- rbind(model.matrix(data_test$models$ss, data_test$data),
+             model.matrix(data_test$models$ss, data_test$data))
+  X <- X[, -1L, drop = FALSE]
+  
+  o <- original(x = X,
                 y = c(data_test$Y, data_test$Y),
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))),
+                s = c(rep(1L, nrow(data_test$data)), rep(0L,nrow(data_test$data))),
                 family = "gaussian",
                 cf_score = "CQR",
                 cf_model = "glm",
@@ -139,15 +150,17 @@ test_that("CQR rq", {
   n <- .cfScore.CQR(score, data_test, data_test,
                     cf.regressor = Regressor("rq", args = list(tau = 0.05)))
   
-  expect_equal(o, n)
+  expect_equal(unname(o), n)
 })
 
 test_that("CQR rf", {
+  X <- rbind(model.matrix(data_test$models$ss, data_test$data),
+             model.matrix(data_test$models$ss, data_test$data))
   o <- withr::with_seed(
     123,
-    original(x = cbind(1, rbind(data_test$X, data_test$X)),
+    original(x = X,
              y = c(data_test$Y, data_test$Y),
-             s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))),
+             s = c(rep(1L, nrow(data_test$data)), rep(0L,nrow(data_test$data))),
              family = "gaussian",
              cf_score = "CQR",
              cf_model = "rf",
@@ -198,7 +211,7 @@ data_test$outcome.type <- "cont"
 test_that("AR intercept only", {
   o <- original(x = matrix(1.0, 2*n, 1L),
                 y = c(data_test$Y, data_test$Y),
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))),
+                s = c(rep(1L, nrow(data_test$data)), rep(0L,nrow(data_test$data))),
                 family = "gaussian",
                 cf_score = "AR",
                 cf_model = "glm",
@@ -207,13 +220,13 @@ test_that("AR intercept only", {
   score <- structure("AR", class = "AR")
   n <- .cfScore.default(score, data_test, data_test,
                 cf.regressor = Regressor("glm"))
-  expect_equal(o, n)
+  expect_equal(unname(o), n)
 })
 
 test_that("local AR intercept only", {
   o <- original(x = matrix(1.0, 2*n, 1L),
                 y = c(data_test$Y, data_test$Y),
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))),
+                s = c(rep(1L, nrow(data_test$data)), rep(0L,nrow(data_test$data))),
                 family = "gaussian",
                 cf_score = "local AR",
                 cf_model = "glm",
@@ -223,7 +236,7 @@ test_that("local AR intercept only", {
   n <- .cfScore.localAR(score, data_test, data_test,
                 cf.regressor = Regressor("glm"))
 
-  expect_equal(o, n)
+  expect_equal(unname(o), n)
 })
 
 test_that("CQR glm intercept only", {
@@ -237,7 +250,7 @@ test_that("CQR rf intercept only", {
   o <- withr::with_seed(123,
                         original(x = matrix(1, 2*n, 1L),
                                  y = c(data_test$Y, data_test$Y),
-                                 s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))),
+                                 s = c(rep(1L, nrow(data_test$data)), rep(0L,nrow(data_test$data))),
                                  family = "gaussian",
                                  cf_score = "CQR",
                                  cf_model = "rf",
@@ -290,7 +303,7 @@ data_test$outcome.type <- "cont"
 test_that("AR intercept only", {
   o <- original(x = matrix(1.0, 2*n, 1L),
                 y = c(data_test$Y, data_test$Y),
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))),
+                s = c(rep(1L, nrow(data_test$data)), rep(0L,nrow(data_test$data))),
                 family = "gaussian",
                 cf_score = "AR",
                 cf_model = "glm",
@@ -299,13 +312,13 @@ test_that("AR intercept only", {
   score <- structure("AR", class = "AR")
   n <- .cfScore.default(score, data_test, data_test,
                 cf.regressor = Regressor("glm"))
-  expect_equal(o, n)
+  expect_equal(unname(o), n)
 })
 
 test_that("local AR intercept only", {
   o <- original(x = matrix(1.0, 2*n, 1L),
                 y = c(data_test$Y, data_test$Y),
-                s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))),
+                s = c(rep(1L, nrow(data_test$data)), rep(0L,nrow(data_test$data))),
                 family = "gaussian",
                 cf_score = "local AR",
                 cf_model = "glm",
@@ -315,7 +328,7 @@ test_that("local AR intercept only", {
   n <- .cfScore.localAR(score, data_test, data_test,
                 cf.regressor = Regressor("glm"))
 
-  expect_equal(o, n)
+  expect_equal(unname(o), n)
 })
 
 test_that("CQR glm intercept only", {
@@ -329,7 +342,7 @@ test_that("CQR rf intercept only", {
   o <- withr::with_seed(123,
                         original(x = matrix(1, 2*n, 1L),
                                  y = c(data_test$Y, data_test$Y),
-                                 s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))),
+                                 s = c(rep(1L, nrow(data_test$data)), rep(0L,nrow(data_test$data))),
                                  family = "gaussian",
                                  cf_score = "CQR",
                                  cf_model = "rf",

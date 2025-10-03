@@ -194,9 +194,11 @@ data_test$outcome.type <- "bin"
 test_that("general", {
   
   for (cf in c("AR", "HPS", "APS", "RANK", "BCE", "HL", "SHL", "MSE", "EL")) {
-    orig <- original(x = cbind(1.0, rbind(data_test$X, data_test$X)), 
+    X <- rbind(model.matrix(data_test$models$ss, data_test$data),
+               model.matrix(data_test$models$ss, data_test$data))
+    orig <- original(x = X, 
                      y = c(data_test$Y, data_test$Y), 
-                     s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
+                     s = c(rep(1L, nrow(data_test$data)), rep(0L,nrow(data_test$data))), 
                      family = "binomial", 
                      cf_score = cf, 
                      cf_model = "glm", 
@@ -206,16 +208,18 @@ test_that("general", {
     new <-.cfScore.default(score,
                            data_test, data_test, 
                            cf.regressor <- Regressor("glm", args = list("family" = "binomial")))
-    expect_equal(orig, new)
+    expect_equal(unname(orig), new)
     
   }
 })
 
 test_that("localAR", {
   
-  orig <- original(x = rbind(data_test$X, data_test$X), 
+  X <- rbind(model.matrix(data_test$models$ss, data_test$data),
+             model.matrix(data_test$models$ss, data_test$data))
+  orig <- original(x = X, 
                    y = c(data_test$Y, data_test$Y), 
-                   s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
+                   s = c(rep(1L, nrow(data_test$data)), rep(0L,nrow(data_test$data))), 
                    family = "binomial", 
                    cf_score = "local AR", 
                    cf_model = "glm", 
@@ -224,11 +228,13 @@ test_that("localAR", {
   score <- structure("localAR", class = "localAR")
   new <-.cfScore.localAR(score, data_test, data_test, outcome.type = "bin",
                          cf.regressor <- Regressor("glm", args = list("family" = "binomial")))
-  expect_equal(orig, new)
+  expect_equal(unname(orig), new)
   
-  orig <- original(x = rbind(data_test$X, data_test$X), 
+  X <- rbind(model.matrix(data_test$models$ss, data_test$data),
+             model.matrix(data_test$models$ss, data_test$data))
+  orig <- original(x = X, 
                    y = c(data_test$Y, data_test$Y), 
-                   s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
+                   s = c(rep(1L, nrow(data_test$data)), rep(0L,nrow(data_test$data))), 
                    family = "binomial", 
                    cf_score = "Standardized AR", 
                    cf_model = "glm", 
@@ -238,11 +244,13 @@ test_that("localAR", {
   score <- structure("stdAR", class = "localAR")
   new <-.cfScore.stdAR(score, data_test, data_test,
                        cf.regressor <- Regressor("glm", args = list("family" = "binomial")))
-  expect_equal(orig, new)
+  expect_equal(unname(orig), new)
   
-  orig <- original(x = rbind(data_test$X, data_test$X), 
+  X <- rbind(model.matrix(data_test$models$ss, data_test$data),
+             model.matrix(data_test$models$ss, data_test$data))
+  orig <- original(x = X, 
                    y = c(data_test$Y, data_test$Y), 
-                   s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))), 
+                   s = c(rep(1L, nrow(data_test$data)), rep(0L,nrow(data_test$data))), 
                    family = "binomial", 
                    cf_score = "Standardized AR", 
                    cf_model = "glm", 
@@ -252,16 +260,19 @@ test_that("localAR", {
   score <- structure("stdAR", class = "stdAR")
   new <-.cfScore.localAR(score, data_test, data_test,
                          cf.regressor <- Regressor("glm", args = list("family" = "binomial")))
-  expect_equal(orig, new)
+  expect_equal(unname(orig), new)
   
 })
 
 test_that("CQR glm", {
 
   for (model in c("glm", "rf")) {
-    orig <- original(x = rbind(data_test$X, data_test$X),
+    X <- rbind(model.matrix(data_test$models$ss, data_test$data),
+               model.matrix(data_test$models$ss, data_test$data))
+    X <- X[, -1L, drop = FALSE]
+    orig <- original(x = X,
                      y = c(data_test$Y, data_test$Y),
-                     s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))),
+                     s = c(rep(1L, nrow(data_test$data)), rep(0L,nrow(data_test$data))),
                      family = "binomial",
                      cf_score = "CQR",
                      cf_model = model,
@@ -274,18 +285,20 @@ test_that("CQR glm", {
                        } else {
                          Regressor("grf", args = list(quantiles = 0.05))
                        })
-    expect_equal(orig, new)
+    expect_equal(unname(orig), new)
   }
 })
 
 test_that("NN", {
 
   for (score in c("NN", "NNR")) {
+    X <- rbind(model.matrix(data_test$models$ss, data_test$data),
+               model.matrix(data_test$models$ss, data_test$data))
     orig <- withr::with_seed(
       123,
-      original(x = cbind(1, rbind(data_test$X, data_test$X)),
+      original(x = X,
                y = c(data_test$Y, data_test$Y),
-               s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))),
+               s = c(rep(1L, nrow(data_test$data)), rep(0L,nrow(data_test$data))),
                family = "bin",
                cf_score = score,
                cf_model = "rf",
@@ -325,7 +338,7 @@ test_that("general - intercept only v1", {
   for (cf in c("AR", "HPS", "APS", "RANK", "BCE", "HL", "SHL", "MSE", "EL")) {
     orig <- original(x = matrix(1.0, 2*n, 1L),
                      y = c(data_test$Y, data_test$Y),
-                     s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))),
+                     s = c(rep(1L, nrow(data_test$data)), rep(0L,nrow(data_test$data))),
                      family = "binomial",
                      cf_score = cf,
                      cf_model = "glm",
@@ -334,8 +347,8 @@ test_that("general - intercept only v1", {
     score <- structure(cf, class = cf)
     new <- .cfScore.default(score, data_test, data_test,
                             cf.regressor <- Regressor("glm", args = list(family = "binomial")))
-    expect_equal(orig, new)
-
+    expect_equal(unname(orig), new)
+    
   }
 })
 
@@ -343,7 +356,7 @@ test_that("localAR - intercept only v1", {
 
   orig <- original(x = matrix(1.0, 2*n, 1L),
                    y = c(data_test$Y, data_test$Y),
-                   s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))),
+                   s = c(rep(1L, nrow(data_test$data)), rep(0L,nrow(data_test$data))),
                    family = "binomial",
                    cf_score = "local AR",
                    cf_model = "glm",
@@ -352,11 +365,11 @@ test_that("localAR - intercept only v1", {
   score <- structure("local AR", class = "localAR")
   new <- .cfScore.localAR(score, data_test, data_test,
                           cf.regressor = Regressor("glm", list(family = "binomial")))
-  expect_equal(orig, new)
-
+  expect_equal(unname(orig), new)
+  
   orig <- original(x = matrix(1.0, 2*n, 1L),
                    y = c(data_test$Y, data_test$Y),
-                   s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))),
+                   s = c(rep(1L, nrow(data_test$data)), rep(0L,nrow(data_test$data))),
                    family = "binomial",
                    cf_score = "Standardized AR",
                    cf_model = "glm",
@@ -365,11 +378,11 @@ test_that("localAR - intercept only v1", {
   score <- structure("std AR", class = "localAR")
   new <- .cfScore.localAR(score, data_test, data_test,
                           cf.regressor = Regressor("glm", list(family = "binomial")))
-  expect_equal(orig, new)
-
+  expect_equal(unname(orig), new)
+  
   orig <- original(x = matrix(1.0, 2*n, 1L),
                    y = c(data_test$Y, data_test$Y),
-                   s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))),
+                   s = c(rep(1L, nrow(data_test$data)), rep(0L,nrow(data_test$data))),
                    family = "binomial",
                    cf_score = "Standardized AR",
                    cf_model = "glm",
@@ -379,8 +392,8 @@ test_that("localAR - intercept only v1", {
   score <- structure("local AR", class = "stdAR")
   new <- .cfScore.localAR(score, data_test, data_test,
                           cf.regressor = Regressor("glm", list(family = "binomial")))
-  expect_equal(orig, new)
-
+  expect_equal(unname(orig), new)
+  
 })
 
 test_that("CQR - intercept only v1", {
@@ -390,7 +403,7 @@ test_that("CQR - intercept only v1", {
     orig <- suppressWarnings(
       original(x = matrix(1.0, 2*n, 1L),
                y = c(data_test$Y, data_test$Y),
-               s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))),
+               s = c(rep(1L, nrow(data_test$data)), rep(0L,nrow(data_test$data))),
                family = "binomial",
                cf_score = "CQR",
                cf_model = model,
@@ -404,7 +417,7 @@ test_that("CQR - intercept only v1", {
                    } else {
                      Regressor("grf", args = list(quantiles = 0.05))
                    }))
-      expect_equal(orig, new)
+    expect_equal(unname(orig), new)
   }
 })
 
@@ -415,7 +428,7 @@ test_that("NN - intercept only v1", {
       123,
       original(x = matrix(1.0, 2*n, 1L),
                y = c(data_test$Y, data_test$Y),
-               s = c(rep(1L, nrow(data_test$X)), rep(0L,nrow(data_test$X))),
+               s = c(rep(1L, nrow(data_test$data)), rep(0L,nrow(data_test$data))),
                family = "bin",
                cf_score = score,
                cf_model = "rf",

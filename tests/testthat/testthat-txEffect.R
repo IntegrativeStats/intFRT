@@ -49,7 +49,8 @@ test_that("`.ess()` returns expected results", {
   expect_equal(.ess(c(w, rep(NA, 10))), expected)
 })
 
-dat <- tibble(X = rbind(data_rct$X, data_ec$X),
+dat <- tibble(X = rbind(model.matrix(data_rct$models$cf, data_rct$data), 
+                        model.matrix(data_ec$models$cf, data_ec$data)),
            A = c(data_rct$A, data_ec$A),
            Y = c(data_rct$Y, data_ec$Y),
            S = c(rep(1L, n), rep(0L, n_ec)))

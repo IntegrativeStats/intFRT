@@ -173,8 +173,8 @@ ec_borrow <- function(data.rct, data.ec,
   method <- match.arg(method)
 
   stopifnot(
-    "`data.rct` must be provided" = !missing(data.rct) && .isDIOnEntry(data.rct),
-    "`data.ec` must be provided" = !missing(data.ec) && .isDIOnEntry(data.ec),
+    "`data.rct` must be provided" = !missing(data.rct) && is.dataInput(data.rct),
+    "`data.ec` must be provided" = !missing(data.ec) && is.dataInput(data.ec),
     "`outcome.regressor` must be a Regressor obj" = is.Regressor(outcome.regressor),
     "`ps.regressor` must be a Regressor obj" = is.Regressor(ps.regressor),
     "`ss.regressor` must be a Regressor obj" = is.Regressor(ss.regressor),
@@ -198,7 +198,7 @@ ec_borrow <- function(data.rct, data.ec,
 
   if (attr(data.rct$Y, "name") != attr(data.ec$Y, "name")) {
     # identify a unique response variable name
-    response_name <- .newVariableName(c(colnames(data.rct$X), colnames(data.ec$X)), "Y")
+    response_name <- .newVariableName(c(colnames(data.rct$data), colnames(data.ec$data)), "Y")
     attr(data.rct$Y, "name") <- response_name
     attr(data.ec$Y, "name") <- response_name
     
@@ -213,7 +213,7 @@ ec_borrow <- function(data.rct, data.ec,
 
   if (attr(data.rct$A, "name") != attr(data.ec$A, "name")) {
     # identify a unique treatment variable name
-    tx_name <- .newVariableName(c(colnames(data.rct$X), colnames(data.ec$X), response_name), "A")
+    tx_name <- .newVariableName(c(colnames(data.rct$data), colnames(data.ec$data), response_name), "A")
     
     # update ps models to use new common tx name
     data.rct$models$ps <- stats::reformulate(termlabels = deparse(data.rct$models$ps[[3L]]), 
@@ -310,8 +310,8 @@ ec_borrow <- function(data.rct, data.ec,
 
   data_counts <- c("n.rct.a1" = sum(data.rct$A),
                    "n.rct.a0" = sum(data.rct$A == 0L),
-                   "n.rct" = nrow(data.rct$X),
-                   "n.ec" = nrow(data.ec$X))
+                   "n.rct" = nrow(data.rct$data),
+                   "n.ec" = nrow(data.ec$data))
   res <- list("data.info" = data_counts)
   res[[method]] <- result_boot
   res[[paste0(method, "+FRT")]] <- result_fisher[c("est", "p.value")]

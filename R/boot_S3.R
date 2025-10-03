@@ -69,9 +69,8 @@
 #'   
 #' @importFrom stats pnorm qnorm sd
 #' @import doParallel
-#' @import doRNG %dorng$
 #' @import foreach
-#' @import progressor
+#' @import progressr
 #' @include estFun_S3.R
 .boot.NoBorrowDiM <-
   .boot.BorrowOM <-
@@ -80,8 +79,8 @@
   .boot.BorrowCW <- function(data.rct, data.ec, est.result, n.boot, n.cores, seed = NULL, ...) {
 
   stopifnot(
-    "`data.rct` must be a dataInput object" = !missing(data.rct) && .isDI(data.rct),
-    "`data.ec` must be a dataInput object" = !missing(data.ec) && .isDI(data.ec),
+    "`data.rct` must be a dataInput object" = !missing(data.rct) && is.dataInput(data.rct),
+    "`data.ec` must be a dataInput object" = !missing(data.ec) && is.dataInput(data.ec),
     "`est.result` must be a list object" = !missing(est.result) && 
       is.vector(est.result, mode = "list"),
     "`n.boot` must be a non-negative integer" = !missing(n.boot) && {
@@ -112,7 +111,7 @@
 
   message("Running bootstrap")
 
-  worker_fun <- function(i, data.rct, data.ec, est.result, ...) {
+  worker_fun <- function(i, data.rct, data.ec, est.result, seeds, ...) {
     withr::with_seed(
       seeds[i],
       {
@@ -120,11 +119,10 @@
         rct_a0 <- sample(which(data.rct$A == 0L), replace = TRUE)
         data_rct <- .subset(data.rct, c(rct_a1, rct_a0))
         
-        ec_a0 <- sample(seq_len(nrow(data.ec$X)), replace = TRUE)
+        ec_a0 <- sample(seq_len(nrow(data.ec$data)), replace = TRUE)
         data_ec <- .subset(data.ec, ec_a0)
-        
-        tryCatch(estFun(data.rct = data_rct, data.ec = data_ec, ...)$tau.hat,
-                 error = function(e) {stop(e$message); NA_real_})
+
+        estFun(data.rct = data_rct, data.ec = data_ec, ...)$tau.hat
       }
     )
   }
@@ -137,12 +135,16 @@
     
     out_boot <- foreach::foreach(iBoot = seq_len(n.boot), .combine = cbind,
                                  .packages = "intFRT") %dopar% {
-      result <- worker_fun(iBoot, data.rct, data.ec, est.result, ...)
+                                   
+      result <- tryCatch(worker_fun(iBoot, data.rct, data.ec, est.result, seeds, ...),
+                         error =function(e) {
+                           stop(sprintf("Iteration %d failed: %s", iBoot, conditionMessage(e)))
+                         })
       p()
       result
     }
   })
-  
+
   if (!is.matrix(out_boot)) out_boot <- matrix(out_boot, ncol = 1L)
 
   est.result$sd.hat <- apply(out_boot, 1L, stats::sd, na.rm = TRUE)

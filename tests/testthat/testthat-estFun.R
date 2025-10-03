@@ -72,7 +72,7 @@ test_that("estFun.NoBorrowDiM returns expected results", {
   }
   
   org <- original(tibble(A = data_rct$A, Y = data_rct$Y, 
-                         X = cbind(1.0, data_rct$X), S = rep(1.0, nrow(data_rct$X))))
+                         X = model.matrix(data_rct$models$ss, data_rct$data), S = rep(1.0, nrow(data_rct$data))))
   cur <- estFun.NoBorrowDiM(data_rct, outcome.type = "cont")
 
   expect_equal(org$est, cur$tau.hat)
@@ -116,7 +116,7 @@ test_that("estFun.NoBorrowAIPW returns expected results", {
   }
   
   org <- original(tibble(A = dt$A, Y = dt$Y, 
-                         X = cbind(1, dt$X), S = rep(1.0, nrow(dt$X))),
+                         X = model.matrix(data_rct$models$ss, data_rct$data), S = rep(1.0, nrow(dt$data))),
                   outcome_model = "glm", family = "gaussian", small_n_adj = TRUE)
 
   cur <- estFun.NoBorrowAIPW(dt, 
@@ -135,9 +135,7 @@ test_that("estFun.NoBorrowAIPW returns expected results", {
 test_that("estFun.BorrowNaive returns expected results", {
   
   dt <- data_rct
-  dt$response.name <- "Y"
-  dt$tx.name <- "A"
-  
+
   aip <- .aipw(data.rct = .combine(dt, data_ec), data.ec = NULL, stable = FALSE, small.n.adj = TRUE, 
                ss.regressor = ss.regressor,
                ps.regressor = ps.regressor,
@@ -169,8 +167,9 @@ test_that("estFun.BorrowNaive returns expected results", {
   }
   
   org <- original(tibble(A = c(dt$A, data_ec$A), Y = c(dt$Y, data_ec$Y), 
-                         X = rbind(cbind(1, dt$X), cbind(1, data_ec$X)), 
-                         S = c(rep(1.0, nrow(dt$X)), rep(0.0, nrow(data_ec$X)))),
+                         X = rbind(model.matrix(dt$models$ss, dt$data), 
+                                   model.matrix(data_ec$models$ss, data_ec$data)), 
+                         S = c(rep(1.0, nrow(dt$data)), rep(0.0, nrow(data_ec$data)))),
                   outcome_model = "glm", family = "gaussian", small_n_adj = TRUE)
 
   cur <- estFun.BorrowNaive(dt, data_ec,
@@ -183,15 +182,13 @@ test_that("estFun.BorrowNaive returns expected results", {
   expect_equal(org$est, cur$tau.hat)
   expect_equal(org$se, cur$sd.hat)
   expect_equal(org$ess_sel, cur$ess.sel)
-  expect_equal(org$id_sel, list(cur$id.se + nrow(dt$X)))
+  expect_equal(org$id_sel, list(cur$id.se + nrow(dt$data)))
   
 })
 
 test_that("estFun.BorrowOM returns expected results", {
   
   dt <- data_rct
-  dt$response.name <- "Y"
-  dt$tx.name <- "A"
   class(dt) <- c(class(dt), "BorrowOM")
   
   original <- function(dat, outcome_model, family, small_n_adj) {
@@ -210,8 +207,9 @@ test_that("estFun.BorrowOM returns expected results", {
   }
   
   org <- original(tibble(A = c(dt$A, data_ec$A), Y = c(dt$Y, data_ec$Y), 
-                         X = rbind(cbind(1, dt$X), cbind(1, data_ec$X)), 
-                         S = c(rep(1.0, nrow(dt$X)), rep(0.0, nrow(data_ec$X)))),
+                         X = rbind(model.matrix(dt$models$ss, dt$data), 
+                                   model.matrix(data_ec$models$ss, data_ec$data)), 
+                         S = c(rep(1.0, nrow(dt$data)), rep(0.0, nrow(data_ec$data)))),
                   outcome_model = "glm", family = "gaussian", small_n_adj = TRUE)
 
   cur <- estFun.BorrowOM(dt, data_ec,
@@ -222,15 +220,13 @@ test_that("estFun.BorrowOM returns expected results", {
                          
   expect_equal(org$est, cur$tau.hat)
   expect_equal(org$ess_sel, cur$ess.sel)
-  expect_equal(org$id_sel, list(cur$id.se + nrow(dt$X)))
+  expect_equal(org$id_sel, list(cur$id.se + nrow(dt$data)))
   
 })
 
 test_that("estFun.BorrowIPW returns expected results", {
   
   dt <- data_rct
-  dt$response.name <- "Y"
-  dt$tx.name <- "A"
   class(dt) <- c(class(dt), "BorrowIPW")
   
   original <- function(dat, small_n_adj, family, max_r) {
@@ -285,15 +281,13 @@ test_that("estFun.BorrowIPW returns expected results", {
       id_sel = list(which(dat$S == 0))
     )
   }
-  
+
   org <- original(tibble(A = c(dt$A, data_ec$A), Y = c(dt$Y, data_ec$Y), 
-                         X = rbind(cbind(1, dt$X), cbind(1, data_ec$X)), 
-                         S = c(rep(1.0, nrow(dt$X)), rep(0.0, nrow(data_ec$X)))),
+                         X = rbind(
+                           model.matrix(dt$models$ss, dt$data),
+                           model.matrix(data_ec$models$ss, data_ec$data)), 
+                         S = c(rep(1.0, nrow(dt$data)), rep(0.0, nrow(data_ec$data)))),
                   family = "gaussian", small_n_adj = TRUE, max_r = 1)
-  
-  dt$qName <- c("X1", "X2", "X1:X2")
-  data_ec$response.name <- "Y"
-  data_ec$tx.name <- "A"
   
   cur <- estFun.BorrowIPW(dt, data_ec,
                           ss.regressor = ss.regressor,
@@ -304,15 +298,13 @@ test_that("estFun.BorrowIPW returns expected results", {
   
   expect_equal(org$est, cur$tau.hat)
   expect_equal(org$ess_sel, cur$ess.sel)
-  expect_equal(org$id_sel, list(cur$id.se + nrow(dt$X)))
+  expect_equal(org$id_sel, list(cur$id.se + nrow(dt$data)))
   
 })
 
 test_that("estFun.BorrowStableIPW returns expected results", {
   
   dt <- data_rct
-  dt$response.name <- "Y"
-  dt$tx.name <- "A"
   class(dt) <- c(class(dt), "BorrowStableIPW")
   
   original <- function(dat, small_n_adj, family, max_r) {
@@ -370,13 +362,12 @@ test_that("estFun.BorrowStableIPW returns expected results", {
   }
   
   org <- original(tibble(A = c(dt$A, data_ec$A), Y = c(dt$Y, data_ec$Y), 
-                         X = rbind(cbind(1, dt$X), cbind(1, data_ec$X)), 
-                         S = c(rep(1.0, nrow(dt$X)), rep(0.0, nrow(data_ec$X)))),
+                         X = rbind(
+                           model.matrix(dt$models$ss, dt$data),
+                           model.matrix(data_ec$models$ss, data_ec$data)), 
+                         S = c(rep(1.0, nrow(dt$data)), rep(0.0, nrow(data_ec$data)))),
                   family = "gaussian", small_n_adj = TRUE, max_r = 1)
-  dt$qName <- c("X1", "X2", "X1:X2")
-  data_ec$response.name <- "Y"
-  data_ec$tx.name <- "A"
-  
+
   cur <- estFun.BorrowStableIPW(dt, data_ec,
                                 ss.regressor = ss.regressor,
                                 ps.regressor = ps.regressor,
@@ -386,15 +377,13 @@ test_that("estFun.BorrowStableIPW returns expected results", {
   
   expect_equal(org$est, cur$tau.hat)
   expect_equal(org$ess_sel, cur$ess.sel)
-  expect_equal(org$id_sel, list(cur$id.se + nrow(dt$X)))
+  expect_equal(org$id_sel, list(cur$id.se + nrow(dt$data)))
   
 })
 
 test_that("estFun.BorrowCW returns expected results", {
   
   dt <- data_rct
-  dt$response.name <- "Y"
-  dt$tx.name <- "A"
   class(dt) <- c(class(dt), "BorrowCW")
   
   original <- function(dat, small_n_adj, family, max_r) {
@@ -451,13 +440,11 @@ test_that("estFun.BorrowCW returns expected results", {
     )
   }
   
-  dt$qName <- c("X1", "X2", "X1:X2")
-  data_ec$response.name <- "Y"
-  data_ec$tx.name <- "A"
-  
   org <- original(tibble(A = c(dt$A, data_ec$A), Y = c(dt$Y, data_ec$Y), 
-                         X = cbind(1.0, rbind(dt$X, data_ec$X)), 
-                         S = c(rep(1.0, nrow(dt$X)), rep(0.0, nrow(data_ec$X)))),
+                         X = rbind(
+                           model.matrix(dt$models$ss, dt$data),
+                           model.matrix(data_ec$models$ss, data_ec$data))[, -1L, drop = FALSE], 
+                         S = c(rep(1.0, nrow(dt$data)), rep(0.0, nrow(data_ec$data)))),
                   family = "gaussian", small_n_adj = TRUE, max_r = 1)
   
   cur <- estFun.BorrowCW(dt, data_ec,
@@ -469,15 +456,13 @@ test_that("estFun.BorrowCW returns expected results", {
   
   expect_equal(org$est, cur$tau.hat)
   expect_equal(org$ess_sel, cur$ess.sel)
-  expect_equal(org$id_sel, list(cur$id.se + nrow(dt$X)))
+  expect_equal(org$id_sel, list(cur$id.se + nrow(dt$data)))
   
 })
 
 test_that("estFun.BorrowAIPW returns expected results", {
   
   dt <- data_rct
-  dt$response.name <- "Y"
-  dt$tx.name <- "A"
   class(dt) <- c(class(dt), "BorrowAIPW")
   
   original <- function(dat, small_n_adj, family, max_r, outcome_model) {
@@ -487,13 +472,11 @@ test_that("estFun.BorrowAIPW returns expected results", {
       mutate(id_sel = list(which(dat$S == 0)))
   }
   
-  dt$qName <- c("X1", "X2", "X1:X2")
-  data_ec$response.name <- "Y"
-  data_ec$tx.name <- "A"
-  
   org <- original(tibble(A = c(dt$A, data_ec$A), Y = c(dt$Y, data_ec$Y), 
-                         X = cbind(1.0, rbind(cbind(1, dt$X), cbind(1, data_ec$X))), 
-                         S = c(rep(1.0, nrow(dt$X)), rep(0.0, nrow(data_ec$X)))),
+                         X = rbind(
+                           model.matrix(dt$models$ss, dt$data),
+                           model.matrix(data_ec$models$ss, data_ec$data)), 
+                         S = c(rep(1.0, nrow(dt$data)), rep(0.0, nrow(data_ec$data)))),
                   family = "gaussian", small_n_adj = TRUE, max_r = 1,
                   outcome_model = "glm")
   
@@ -507,7 +490,7 @@ test_that("estFun.BorrowAIPW returns expected results", {
   
   expect_equal(org$est, cur$tau.hat)
   expect_equal(org$ess_sel, cur$ess.sel)
-  expect_equal(org$id_sel, list(cur$id.se + nrow(dt$X)))
+  expect_equal(org$id_sel, list(cur$id.se + nrow(dt$data)))
   
 })
 
@@ -515,8 +498,6 @@ test_that("estFun.BorrowAIPW returns expected results", {
 test_that("estFun.BorrowACW returns expected results", {
   
   dt <- data_rct
-  dt$response.name <- "Y"
-  dt$tx.name <- "A"
   class(dt) <- c(class(dt), "BorrowACW")
   
   original <- function(dat, small_n_adj, family, max_r, outcome_model) {
@@ -526,13 +507,11 @@ test_that("estFun.BorrowACW returns expected results", {
       mutate(id_sel = list(which(dat$S == 0)))
   }
   
-  dt$qName <- c("X1", "X2", "X1:X2")
-  data_ec$response.name <- "Y"
-  data_ec$tx.name <- "A"
-  
   org <- original(tibble(A = c(dt$A, data_ec$A), Y = c(dt$Y, data_ec$Y), 
-                         X = cbind(1.0, rbind(cbind(dt$X), cbind(data_ec$X))), 
-                         S = c(rep(1.0, nrow(dt$X)), rep(0.0, nrow(data_ec$X)))),
+                         X = rbind(
+                           model.matrix(dt$models$ss, dt$data),
+                           model.matrix(data_ec$models$ss, data_ec$data))[, -1L, drop = FALSE], 
+                         S = c(rep(1.0, nrow(dt$data)), rep(0.0, nrow(data_ec$data)))),
                   family = "gaussian", small_n_adj = TRUE, max_r = 1,
                   outcome_model = "glm")
   
@@ -546,7 +525,7 @@ test_that("estFun.BorrowACW returns expected results", {
   
   expect_equal(org$est, cur$tau.hat)
   expect_equal(org$ess_sel, cur$ess.sel)
-  expect_equal(org$id_sel, list(cur$id.se + nrow(dt$X)))
+  expect_equal(org$id_sel, list(cur$id.se + nrow(dt$data)))
 
   cur <- estFun(dt, data_ec,
                 ss.regressor = ss.regressor,
@@ -558,7 +537,7 @@ test_that("estFun.BorrowACW returns expected results", {
   
   expect_equal(org$est, cur$tau.hat)
   expect_equal(org$ess_sel, cur$ess.sel)
-  expect_equal(org$id_sel, list(cur$id.se + nrow(dt$X)))
+  expect_equal(org$id_sel, list(cur$id.se + nrow(dt$data)))
   
 })
 
@@ -566,8 +545,6 @@ test_that("estFun.BorrowACW returns expected results", {
 test_that("estFun.ConformalBorrowAIPW returns expected results", {
   
   dt <- data_rct
-  dt$response.name <- "Y"
-  dt$tx.name <- "A"
   class(dt) <- c(class(dt), "ConformalBorrowAIPW")
   
   original <- function(dat, small_n_adj, family, max_r, outcome_model, 
@@ -605,13 +582,11 @@ test_that("estFun.ConformalBorrowAIPW returns expected results", {
     }
   }
   
-  dt$qName <- c("X1", "X2", "X1:X2")
-  data_ec$response.name <- "Y"
-  data_ec$tx.name <- "A"
-  
   org <- original(tibble(A = c(dt$A, data_ec$A), Y = c(dt$Y, data_ec$Y), 
-                         X = rbind(cbind(dt$X), cbind(data_ec$X)), 
-                         S = c(rep(1.0, nrow(dt$X)), rep(0.0, nrow(data_ec$X)))),
+                         X = rbind(
+                           model.matrix(dt$models$ss, dt$data),
+                           model.matrix(data_ec$models$ss, data_ec$data)), 
+                         S = c(rep(1.0, nrow(dt$data)), rep(0.0, nrow(data_ec$data)))),
                   family = "gaussian", small_n_adj = TRUE, max_r = 1,
                   outcome_model = "glm", cf = "full", cf_score = "AR", cf_model = "glm",
                   gamma_sel = 0.5)
@@ -630,7 +605,7 @@ test_that("estFun.ConformalBorrowAIPW returns expected results", {
   
   expect_equal(org$est, cur$tau.hat)
   expect_equal(org$ess_sel, cur$ess.sel)
-  expect_equal(org$id_sel, list(cur$id.se + nrow(dt$X)))
+  expect_equal(org$id_sel, list(cur$id.se + nrow(dt$data)))
   
   cur <- estFun(dt, data_ec,
                 ss.regressor = ss.regressor,
@@ -644,7 +619,7 @@ test_that("estFun.ConformalBorrowAIPW returns expected results", {
   
   expect_equal(org$est, cur$tau.hat)
   expect_equal(org$ess_sel, cur$ess.sel)
-  expect_equal(org$id_sel, list(cur$id.se + nrow(dt$X)))
+  expect_equal(org$id_sel, list(cur$id.se + nrow(dt$data)))
   
   
   
@@ -654,8 +629,6 @@ test_that("estFun.ConformalBorrowAIPW returns expected results", {
 test_that("estFun.ConformalBorrowACW returns expected results", {
   
   dt <- data_rct
-  dt$response.name <- "Y"
-  dt$tx.name <- "A"
   class(dt) <- c("ConformalBorrowACW", class(dt))
   
   original <- function(dat, small_n_adj, family, max_r, outcome_model, 
@@ -693,13 +666,11 @@ test_that("estFun.ConformalBorrowACW returns expected results", {
     }
   }
   
-  dt$qName <- c("X1", "X2", "X1:X2")
-  data_ec$response.name <- "Y"
-  data_ec$tx.name <- "A"
-  
   org <- original(tibble(A = c(dt$A, data_ec$A), Y = c(dt$Y, data_ec$Y), 
-                         X = cbind(1.0, rbind(cbind(dt$X), cbind(data_ec$X))), 
-                         S = c(rep(1.0, nrow(dt$X)), rep(0.0, nrow(data_ec$X)))),
+                         X = rbind(
+                           model.matrix(dt$models$ss, dt$data),
+                           model.matrix(data_ec$models$ss, data_ec$data))[, -1L], 
+                         S = c(rep(1.0, nrow(dt$data)), rep(0.0, nrow(data_ec$data)))),
                   family = "gaussian", small_n_adj = TRUE, max_r = 1,
                   outcome_model = "glm", cf = "full", cf_score = "AR", cf_model = "glm",
                   gamma_sel = 0.5)
@@ -727,6 +698,6 @@ test_that("estFun.ConformalBorrowACW returns expected results", {
   expect_equal(cur, cur2)  
   expect_equal(org$est, cur$tau.hat)
   expect_equal(org$ess_sel, cur$ess.sel)
-  expect_equal(org$id_sel, list(cur$id.se + nrow(dt$X)))
+  expect_equal(org$id_sel, list(cur$id.se + nrow(dt$data)))
   
 })

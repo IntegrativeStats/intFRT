@@ -7,7 +7,7 @@
 # 
 #   stopifnot(
 #     "`data.rct` must be a dataInput object" = !missing(data.rct) &&
-#       .isDIProcessed(data.rct),
+#       is.dataInput(data.rct),
 #     "`outcome.type` must be one of cont/bin" = !missing(outcome.type) &&
 #       .isCharacterVector(outcome.type, 1L) && outcome.type %in% c("cont", "bin"),
 #     "`n.fisher` must be an integer" = !missing(n.fisher) &&
@@ -37,9 +37,8 @@
 # }
 
 #' @import doParallel
-#' @import doRNG %dorng$
 #' @import foreach
-#' @import progressor
+#' @import progressr
 #' @include estFun_S3.R
 .fisher.default <- function(data.rct, data.ec, n.fisher, n.cores, est.result, seed = NULL, ...) {
   

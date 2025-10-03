@@ -11,8 +11,8 @@
 .calculateR <- function(data.rct, data.ec, max.r, outcome.regressor, ...) {
   
   stopifnot(
-    "`data.rct` must be a dataInput object" = !missing(data.rct) & .isDI(data.rct),
-    "`data.ec` must be a dataInput object" = !missing(data.ec) & .isDI(data.ec),
+    "`data.rct` must be a dataInput object" = !missing(data.rct) & is.dataInput(data.rct),
+    "`data.ec` must be a dataInput object" = !missing(data.ec) & is.dataInput(data.ec),
     "`max.r` must be a scalar numeric" = !missing(max.r) && .isNumericVector(max.r, 1L),
     "`outcome.regressor` must be a Regressor object" = !missing(outcome.regressor) &&
       is.Regressor(outcome.regressor)
@@ -23,7 +23,7 @@
     
     fit <- .fitHelper(data.train = data_tmp, 
                       regressor = outcome.regressor, 
-                      RHS = "mainName", 
+                      RHS = "main", 
                       LHS = attr(data.rct$Y, "name"), 
                       comp = FALSE, type = "response")
 
@@ -31,7 +31,7 @@
 
     fit <- .fitHelper(data.train = data.ec, 
                       regressor = outcome.regressor, 
-                      RHS = "mainName", 
+                      RHS = "main", 
                       LHS = attr(data.ec$Y, "name"), 
                       comp = FALSE, type = "response")
 

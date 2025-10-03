@@ -82,8 +82,9 @@ test_that("`.boot.default()` returns expected results", {
   withr::with_seed(3245, {
     
     out <- original(tibble::tibble(A = c(dt$A, data_ec$A), Y = c(dt$Y, data_ec$Y), 
-                                   X = cbind(1.0, rbind(cbind(dt$X), cbind(data_ec$X))), 
-                                   S = c(rep(1.0, nrow(dt$X)), rep(0.0, nrow(data_ec$X)))),
+                                   X = rbind(model.matrix(dt$models$ss, dt$data),
+                                             model.matrix(data_ec$models$ss, data_ec$data))[, -1L], 
+                                   S = c(rep(1.0, nrow(dt$data)), rep(0.0, nrow(data_ec$data)))),
                     family = "gaussian", small_n_adj = TRUE, max_r = 1,
                     outcome_model = "glm", cf = "full", cf_score = "AR", cf_model = "glm",
                     gamma_sel = 0.5)
@@ -162,8 +163,9 @@ test_that("`.boot.default()` returns expected results", {
   }
   
   org <- original(tibble(A = c(dt$A, data_ec$A), Y = c(dt$Y, data_ec$Y), 
-                         X = cbind(1.0, rbind(cbind(1, dt$X), cbind(1, data_ec$X))), 
-                         S = c(rep(1.0, nrow(dt$X)), rep(0.0, nrow(data_ec$X)))),
+                         X = rbind(model.matrix(dt$models$ss, dt$data),
+                                   model.matrix(data_ec$models$ss, data_ec$data)), 
+                         S = c(rep(1.0, nrow(dt$data)), rep(0.0, nrow(data_ec$data)))),
                   family = "gaussian", small_n_adj = TRUE, max_r = 1)
   
   dt$ssName <- c("X1", "X2", "X1:X2")
@@ -193,17 +195,8 @@ test_that("`.boot.default()` returns expected results", {
 test_that("`.boot.default()` returns expected results", {
   skip_on_cran()
   dt <- data_rct
-  dt$response.name <- "Y"
-  dt$tx.name <- "A"
-  dt$ssName <- c("X1", "X2", "X1:X2")
-  data_ec$response.name <- "Y"
-  data_ec$tx.name <- "A"
-  
+
   class(dt) <- c(class(dt), "BorrowIPW")
-  
-  dt$ssName <- c("X1", "X2", "X1:X2")
-  data_ec$response.name <- "Y"
-  data_ec$tx.name <- "A"
   
   cur <- estFun.BorrowIPW(dt, data_ec,
                           ss.regressor = ss.regressor,
