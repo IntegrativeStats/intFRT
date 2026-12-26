@@ -753,7 +753,7 @@ grf_reg <- Regressor("grf", args = list(quantiles = 0.05))
 # parsnip
 library(parsnip)
 spec <- linear_reg() %>% set_engine("glm")
-psnip_reg <- Regressor("parsnip", args = list(model_spec = spec))
+psnip_reg <- Regressor("parsnip", args = spec)
 ```
 
 <br><br>
@@ -1045,12 +1045,12 @@ cat("<pre>", paste(all_output, collapse = "\n"), "</pre>")
 
 <br><br>
 
-#### Fisher Randomization Test with Conformal Selective Borrowing
+#### Fisher randomization test with a prespecified threshold
 
 ```{r}
 result_csb <- ec_borrow(data_objects[[1L]], data_objects[[2L]],
                         outcome.type = "cont", method = "CfAIPW",
-                        n.fisher = 10L, gamma.select = ada_g$selected)
+                        n.fisher = 10L, gamma.select = 0.3)
 
 print(result_csb)
 ```
@@ -1093,7 +1093,7 @@ risk difference.
 ada_g <- compute_ada_gamma(data_objects[[1L]], data_objects[[2L]], 
                            outcome.type = "bin",
                            n.rep.gamma = 10,
-                           cf.regressor = Regressor("NN", list(k = 1))
+                           cf.regressor = Regressor("NN", list(k = 1)),
                            cf.control = list(score = "NN", label.conditional = TRUE))
 ada_g
 ```
@@ -1123,15 +1123,23 @@ cat("<pre>", paste(all_output, collapse = "\n"), "</pre>")
 
 <br><br>
 
-#### Fisher Randomization Test with Conformal Selective Borrowing
+#### Adaptive borrowing and a Fisher randomization test
+
+For a binary risk difference, `ec_borrow_adaptive()` estimates the variance
+of the difference from no borrowing using paired contributions. It repeats
+conformal scoring, strict thresholding and minimization of the corrected
+criterion in each complete randomization. The ten permutations below are
+for illustration. See `?ec_borrow_adaptive` for the sparse-label rule.
 
 ```{r}
-result_csb <- ec_borrow(data_objects[[1L]], data_objects[[2L]],
-                        outcome.type = "bin", method = "CfAIPW",
-                        n.fisher = 10L, gamma.select = ada_g$selected,
-                        cf.regressor = Regressor("NN", list(k = 1)),
-                        cf.control = list(score = "NN", label.conditional = TRUE))
-
+result_csb <- ec_borrow_adaptive(
+  data_objects[[1L]], data_objects[[2L]],
+  n.fisher = 10L, seed = 1234, fisher.seed = 2026
+)
+result_csb$gamma.select
+result_csb$grid
+result_csb$frt
+result_csb$fallback$count
 print(result_csb)
 ```
 
