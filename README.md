@@ -151,11 +151,10 @@ $mse.hat
 #### Fisher Randomization Test with Conformal Selective Borrowing
 
     # FRT with 10 randomizations for illustration
-    # Recommend `n_fisher = 5000` or more
-    # To perform only Conformal Selective Borrowing, set `n_fisher = NULL`
+    # Use a prespecified threshold for this fixed-threshold test.
     result_csb <- ec_borrow(data_objects[[1L]], data_objects[[2L]],
                             outcome.type = "cont", method = "CfAIPW",
-                            n.fisher = 10L, gamma.select = ada_g$selected)
+                            n.fisher = 10L, gamma.select = 0.3)
 
     Running Fisher Information procedure
 
@@ -211,7 +210,7 @@ the risk difference.
     ada_g <- compute_ada_gamma(data_objects[[1L]], data_objects[[2L]], 
                                outcome.type = "bin",
                                n.rep.gamma = 10,
-                               cf.regressor = Regressor("NN", list(k = 1))
+                               cf.regressor = Regressor("NN", list(k = 1)),
                                cf.control = list(score = "NN", label.conditional = TRUE))
     ada_g
 
@@ -227,11 +226,34 @@ $mse.hat
 
 <br><br>
 
-#### Fisher Randomization Test with Conformal Selective Borrowing
+#### Adaptive RD analysis with a Fisher randomization test
+
+For binary outcomes, `ec_borrow_adaptive()` selects the smallest threshold
+minimizing an analytic risk criterion. It retains controls with conformal
+p-values strictly above the threshold. Each complete randomization repeats
+selection and tuning. The example uses ten draws for illustration.
+
+    fit <- ec_borrow_adaptive(data_objects[[1L]], data_objects[[2L]],
+                              n.fisher = 10L, seed = 1234, fisher.seed = 2026)
+    fit$gamma.select
+    fit$id.sel
+    fit$grid
+    fit$frt
+    fit$fallback$count
+
+The criterion corrects the squared difference from no borrowing for the
+paired variance, truncates at zero and adds the estimated RD variance.
+See `?ec_borrow_adaptive` for the fallback rules and output fields.
+
+#### Fisher randomization test with a fixed threshold
+
+The resampling procedure in `compute_ada_gamma()` above is separate.
+For a fixed-threshold test with `ec_borrow()`, specify the threshold
+before examining treatment effects. The example uses 0.5.
 
     result_csb <- ec_borrow(data_objects[[1L]], data_objects[[2L]],
                             outcome.type = "bin", method = "CfAIPW",
-                            n.fisher = 10L, gamma.select = ada_g$selected,
+                            n.fisher = 10L, gamma.select = 0.5,
                             cf.regressor = Regressor("NN", list(k = 1)),
                             cf.control = list(score = "NN", label.conditional = TRUE))
 
