@@ -411,6 +411,9 @@ $$
 
 Motivated by real data scenarios where some ECs are biased ($b_j \neq 0$) while others are not ($b_j = 0$), we aim to borrow comparable ECs for efficiency gains while avoiding bias selectively. To achieve this, we individually test the conditional outcome comparability $b_j = 0$ for *each external control* using conformal $p$-values.
 
+For illustration, the following steps use split conformal calibration
+with an absolute residual score for a continuous outcome.
+
 1. **Split the RCT controls** into a calibration set ${C}_1$ and a training set ${C} \setminus {C}_1$.
 
 2. **Train a predictive model** $\hat{f}_{-{C}_1}(x)$ on the training set ${C} \setminus {C}_1$ to predict outcomes for comparable ECs.
@@ -425,17 +428,17 @@ $$
 p_j = \frac{\sum_{i \in {C}_1} \mathbb{I}(s_i \geq s_j) + 1}{|{C}_1| + 1}.
 $$
 
-You can further customize this procedure with the `cf.control` argument:
-
-- Use cross-validation plus (`type = "cv+"`) instead of split conformal (`type = "split"`) to improve efficiency in distinguishing between biased and unbiased ECs.
-- Use conformal quantile regression (`score = "CQR"`) instead of absolute residuals (`score = "AR"`), which is better suited for heavy-tailed outcome distributions.
+Adaptive CSB uses CV+ calibration. Each fold serves as a calibration
+set in turn. For each EC, the function pools the counts of held-out
+scores at least as large as that EC's score under the same fitted model.
+For binary outcomes, it makes these comparisons within each outcome label.
 
 For a selection threshold $\hat{\gamma}$, the selected external controls are
 $$
 \hat{\mathcal{E}} = \{j \in \mathcal{E} : p_j > \hat{\gamma}\}.
 $$
 Using this set in the AIPW or ACW estimator gives the corresponding
-selective borrowing estimator. For adaptive CfAIPW, the same criterion
+selective borrowing estimator. For adaptive CfAIPW and CfACW, the same criterion
 applies to continuous mean differences and binary risk differences.
 At each threshold, compare the candidate estimate with the no-borrowing
 estimate. Square their difference and subtract its estimated variance,
@@ -445,7 +448,8 @@ candidate estimate. Select the smallest threshold that minimizes this sum.
 
 ### Fisher Randomization Test (FRT)
 
-With either outcome type, `ec_borrow_adaptive()` tests the sharp null
+For either outcome type, `ec_borrow()` with `adaptive = TRUE` and
+`n.fisher > 0` tests the sharp null
 $$
 H_0: Y_i(0) = Y_i(1), \quad \forall i \in \text{RCT}.
 $$
@@ -548,46 +552,33 @@ View(intFRT:::.generateToyData)
 
 ### `dataInput()` {.tabset}
 
-The intFRT package supports a variety of estimators that rely on model-based adjustments, including outcome modeling, propensity score adjustment, and sampling/conformal score modeling. To streamline input preparation, the dataInput() function provides a unified interface for specifying the analysis data and associated model formulas.
-
-This interface ensures consistent internal representation of models and 
-covariates, and allows users to specify as much or as little as needed; the 
-estimator will handle defaults gracefully.
-
-<br><br>
-
-#### Purpose
-
-The `dataInput()` function serves as a standardized preprocessor for input data 
-and model specifications. It:
-
-- Accepts one or more data frames (e.g., RCT, EC) containing observed data
-- Applies user-supplied model formulas to extract relevant variables
-- Constructs design matrices for downstream estimators
-- Tracks which variables are used for each model component
-- This standardization improves robustness, reduces boilerplate, and 
-  facilitates estimator compatibility.
-
-<br><br>
+Prepare the trial and external controls together so both use the same
+model formulas. Pass the trial first. Every data frame must contain
+the outcome and all covariates used in `outcome`, `ps`, `ss` or `cf`.
+If an EC data frame omits the treatment column named in `ps`,
+`dataInput()` assigns all its rows to control. A missing outcome or
+required covariate column raises an error listing the missing names.
+For columns that are present, rows with missing values in the model
+variables are omitted before fitting.
 
 #### Construction
 
 ```{r eval = FALSE}
 dataInput(..., models = list())
 ```
-- **...**: One or more data.frames (e.g., RCT, EC) containing the variables required for modeling
-- **models**: A named list of model formulas. Each formula defines one modeling component (see below).
+- Pass one or more data frames through `...`.
+- Supply a named list of formulas through `models`.
 
 <br><br>
 
-The table below outlines each recognized component of the models list:
+Each model formula defines a component of the estimator.
 
 ```{r echo = FALSE}
 df <- data.frame(
   "Name" = c("outcome", "ps", "ss", "cf"),
   "Type" = "formula",
   "Structure" = c("LHS ~ RHS", "LHS ~ RHS", "~ RHS", "~ RHS"),
-  "Description" = c("Outcome model (e.g., `Y ~ X1 + X2`).",
+  "Description" = c("Outcome model (e.g., `Y ~ A + X1 + X2`).",
                     "Propensity score model (e.g., `A ~ X1 + X2`).",
                     "Sampling score model (e.g., `~ X1 + X2`).",
                     "Conformal score model (e.g., `~ X1 + X2`)."),
@@ -603,16 +594,8 @@ kableExtra::kable(df, "html", escape = FALSE) |>
 
 #### Example Usage
 
-Suppose we define the following models based on our toy dataset:
-
-- Outcome model: $\mu = \beta_0 + \beta_1 X_1 + \beta_2 X_2$
-- Propensity score: $e(X) = \gamma_0$
-- Sampling score: $\pi(X) = \eta_0 + \eta_1 X_2$
-- Conformal score: $f = \theta_0 + \theta_1 X_1 + \theta_2 X_2$
-
-<br><br>
-
-To prepare data for `ec_borrow()`, we construct:
+Here `ps = A ~ 1` specifies a constant treatment probability. The
+sampling score uses `X2`, and conformal scoring uses both covariates.
 
 ```{r}
 data_objects <- dataInput(
@@ -626,51 +609,28 @@ data_objects <- dataInput(
   )
 )
 ```
-<div style="background:#fffbe6; padding:10px; margin:; border: 1px solid #ddd;""> 
-<strong>Note:</strong> If the outcome model does not include a treatment term, 
-<code>dataInput()</code> will augment it internally with a minimal contrast term. 
-This ensures consistency for packages that require treatment-aware regression, 
-but does not affect the estimators implemented in <code>intFRT</code>, 
-which use only the main effects component. </div>
-
-<br><br>
 
 #### Value Object
 
-The return value of `dataInput()` is a named list with one element per input 
-data source (e.g., RCT, EC). Each element is an object of class `"dataInput"` 
-with the following components:
+A single data frame produces one `dataInput` object. Multiple data
+frames produce a list of these objects in input order. Named arguments
+let you access them as `data_objects$RCT` and `data_objects$EC`.
 
 ```{r}
 names(data_objects)
 class(data_objects$RCT)
+names(data_objects$RCT)
 ```
 
-```{r echo = FALSE}
-df <- data.frame(
-  "Element" = c("Y", "A", "X", 
-                "models", "all.model", 
-                "mainName", "contName", "complement", "psName", "ssName", "cfName"),
-  "Type" = c("numeric vector", "numeric vector", "matrix", 
-             "list", "formula",
-             "character vector", "character vector", "logical", 
-             "character vector", "character vector", "character vector"),
-  "Description" = c("The outcome variable.",
-                    "The treatment indicator.",
-                    "The design matrix (covariates).",
-                    "A list of model formulas supplied by the user.",
-                    "The complete formula used to construct `X`.",
-                    "Variable names used in the outcome main effects.",
-                    "Variable names used in the treatment contrast term.",
-                    "TRUE if outcome model uses I(1 - A) instead of A.",
-                    "Variables used in the propensity score model.",
-                    "Variables used in the sampling score model.",
-                    "Variables used in the conformal score model.")
-)
-kable(df) |> kableExtra::kable_styling() |>
-  kableExtra::add_footnote(notation = "none", "† If intercept-only, value is '1'.")
-```
-Each estimator uses the dataInput object to extract the appropriate variables for modeling.
+| Component | Contents |
+| --- | --- |
+| `data` | Data frame retained after removing incomplete rows |
+| `Y` | Outcome vector |
+| `A` | Treatment vector coded 0 or 1 |
+| `models` | Model formulas supplied to `dataInput()` |
+| `roles` | Main-effect and treatment-contrast formulas and an indicator for use of the treatment complement |
+| `mega.model` | Combined formula used to identify complete rows |
+| `n` | Number of retained rows |
 
 <br><br>
 
@@ -778,7 +738,7 @@ class(glm_reg)         # "Regressor.GLM" "Regressor"
 minimizing the empirical mean squared error (MSE) of the treatment effect estimator,
 using resampling across a specified grid of $\gamma$ values. This standalone
 estimation procedure is separate from the analytic tuning performed within
-each randomization by `ec_borrow_adaptive()`.
+each randomization by `ec_borrow()` with `adaptive = TRUE`.
 
 #### Usage Structure
 
@@ -817,9 +777,12 @@ A list containing
 
 ### `ec_borrow()` {.tabset}
 
-`ec_borrow()` implements the estimation methods for hybrid controlled
-trials. For the adaptive CSB randomization test, use
-`ec_borrow_adaptive()` as shown in the examples below.
+Use `ec_borrow()` for both estimation and Fisher randomization tests.
+For CSB with a data-driven threshold, use `adaptive = TRUE` and choose
+`method = "CfAIPW"` or `method = "CfACW"`. Specify `outcome.type = "cont"`
+for a mean difference or `outcome.type = "bin"` for a risk difference.
+The default `adaptive = FALSE` retains the fixed-threshold CSB procedure
+and the other estimators, including IPW, AIPW and ACW.
 
 <br><br>
 
@@ -841,10 +804,14 @@ ec_borrow(data.rct, data.ec,
           sig.level = 0.05, 
           small.n.adj = TRUE, 
           n.cores = 1L,
-          seed = NULL, ...)
+          seed = NULL, ...,
+          adaptive = FALSE, gamma.grid = (0:10) / 10, fisher.seed = NULL)
 ```
 
-The main arguments to `ec_borrow()` are:
+Supply `adaptive`, `gamma.grid` and `fisher.seed` by name. With
+`adaptive = TRUE`, specify candidate thresholds through `gamma.grid`
+and omit `gamma.select`. Keep `n.boot = 0L` and `n.cores = 1L` for
+this procedure, which uses analytic variance estimates.
 
 ```{r echo = FALSE}
 df <- data.frame(
@@ -852,11 +819,13 @@ df <- data.frame(
               "outcome.regressor", "ps.regressor", 
               "cf.regressor", "ss.regressor",
               "n.fisher", "n.boot", 
-              "gamma.select", "cf.control", "max.r", "sig.level", "small.n.adj", "n.cores", "seed", "..."),
+              "gamma.select", "cf.control", "max.r", "sig.level", "small.n.adj", "n.cores", "seed", "...",
+              "adaptive", "gamma.grid", "fisher.seed"),
   "Type" = c("dataInput", "dataInput", "character", "character",
              "Regressor", "Regressor", "Regressor", "Regressor",
              "integer", "integer",
-             "numeric", "list", "numeric", "numeric", "logical", "integer", "integer", ""),
+             "numeric", "list", "numeric", "numeric", "logical", "integer", "integer", "",
+             "logical", "numeric vector", "integer"),
   "Description" = c(
     "A `dataInput` object containing the randomized trial (RCT) data and model specifications.",
     "A `dataInput` object containing the external control (EC) data and model specifications.",
@@ -868,14 +837,17 @@ df <- data.frame(
     "A `Regressor` object specifying the method used for sampling score regression.",
     "Number of randomizations used in the Fisher randomization test. Set to `0` to disable.",
     "Number of bootstrap replicates used to estimate standard errors. Set to `0` to disable.",
-    "Threshold value used for conformal selective borrowing procedures (typically in [0, 1]).",
-    "A named list of control parameters for the conformal procedure. See 'Conformal Control' tab.",
+    "Prespecified selection threshold for fixed CSB (default 0.6).",
+    "Named list of options for conformal scoring and calibration.",
     "Upper limit on the variance ratio (RCT / EC) to guard against unstable borrowing.",
     "Nominal significance level used for hypothesis testing.",
     "If `TRUE`, adjusts variance estimates for small sample sizes under asymptotic inference.",
     "Number of CPU cores to use. If `1`, computation proceeds sequentially.",
-    "Integer seed used for reproducibility.",
-    "Additional arguments passed to internal functions (ignored by default)."
+    "Random seed. For adaptive CSB, this controls the conformal folds.",
+    "Additional arguments passed to internal functions.",
+    "Select a threshold on the observed data and repeat selection for every randomization.",
+    "Candidate thresholds in [0, 1], including both endpoints, for adaptive CSB.",
+    "Random seed for treatment reassignments in the adaptive FRT."
   ),
   check.names = FALSE
 )
@@ -887,75 +859,49 @@ kableExtra::kable(df, align = c("l", "c", "l")) |>
 
 #### Conformal Procedure Control Options
 
-The conformal inference procedure in `intFRT` supports several control options 
-that govern how prediction intervals or sets are generated. This section 
-outlines the available settings and how they affect model training, prediction, 
-and score computation. These options should be passed as a list through input
-`cf.controls`.
+Pass scoring and calibration options as a named list in `cf.control`.
+Adaptive CSB uses CV+ (`type = "cv+"`) with 10 folds by default.
 
-<br><br>
+| Adaptive outcome | Score options | Settings |
+| --- | --- | --- |
+| Continuous | `"AR"` (default), `"localAR"`, `"CQR"` | For CQR, use `cf.regressor = Regressor("rq", list(tau = 0.05))` or a `"grf"` regressor. |
+| Binary | `"NN"` | Calibrate separately by label with `label.conditional = TRUE`. The default is one nearest neighbor. |
 
 ##### Conformal Type (`type`)
 
-The `type` setting determines the overall strategy used to combine the RCT and 
-EC datasets during score estimation. Available options include:
+- `"cv+"` fits a model to the trial controls outside each fold. Within
+  each fold it compares scores from the held-out controls with EC scores
+  from the same model and pools the comparison counts across folds.
 
-* **`cv+`** (default):
-  Performs V-fold cross-validation using only the RCT data. For each fold, a 
-  model is trained on the training subset and predictions are generated for 
-  both the EC participants and the non-training RCT participants. The final 
-  conformal score is obtained by averaging predictions across all folds. 
-  The number of folds is controlled by the `cv.folds` parameter.
+Fixed-threshold CSB also supports the following calibration methods.
 
-* **`split`**:
-  Splits the RCT dataset into two parts: one for model training and one for 
-  prediction. The prediction set includes the held-out RCT participants and 
-  all EC participants. The proportion of RCT data used for training is 
-  controlled by `split.train` (default: 0.75).
-
-* **`full`**:
-  Each EC participant is iteratively combined with the entire RCT dataset to 
-  train a model, and the resulting prediction is retained. The final conformal 
-  score is the average prediction across all such iterations.
-
-* **`jackknife+`**:
-  Similar to `cv+`, but instead of specifying a fixed number of folds, it uses 
-  leave-one-out cross-validation. That is, each RCT participant is treated as 
-  its own fold.
-
-<br><br>
+- `"split"` partitions trial controls into training and calibration sets.
+- `"full"` fits a model separately for each EC together with the trial controls.
+- `"jackknife+"` holds out one trial control at a time.
 
 ##### Additional Control Settings
 
-* **`cv.folds`**:
-  The number of cross-validation folds to use when `type = "cv+"`. Default is 10.
-
-* **`split.train`**:
-  The proportion of RCT participants used for training when `type = "split"`. Default is 0.75.
-
-* **`n.min`**:
-  Minimum number of control participants (`A = 0`) required in each outcome 
-  category (`Y = 1` and `Y = 0`) for binary outcomes. Helps ensure stability of 
-  the score estimation. Default is 3.
+- `cv.folds` sets the number of CV+ folds (default 10).
+- `split.train` sets the fraction of trial controls used for training
+  with split calibration (default 0.75).
+- `n.min` sets the minimum number of trial controls required in each
+  binary outcome category (default 3).
 
 <br><br>
 
-##### Score Function (`score`)
+##### Score functions for fixed-threshold CSB
 
-The `score` option controls how conformal scores are computed. All scoring 
-methods are paired with a user-supplied `cf.Regressor`, which defines the 
-regression or classification strategy used in the conformal prediction step. 
-The table below summarizes the available score functions, the outcome types 
-they support, and the corresponding requirements for `cf.Regressor`.
+The following options apply when `adaptive = FALSE`. Set `score` in
+`cf.control` and supply a compatible `cf.regressor` if needed.
 
-| Score       | Outcome Type | Description                   | `cf.Regressor` Requirements                                             |
+| Score       | Outcome Type | Description                   | `cf.regressor` Requirements                                             |
 | ----------- | ------------ | ----------------------------- | ----------------------------------------------------------------------- |
 | `'AR'`      | Any          | Absolute residuals (default)  | Any appropriate regression engine                                       |
 | `'localAR'` | Any          | Local absolute residuals      | Any appropriate regression engine                                       |
-| `'stdAR'`   | Any          | Standardized local residuals  | Any appropriate regression engine                                       |
+| `'stdAR'`   | Binary       | Standardized local residuals  | Any appropriate regression engine                                       |
 | `'CQR'`     | Any          | Conformal Quantile Regression | `type = "grf"` (requires `quantiles`) or `type = "rq"` (requires `tau`) |
-| `'NN'`      | Binary       | Nearest Neighbor              | `type = "NN"`; requires `k`                                             |
-| `'NNR'`     | Binary       | Nearest Neighbor Ratio        | `type = "NN"`; requires `k`                                             |
+| `'NN'`      | Binary       | Nearest Neighbor              | `type = "NN"` with `k`                                                  |
+| `'NNR'`     | Binary       | Nearest Neighbor Ratio        | `type = "NN"` with `k`                                                  |
 | `'HPS'`     | Binary       | High Probability Score        | Any appropriate regression engine                                       |
 | `'APS'`     | Binary       | Adaptive Prediction Sets      | Any appropriate regression engine                                       |
 | `'RANK'`    | Binary       | Rank-based score              | Any appropriate regression engine                                       |
@@ -967,22 +913,28 @@ they support, and the corresponding requirements for `cf.Regressor`.
 
 ##### Label Conditional (`label.conditional`)
 
-The `label.conditional` option implements the label-conditional nearest neighbor
-method proposed by Liu, et al (see reference for details). At this time, this method
-is only available for binary outcomes under type = 'cv+' or 'split' strategies.
+For fixed-threshold CSB, set `label.conditional = TRUE` with binary
+nearest-neighbor scores and `type = "cv+"` or `type = "split"` to calibrate
+within each outcome label. Adaptive binary CSB uses this calibration
+with `type = "cv+"` and `score = "NN"`.
 
 #### Output
 
-The value object returned is an S3 object of class `ecBorrow`, which extends a list.
-The structure of the output depends on the analysis method selected. Key elements may include:
+`ec_borrow()` returns an `ecBorrow` list. For adaptive CSB, inspect
+`grid`, `gamma.select` and `id.sel` for the observed fit. With
+`n.fisher > 0`, `frt` reports all three tests and `permutations`
+records the effect estimates and selected threshold index for each
+draw. The examples below show how to read these results.
+
+With `adaptive = FALSE`, the returned fields depend on the estimator.
 
 ```{r echo = FALSE}
-df <- data.frame("Element" = c("n", "CfAIPW (or other method)", "CfAIPW+FRT", "gamma.select", "id.sel", "times"),
-                 "Description" = c("A vector of the number of participants in: the RCT group, the RCT group with A = 1/0, and the EC group",
+df <- data.frame("Element" = c("data.info", "CfAIPW (or other method)", "CfAIPW+FRT", "gamma.select", "id.sel", "times"),
+                 "Description" = c("Counts for each trial arm, the entire trial and the external controls.",
                                    "The estimated treatment effect, standard error, confidence intervals, p-value, number selected from EC and the effective sample size.",
                                    "The Fisher randomization test and its p-value.",
                                    "The value of gamma.select.",
-                                   "Row number of input EC selected for borrowing.",
+                                   "Indices of selected external controls in the prepared EC data.",
                                    "Execution times for each stage of the procedure."))
 kable(df, escape = FALSE) |> 
   kableExtra::kable_styling(protect_latex = TRUE, bootstrap_options = c("striped", "bordered"))
@@ -991,11 +943,16 @@ kable(df, escape = FALSE) |>
 
 ## Examples {.tabset}
 
-For a completely randomized trial, use `ec_borrow_adaptive()` to test
-the sharp null of no treatment effect for any trial participant. For
-each reassignment, the function preserves the trial arm sizes, recalculates
-conformal scores, selects external controls (ECs), refits the models and
-chooses the threshold again. The outcomes and external data stay fixed.
+When the data determine the selection threshold, use `adaptive = TRUE`
+to repeat threshold selection in every randomization. In a completely
+randomized trial, `ec_borrow()` preserves the arm sizes, recalculates
+conformal scores, selects ECs and refits the models for each reassignment.
+The outcomes and external data stay fixed. The default `adaptive = FALSE`
+keeps `gamma.select` fixed for analyses with a prespecified threshold.
+
+With `method = "CfAIPW"`, the FRT reports separate tests for no borrowing
+(NB), full borrowing (FB) with AIPW and adaptive CSB. To use ACW for FB
+and its selective version for CSB, change `method` to `"CfACW"`.
 
 Both examples use `seed` for the conformal folds and `fisher.seed` for
 the treatment assignments. The ten draws keep the examples quick.
@@ -1008,9 +965,12 @@ data("intFRTToy", package = "intFRT")
 
 ### Continuous outcome
 
-We estimate the mean treatment effect in the trial population. The default score
-is the absolute residual. For each candidate set, the fit estimates the
-residual variance ratio using the randomized controls and selected ECs.
+We estimate the mean treatment effect in the trial population. Adaptive
+CSB uses CV+ with absolute residuals (`"AR"`) by default. Other continuous
+scores are `"localAR"` and `"CQR"`. For example, set
+`cf.control = list(score = "CQR")` with an `"rq"` or `"grf"` regressor.
+The fit estimates the residual variance ratio using the randomized
+controls and selected ECs.
 
 ```{r}
 continuous <- dataInput(
@@ -1018,14 +978,16 @@ continuous <- dataInput(
   models = list(outcome = Y ~ A + X1 + X2, ps = A ~ 1,
                 ss = ~ X2, cf = ~ X1 + X2)
 )
-fit_cont <- ec_borrow_adaptive(
+fit_cont <- ec_borrow(
   continuous[[1L]], continuous[[2L]], outcome.type = "cont",
+  method = "CfAIPW", adaptive = TRUE,
   gamma.grid = (0:10) / 10, n.fisher = 10L,
   seed = 1234, fisher.seed = 2026
 )
 fit_cont$gamma.select
 fit_cont$grid
 fit_cont$frt
+fit_cont$fallback$ec.residual.df$count
 
 # Read the selected threshold for each randomization.
 fit_cont$grid$gamma[fit_cont$permutations[, "index"]]
@@ -1035,6 +997,14 @@ The observed fit selects a threshold of 0.8 and borrows 6 of the 50 ECs.
 The final line shows the thresholds selected under reassignment. For
 example, the first three draws select 0.7, 0.8 and 0.5.
 
+If the selected ECs leave no residual degrees of freedom to estimate
+their variance, that candidate uses NB. In `fit_cont$fallback$ec.residual.df`,
+`observed` flags affected thresholds for the observed assignment and
+`permutations` records the flags by randomization and threshold. `count`
+gives the number of randomizations with at least one affected candidate.
+If the separate FB estimate cannot be computed using all ECs, the
+function stops with an error.
+
 ```{r}
 set.seed(731)
 plot(fit_cont, data.rct = continuous[[1L]], data.ec = continuous[[2L]])
@@ -1043,8 +1013,9 @@ plot(fit_cont, data.rct = continuous[[1L]], data.ec = continuous[[2L]])
 ### Binary outcome
 
 For illustration, define the event as `Y > 1` in both data sources.
-The test statistic is the risk difference. By default, the function
-calibrates nearest-neighbor scores separately within each outcome label.
+The test statistic is the risk difference. Adaptive CSB uses CV+ with
+nearest-neighbor scores (`"NN"`) calibrated separately within each outcome
+label (`label.conditional = TRUE`).
 
 ```{r}
 # Use the same illustrative endpoint in both data sources.
@@ -1055,8 +1026,9 @@ binary <- dataInput(
   models = list(outcome = binaryY ~ A + X1 + X2, ps = A ~ 1,
                 ss = ~ X2, cf = ~ X1 + X2)
 )
-fit_bin <- ec_borrow_adaptive(
+fit_bin <- ec_borrow(
   binary[[1L]], binary[[2L]], outcome.type = "bin",
+  method = "CfAIPW", adaptive = TRUE,
   gamma.grid = (0:10) / 10, n.fisher = 10L,
   seed = 1234, fisher.seed = 2026
 )
@@ -1084,7 +1056,8 @@ plot(fit_bin, data.rct = binary[[1L]], data.ec = binary[[2L]])
   is in `ate` for continuous outcomes and `rd` for binary outcomes.
   When calibration succeeds, the smallest threshold minimizing
   `corrected` is selected.
-- `id.sel` gives the row indices of the selected ECs in the input data.
+- `id.sel` indexes the selected EC rows after `dataInput()` removes
+  incomplete observations.
   A conformal p-value must be strictly greater than the threshold.
   If fewer than five ECs qualify, that candidate uses no borrowing.
 - `frt` reports two-sided tests for no borrowing (NB), full borrowing

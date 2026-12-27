@@ -43,7 +43,7 @@ pooled_grid <- function(trial, external, a, grid) {
 
 test_that("strict screening, paired variance and the smallest minimizer agree", {
   x <- adaptive_inputs()
-  fit <- ec_borrow_adaptive(x[[1]], x[[2]], gamma.grid = c(1, .5, .05, .5, 0))
+  fit <- ec_borrow(adaptive = TRUE, outcome.type = "bin", x[[1]], x[[2]], gamma.grid = c(1, .5, .05, .5, 0))
   expect_s3_class(fit, "ecBorrow")
   expect_null(fit$frt)
   expect_false(fit$fallback$observed)
@@ -68,7 +68,7 @@ test_that("strict screening, paired variance and the smallest minimizer agree", 
 
 test_that("fixed and adaptive fits exclude threshold ties and agree on the same subsets", {
   x <- adaptive_inputs()
-  fit <- ec_borrow_adaptive(x[[1]], x[[2]], gamma.grid = c(0, .05, 1))
+  fit <- ec_borrow(adaptive = TRUE, outcome.type = "bin", x[[1]], x[[2]], gamma.grid = c(0, .05, 1))
   fixed <- function(g) {
     ec_borrow(x[[1]], x[[2]], outcome.type = "bin", method = "CfAIPW",
               cf.regressor = Regressor("NN", list(k = 1L)),
@@ -94,7 +94,7 @@ test_that("nonconstant covariates reproduce a seeded fixed-threshold fit", {
     dataInput(trial, external, models = list(
       outcome = Y ~ (X + W) * A, ps = A ~ 1, ss = ~ X + W, cf = ~ X + W))
   })
-  fit <- ec_borrow_adaptive(x[[1]], x[[2]], n.fisher = 1L, seed = 1234)
+  fit <- ec_borrow(adaptive = TRUE, outcome.type = "bin", x[[1]], x[[2]], n.fisher = 1L, seed = 1234)
   expect_equal(fit$grid$gamma, (0:10) / 10)
   expect_equal(dim(fit$permutations), c(1L, 4L))
   fixed <- ec_borrow(x[[1]], x[[2]], outcome.type = "bin", method = "CfAIPW",
@@ -110,7 +110,7 @@ test_that("nonconstant covariates reproduce a seeded fixed-threshold fit", {
 test_that("four qualifying controls fall back to NB and five are retained", {
   counts <- function(n) {
     x <- adaptive_inputs(n)
-    ec_borrow_adaptive(x[[1]], x[[2]], gamma.grid = c(0, .5, 1))$grid
+    ec_borrow(adaptive = TRUE, outcome.type = "bin", x[[1]], x[[2]], gamma.grid = c(0, .5, 1))$grid
   }
   four <- counts(4)
   expect_equal(four$n.sel, c(24, 0, 0))
@@ -123,7 +123,7 @@ test_that("sparse labels trigger NB for the adaptive statistic and preserve FB",
   x <- adaptive_inputs(sparse = TRUE)
   grid <- c(0, .5, 1)
   B <- 3L
-  fit <- ec_borrow_adaptive(x[[1]], x[[2]], gamma.grid = grid, n.fisher = B,
+  fit <- ec_borrow(adaptive = TRUE, outcome.type = "bin", x[[1]], x[[2]], gamma.grid = grid, n.fisher = B,
                             fisher.seed = 2026)
   observed <- pooled_grid(x[[1]], x[[2]], x[[1]]$A, grid)
   expect_true(fit$fallback$observed)
@@ -158,7 +158,7 @@ test_that("each reassignment recalibrates, screens and minimizes the criterion",
   observed <- statistic(x[[1]]$A)[1:3]
   expected <- t(vapply(assignments, statistic, numeric(4)))
   expect_gt(length(unique(expected[, "index"])), 1L)
-  fit <- ec_borrow_adaptive(x[[1]], x[[2]], gamma.grid = grid,
+  fit <- ec_borrow(adaptive = TRUE, outcome.type = "bin", x[[1]], x[[2]], gamma.grid = grid,
                             n.fisher = B, fisher.seed = 110)
   expect_equal(colnames(fit$permutations), colnames(expected))
   expect_equal(unname(fit$permutations), unname(expected))
@@ -173,11 +173,12 @@ test_that("each reassignment recalibrates, screens and minimizes the criterion",
 
 test_that("adaptive borrowing validates inputs and requires both endpoints", {
   x <- adaptive_inputs()
-  run <- function(...) ec_borrow_adaptive(x[[1]], x[[2]], ...)
+  run <- function(outcome.type = "bin", ...) ec_borrow(x[[1]], x[[2]],
+    outcome.type = outcome.type, adaptive = TRUE, ...)
   for (grid in list(c(0, .5), c(.5, 1), c(0, NA, 1), c(0, 1, 1.1))) {
     expect_error(run(gamma.grid = grid))
   }
-  expect_error(run(outcome.type = "other"), "outcome.type")
+  expect_error(run(outcome.type = "other"))
   expect_error(run(method = "AIPW"))
   expect_error(run(n.fisher = -1L))
   expect_error(run(n.fisher = 1.5))
@@ -186,5 +187,5 @@ test_that("adaptive borrowing validates inputs and requires both endpoints", {
   expect_error(run(cf.control = list(label.conditional = FALSE)), "label-conditional")
   expect_error(run(cf.regressor = Regressor("NN", list(k = 0))), "k must")
   expect_error(run(cf.regressor = Regressor("NN", list(k = 19))), "training fold")
-  expect_error(ec_borrow_adaptive(NULL, x[[2]]))
+  expect_error(ec_borrow(adaptive = TRUE, outcome.type = "bin", NULL, x[[2]]))
 })

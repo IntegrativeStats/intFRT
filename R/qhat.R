@@ -73,6 +73,13 @@
   n_rct <- nrow(data.rct$data)
   n_ec <- nrow(data.ec$data)
   
+  # Intercept-only calibration constrains just the total weight. The
+  # entropy-balancing solution gives each EC weight 1/n_ec before scaling.
+  ss <- stats::terms(data.rct$models$ss)
+  if (!length(attr(ss, "term.labels")) && attr(ss, "intercept") == 1L) {
+    return(rep(n_rct / n_ec, n_rct + n_ec))
+  }
+
   df <- as.data.frame(.combine(data.rct, data.ec))
   df$Y <- c(rep(1L, n_rct), rep(0L, n_ec))
   

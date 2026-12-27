@@ -1,6 +1,6 @@
 Package: intFRT
 Title: Fisher Randomization Test and Conformal Selective Borrowing in Hybrid Controlled Trials
-Version: 0.3.0.9002
+Version: 0.3.0.9003
 Authors@R: c(
     person("Ke", "Zhu", , "kezhu0828@gmail.com", role = c("aut"),
            comment = c(ORCID = "0000-0001-8778-0086")),
@@ -77,7 +77,7 @@ Collate:
     'processDataInput.R'
     'fisher_S3.R'
     'ec_borrow.R'
-    'ec_borrow_adaptive.R'
+    'adaptive_csb.R'
     'compute_ada_helpers.R'
     'compute_ada_gamma.R'
     'generateToyData.R'

@@ -9,33 +9,41 @@ external controls (ECs). Conformal selective borrowing (CSB) uses trial
 controls to decide which ECs to include. A Fisher randomization test
 (FRT) repeats that decision for each reassignment of treatment.
 
-Use `ec_borrow_adaptive()` for adaptive CSB with CfAIPW. It estimates a
-mean difference for continuous outcomes and a risk difference for binary
-outcomes. The same call returns the no-borrowing and full-borrowing
-comparisons when you request an FRT. For other estimators, including
-IPW, CW, OM, AIPW and ACW, see `?ec_borrow`.
+Use `ec_borrow()` to estimate a mean difference for continuous outcomes
+or a risk difference for binary outcomes. For adaptive CSB, set
+`adaptive = TRUE` with `method = "CfAIPW"` or `method = "CfACW"`.
+The same function also supports IPW, CW, OM, AIPW and ACW.
+With an intercept-only sampling model (`ss = ~ 1`), CW, ACW and CfACW
+assign equal calibration weights to the borrowed controls.
 
 ## Installation
 
-The examples below require intFRT 0.3.0.9002 or later. To install this
-version from a local checkout, run the following in the package root.
+Install the latest version from GitHub. The examples below require
+intFRT 0.3.0.9003 or later.
 
 ```r
 # install.packages("pak")
-pak::local_install(".", upgrade = FALSE)
-```
+pak::pkg_install("IntegrativeStats/intFRT")
 
-To install a published revision from [GitHub](https://github.com/IntegrativeStats/intFRT),
-use `pak::pkg_install("IntegrativeStats/intFRT@SHA")`, replacing `SHA`
-with the commit containing the version of this README you are following.
+# To reproduce a specific revision, replace SHA with its commit ID.
+# pak::pkg_install("IntegrativeStats/intFRT@SHA")
+
+# From the root of a local checkout, use the following command.
+# pak::local_install(".", upgrade = FALSE)
+```
 
 ## Adaptive borrowing and Fisher randomization tests
 
-For a completely randomized trial, use `ec_borrow_adaptive()` to test
-the sharp null of no treatment effect for any trial participant. For
-each reassignment, the function preserves the trial arm sizes, recalculates
-conformal scores, selects external controls (ECs), refits the models and
-chooses the threshold again. The outcomes and external data stay fixed.
+When the data determine the selection threshold, use `adaptive = TRUE`
+to repeat threshold selection in every randomization. In a completely
+randomized trial, `ec_borrow()` preserves the arm sizes, recalculates
+conformal scores, selects ECs and refits the models for each reassignment.
+The outcomes and external data stay fixed. The default `adaptive = FALSE`
+keeps `gamma.select` fixed for analyses with a prespecified threshold.
+
+With `method = "CfAIPW"`, the FRT reports separate tests for no borrowing
+(NB), full borrowing (FB) with AIPW and adaptive CSB. To use ACW for FB
+and its selective version for CSB, change `method` to `"CfACW"`.
 
 Both examples use `seed` for the conformal folds and `fisher.seed` for
 the treatment assignments. The ten draws keep the examples quick.
@@ -43,7 +51,10 @@ For an analysis, use more draws and check the Monte Carlo standard errors.
 
 The toy trial has 100 participants and 50 external controls. Each data
 frame contains an outcome `Y`, a treatment indicator `A` and two baseline
-covariates, `X1` and `X2`.
+covariates, `X1` and `X2`. Pass both data frames to `dataInput()` with
+the trial first. Only the EC treatment column may be omitted, in which
+case `dataInput()` sets it to zero. A missing outcome or model covariate
+column triggers an error.
 
 ```r
 library(intFRT)
@@ -52,9 +63,12 @@ data("intFRTToy", package = "intFRT")
 
 ### Continuous outcome
 
-We estimate the mean treatment effect in the trial population. The default score
-is the absolute residual. For each candidate set, the fit estimates the
-residual variance ratio using the randomized controls and selected ECs.
+We estimate the mean treatment effect in the trial population. Adaptive
+CSB uses CV+ with absolute residuals (`"AR"`) by default. Other continuous
+scores are `"localAR"` and `"CQR"`. For example, set
+`cf.control = list(score = "CQR")` with an `"rq"` or `"grf"` regressor.
+The fit estimates the residual variance ratio using the randomized
+controls and selected ECs.
 
 ```r
 continuous <- dataInput(
@@ -62,14 +76,16 @@ continuous <- dataInput(
   models = list(outcome = Y ~ A + X1 + X2, ps = A ~ 1,
                 ss = ~ X2, cf = ~ X1 + X2)
 )
-fit_cont <- ec_borrow_adaptive(
+fit_cont <- ec_borrow(
   continuous[[1L]], continuous[[2L]], outcome.type = "cont",
+  method = "CfAIPW", adaptive = TRUE,
   gamma.grid = (0:10) / 10, n.fisher = 10L,
   seed = 1234, fisher.seed = 2026
 )
 fit_cont$gamma.select
 fit_cont$grid
 fit_cont$frt
+fit_cont$fallback$ec.residual.df$count
 
 # Read the selected threshold for each randomization.
 fit_cont$grid$gamma[fit_cont$permutations[, "index"]]
@@ -78,6 +94,14 @@ fit_cont$grid$gamma[fit_cont$permutations[, "index"]]
 The observed fit selects a threshold of 0.8 and borrows 6 of the 50 ECs.
 The final line shows the thresholds selected under reassignment. For
 example, the first three draws select 0.7, 0.8 and 0.5.
+
+If the selected ECs leave no residual degrees of freedom to estimate
+their variance, that candidate uses NB. In `fit_cont$fallback$ec.residual.df`,
+`observed` flags affected thresholds for the observed assignment and
+`permutations` records the flags by randomization and threshold. `count`
+gives the number of randomizations with at least one affected candidate.
+If the separate FB estimate cannot be computed using all ECs, the
+function stops with an error.
 
 ```r
 set.seed(731)
@@ -89,8 +113,9 @@ plot(fit_cont, data.rct = continuous[[1L]], data.ec = continuous[[2L]])
 ### Binary outcome
 
 For illustration, define the event as `Y > 1` in both data sources.
-The test statistic is the risk difference. By default, the function
-calibrates nearest-neighbor scores separately within each outcome label.
+The test statistic is the risk difference. Adaptive CSB uses CV+ with
+nearest-neighbor scores (`"NN"`) calibrated separately within each outcome
+label (`label.conditional = TRUE`).
 
 ```r
 # Use the same illustrative endpoint in both data sources.
@@ -101,8 +126,9 @@ binary <- dataInput(
   models = list(outcome = binaryY ~ A + X1 + X2, ps = A ~ 1,
                 ss = ~ X2, cf = ~ X1 + X2)
 )
-fit_bin <- ec_borrow_adaptive(
+fit_bin <- ec_borrow(
   binary[[1L]], binary[[2L]], outcome.type = "bin",
+  method = "CfAIPW", adaptive = TRUE,
   gamma.grid = (0:10) / 10, n.fisher = 10L,
   seed = 1234, fisher.seed = 2026
 )
@@ -132,7 +158,8 @@ plot(fit_bin, data.rct = binary[[1L]], data.ec = binary[[2L]])
   is in `ate` for continuous outcomes and `rd` for binary outcomes.
   When calibration succeeds, the smallest threshold minimizing
   `corrected` is selected.
-- `id.sel` gives the row indices of the selected ECs in the input data.
+- `id.sel` indexes the selected EC rows after `dataInput()` removes
+  incomplete observations.
   A conformal p-value must be strictly greater than the threshold.
   If fewer than five ECs qualify, that candidate uses no borrowing.
 - `frt` reports two-sided tests for no borrowing (NB), full borrowing
@@ -141,5 +168,5 @@ plot(fit_bin, data.rct = binary[[1L]], data.ec = binary[[2L]])
 - `permutations` records the three effect estimates and the index of the
   selected threshold for each draw.
 
-See `?ec_borrow_adaptive` for scoring options and the paired variance
+See `?ec_borrow` for scoring options and the paired variance
 correction, and [NEWS](NEWS.md) for changes to selection at ties.

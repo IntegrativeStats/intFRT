@@ -253,14 +253,19 @@
   
   stopifnot(inherits(dataInput, "dataInput"))
   
-  # use original dataInput object to identify all required covariates
-  need <- all.vars(dataInput$mega.model)
-  
-  # identify if any are missing. if yes, add as 0s
-  missing_vars <- setdiff(need, colnames(data))
+  # Only the treatment indicator can be inferred for external controls.
+  tvar <- attr(dataInput$A, "name")
+  if (is.null(tvar))
+    stop("a name has been dropped; contact developer", call. = FALSE)
+  required <- setdiff(all.vars(dataInput$mega.model), tvar)
+  missing_vars <- setdiff(required, names(data))
   if (length(missing_vars) > 0L) {
-    message("adding ", paste(missing_vars, collapse = ", "), "to data as 0s")
-    data[setdiff(need, colnames(data))] <- 0.0
+    stop("External data are missing required columns: ",
+         paste(missing_vars, collapse = ", "), call. = FALSE)
+  }
+  if (!tvar %in% names(data)) {
+    message("Setting missing external treatment column '", tvar, "' to zero.")
+    data[[tvar]] <- numeric(nrow(data))
   }
   
   mf <- stats::model.frame(dataInput$mega.model, 
@@ -276,9 +281,6 @@
 #    stop("the LHS of the pc model must be a Surv object", call. = FALSE)
   attr(Ynew, "name") <- attr(dataInput$Y, "name")
   
-  tvar <- attr(dataInput$A, "name")
-  if (is.null(tvar))
-    stop("a name has been dropped; contact developer", call. = FALSE)
   Anew <- data[[tvar]] |> unname()
   
   # treatment; coerce to {0,1}
@@ -323,9 +325,11 @@
 #'   types and formula-based regression structures,
 #'   including interactions and offsets.
 #'
-#' @param ... One or more `data.frame` objects, each representing a dataset
-#'   (e.g., trial and external control). Each must contain the outcome,
-#'   treatment, and all covariates referenced in the model formulas.
+#' @param ... One or more `data.frame` objects, with trial data first.
+#'   Every dataset must contain the outcome and all covariates referenced
+#'   in the model formulas. The trial must also contain the treatment
+#'   column named on the left-hand side of `ps`. If an external control
+#'   dataset omits this column, `dataInput()` sets it to zero for all rows.
 #' @param models A named list of formula objects. Must contain at minimum:
 #'   \describe{
 #'     \item{`outcome`}{A formula of the form `Y ~ m + A:c`, where the
@@ -341,9 +345,9 @@
 #' @return A list (or list of lists, if multiple datasets are provided) with class
 #'   `"dataInput"`. Each element contains:
 #'   \describe{
-#'     \item{`data`}{The provided data cleaned of NAs and streamlined to only
-#'       the covariates required of models.}
-#'     \item{`Y`}{The response variable, a Surv object.}
+#'     \item{`data`}{The input data after omitting rows with missing
+#'       values in the model variables.}
+#'     \item{`Y`}{The response vector from the outcome model.}
 #'     \item{`A`}{A binary treatment vector, coerced to 0/1.}
 #'     \item{`roles`}{A list of term labels for specific components of the rmst. 
 #'       Also indicates of complement of treatment used.}

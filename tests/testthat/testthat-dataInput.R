@@ -148,7 +148,7 @@ test_that(".singleData() returns expected results/error", {
                expected)
 })
 
-test_that(".nextData() returns expected results/error", {
+test_that(".nextData() requires covariates interacting with the treatment complement", {
   n <- 100L
   withr::with_seed(
     3287642,
@@ -209,11 +209,13 @@ test_that(".nextData() returns expected results/error", {
   attr(expected$A, "name") <- "Tx"
   class(expected) <- "dataInput"
 
+  expect_error(.nextData(df, di1), "missing required columns: X5")
+  df$X5 <- 0.0
   expect_equal(.nextData(df, di1),
                expected)
 })
 
-test_that(".nextData() returns expected results/error", {
+test_that(".nextData() requires covariates interacting with treatment", {
   n <- 100L
   withr::with_seed(
     3287642,
@@ -274,6 +276,8 @@ test_that(".nextData() returns expected results/error", {
   attr(expected$A, "name") <- "Tx"
   class(expected) <- "dataInput"
   
+  expect_error(.nextData(df, di1), "missing required columns: X5")
+  df$X5 <- 0.0
   expect_equal(.nextData(df, di1),
                expected)
 })

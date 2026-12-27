@@ -273,12 +273,16 @@ estFun.ConformalBorrowAIPW <-
     keep <- .csb_indices(p_cf, gamma.sel)
   }
 
-  if (!run_conformal || !length(keep)) {
-    res <- estFun.NoBorrowAIPW(data.rct = data.rct, ...)
-  } else {
-    res <- estFun.BorrowACW(data.rct = data.rct, 
-                            data.ec = .subset(data.ec, keep), ...)
+  if (!run_conformal || !length(keep))
+    return(estFun.NoBorrowAIPW(data.rct = data.rct, ...))
+
+  tryCatch({
+    res <- estFun.BorrowACW(data.rct = data.rct, data.ec = .subset(data.ec, keep), ...)
     res$id.sel <- keep
-  }
-  res
+    res
+  }, intFRT_ec_no_df = function(e) {
+    res <- estFun.NoBorrowAIPW(data.rct = data.rct, ...)
+    res$fallback.reason <- "no_ec_residual_df"
+    res
+  })
 }

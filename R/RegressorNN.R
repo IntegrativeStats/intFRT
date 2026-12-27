@@ -10,14 +10,12 @@ RegressorNN <- function(args) {
 #' @keywords internal
 fit.Regressor.NN <- function(regressor, formula, data, ...) {
   
-  mf <- model.frame(formula, data)
-
-  regressor$args$data <- model.matrix(formula, data = mf)
-  regressor$fit_formula <- formula
+  mf <- model.frame(formula, data, na.action = stats::na.fail)
+  tt <- attr(mf, "terms")
+  regressor$args$data <- model.matrix(tt, data = mf)
+  regressor$fit_formula <- stats::delete.response(tt)
+  regressor$xlevels <- stats::.getXlevels(tt, mf)
   regressor$fit <- TRUE
-  
-  # predictions occur along side fit, have to hold off on fit until we
-  # need predictions
   
   invisible(regressor)
 }
@@ -29,8 +27,24 @@ predict.Regressor.NN <- function(object, newdata, type = "response", ...) {
   
   if (is.null(object$fit)) stop("regressor has not yet been fit")
   
-  # add prediction data
-  object$args$query <- model.matrix(object$fit_formula, newdata)
+  # RANN compares columns by position. Use the training fold's coding even
+  # when the external data have a different reference level or contrasts.
+  mf <- model.frame(object$fit_formula, newdata, na.action = stats::na.fail)
+  for (nm in names(object$xlevels)) {
+    x <- mf[[nm]]
+    lev <- object$xlevels[[nm]]
+    if (!is.factor(x) && !is.character(x))
+      stop("NN predictor ", nm, " must be a factor or character.", call. = FALSE)
+    unknown <- setdiff(as.character(x), lev)
+    if (length(unknown))
+      stop("Unknown level in NN predictor ", nm, ": ",
+           paste(unknown, collapse = ", "), call. = FALSE)
+    mf[[nm]] <- factor(x, levels = lev)
+  }
+  object$args$query <- model.matrix(object$fit_formula, mf,
+    contrasts.arg = attr(object$args$data, "contrasts"))
+  if (!identical(colnames(object$args$query), colnames(object$args$data)))
+    stop("NN prediction columns differ from the training columns.", call. = FALSE)
 
   tryCatch(
     withCallingHandlers(

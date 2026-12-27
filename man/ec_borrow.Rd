@@ -26,7 +26,10 @@ ec_borrow(
   small.n.adj = TRUE,
   n.cores = 1L,
   seed = NULL,
-  ...
+  ...,
+  adaptive = FALSE,
+  gamma.grid = (0:10)/10,
+  fisher.seed = NULL
 )
 
 \method{plot}{ecBorrow}(
@@ -52,8 +55,8 @@ further details.}
 \item{outcome.type}{A character object. The type of outcome. Must be one of
 "cont", "bin" indicating continuous or binary, respectively.}
 
-\item{method}{A character object. The method for estimation. Must be one of:
-"NbUnadj", "NbCovAdj", "Naive", OM", "IPW", "sIPW",
+\item{method}{A character object. The estimator. Choose one of
+"NbUnadj", "NbCovAdj", "Naive", "OM", "IPW", "sIPW",
 "CW", "AIPW", "ACW", "CfAIPW", or "CfACW". See Details.}
 
 \item{outcome.regressor}{A Regressor object. Defines the regression method
@@ -67,7 +70,8 @@ Must be one of type = 'grf' (uses grf::quantile_forest) or
 type = 'rq' (uses quantreg::rq).}
 
 \item{ss.regressor}{A Regressor object. Defines the regression method
-for sample score regression steps. Defaults to value of ps.regressor.}
+for sampling score regression. Defaults to ps.regressor. For CW, ACW
+and CfACW, a model with \code{ss = ~ 1} gives equal calibration weights.}
 
 \item{n.fisher}{Integer specifying the number of randomizations for the
 Fisher randomization test (FRT). Default is 0, meaning FRT is skipped
@@ -76,12 +80,13 @@ FRT, set \code{n.fisher > 5000}.}
 
 \item{n.boot}{Integer specifying the number of bootstrap samples for
 computing standard errors (SE), only applicable for method = 'NbUnadj',
-'BorrowOM', 'BorrowIPW', 'BorrowStableIPW', and 'BorrowCW'
-Default is 0, meaning no bootstrap sampling is performed. To obtain
+'OM', 'IPW', 'sIPW' and 'CW'. The default is 0. Without a bootstrap,
+OM, IPW, sIPW and CW report NA for SEs, Wald intervals and Wald tests.
+To obtain
 reliable SE, set \code{n.boot > 5000}.}
 
 \item{gamma.select}{Numeric value controlling the conformal selective borrowing
-threshold (default 0.6). Both CfAIPW and CfACW retain only external
+threshold when \code{adaptive = FALSE} (default 0.6). Both CfAIPW and CfACW retain only external
 controls with conformal p-values strictly greater than the threshold.
 Ties are excluded. The method uses no borrowing if fewer than five
 controls qualify, as always occurs at threshold 1. See \code{\link[=compute_ada_gamma]{compute_ada_gamma()}}.}
@@ -141,9 +146,20 @@ units used to compute the sandwich variance estimator. Default is \code{TRUE}.}
 \item{n.cores}{Integer specifying the number of cores to use for parallel
 computing. Default is 1 indicating no parallelization.}
 
-\item{seed}{Optional integer.}
+\item{seed}{Optional integer. For adaptive CSB the same scoring seed is used
+for each assignment. A seed is drawn if omitted.}
 
 \item{...}{Ignored.}
+
+\item{adaptive}{Logical. By default (\code{FALSE}), CSB uses a fixed threshold.
+Set to \code{TRUE} for adaptive CSB with \code{"CfAIPW"} (default when adaptive)
+or \code{"CfACW"}. Use one core and \code{n.boot = 0} for this option.}
+
+\item{gamma.grid}{Adaptive selection thresholds from 0 to 1. Include both
+endpoints. The grid is sorted and duplicates removed. Omit \code{gamma.select}.}
+
+\item{fisher.seed}{Optional nonnegative treatment randomization seed for
+adaptive CSB. When omitted, it is derived from \code{seed}.}
 
 \item{x}{An object of class ecBorrow as returned by 'ec_borrow()'.}
 
@@ -168,13 +184,29 @@ A list containing the following elements:
 \item \code{n.sel}: The number of borrowed external controls.
 \item \code{ess.sel}: The effective sample size of borrowed external controls.
 }
-\item \verb{<method>+FRT}: A list containing the results of the FRT:
+\item \verb{<method>+FRT}: FRT results when \code{adaptive = FALSE}:
 \itemize{
 \item \code{est}: ATE estimates.
 \item \code{p.value}: P-value based on FRT.
 }
 \item \code{gamma.select}: Conformal selection threshold.
-\item \code{id.sel}: The row numbers of selected external controls.
+\item \code{id.sel}: External row indices in the processed \code{data.ec} object.
+\item \code{grid} (adaptive): Thresholds, mean or risk differences (\code{ate} or
+\code{rd}), standard errors, intervals, counts, paired variances (\code{vdiff}),
+squared differences (\code{gap2}) and criteria with (\code{corrected}) and
+without (\code{raw}) truncation.
+\item \code{id.grid}, \code{p.ec} (adaptive): External indices by threshold and
+conformal p-values (NA if calibration was skipped).
+\item \code{frt}, \code{permutations} (adaptive): NB, FB and CSB estimates, exceedance
+counts, plus-one p-values and Monte Carlo standard errors, and the
+corresponding draws with the one-based grid index. Both are NULL if
+testing was skipped. \code{fisher.seed} records the randomization seed.
+\item \code{fallback}: Adaptive sparse-label skips for the observed assignment
+(\code{observed}), each reassignment (\code{permutations}) and the total number
+of affected reassignments (\code{count}). For continuous CSB,
+\code{fallback$ec.residual.df} records this information for insufficient EC
+residual degrees of freedom, by threshold when adaptive. A reassignment
+with multiple affected candidates is counted once.
 \item \code{times}: A vector of computation times for each step (estimator; bootstrap; FRT).
 \item \code{seed}: Random seed for the analysis.
 where \if{html}{\out{<method>}} is the name of the estimator requested through input \code{method}.
@@ -187,8 +219,34 @@ This function implements Fisher randomization tests (FRT) and Conformal
 Selective Borrowing (CSB) in hybrid controlled trials. This function also
 includes a series of external control borrowing estimators and their
 inference results based on asymptotic normality for comparison (see the
-\code{method} argument). For adaptive CfAIPW with threshold selection
-repeated within each randomization, use \code{\link[=ec_borrow_adaptive]{ec_borrow_adaptive()}}.
+\code{method} argument). Set \code{adaptive = TRUE} to select the threshold for
+CfAIPW or CfACW and repeat selection in every randomization.
+}
+\details{
+For adaptive CSB, create both groups together with \code{\link[=dataInput]{dataInput()}}. Specify
+outcome, ps, ss and cf models. Continuous outcomes use CV+ with absolute
+residuals by default. Other choices are \code{"localAR"} and \code{"CQR"} (with an
+rq or grf regressor). Binary outcomes coded 0/1 use label-conditional CV+
+with nearest neighbors (default k = 1). Both default to ten folds.
+
+The criterion adds the squared standard error to the positive part of
+the squared difference from adjusted no borrowing (NB) minus the variance
+of that difference. Paired contributions use shared trial rows and zero
+NB contributions on external rows. The smallest minimizer wins. Wald
+intervals treat the selected set and threshold as fixed.
+
+With fewer than \code{n.min} randomized controls of either binary label,
+adaptive CSB skips calibration and uses NB (threshold 1). A continuous
+candidate with no external residual degrees of freedom in an lm or glm
+also uses NB. The independent full borrowing (FB) analysis always uses
+all external controls and stops if the variance ratio cannot be estimated.
+
+Adaptive tests permute trial treatment labels under complete randomization
+with fixed arm sizes. Each assignment repeats calibration, selection, model
+fitting and tuning. Tests compare absolute mean differences or risk
+differences for NB, FB (AIPW or ACW, respectively) and adaptive CSB.
+Numerical ties count toward the tail probability. Screening always uses
+the strict comparison of the conformal p-value to the threshold.
 }
 \section{Functions}{
 \itemize{
@@ -217,7 +275,8 @@ result_nb <- ec_borrow(data.rct = data_obj[[1L]], data.ec = data_obj[[2L]],
 print(result_nb)
 
 # For adaptive CSB, repeat threshold selection in every randomization.
-result_csb <- ec_borrow_adaptive(data_obj[[1L]], data_obj[[2L]],
+result_csb <- ec_borrow(data_obj[[1L]], data_obj[[2L]],
+  method = "CfAIPW", adaptive = TRUE,
   outcome.type = "cont", n.fisher = 10L, seed = 1234, fisher.seed = 2026)
 result_csb$frt
 

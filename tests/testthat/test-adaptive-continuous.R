@@ -12,7 +12,7 @@ test_that("continuous CfAIPW uses paired variance and positive-part correction",
   grid <- c(0, 1 / 25, .5, 1)
   p <- rep(c(1, 1 / 25), 8L)
   ids <- lapply(grid, function(g) which(p > g))
-  fit <- ec_borrow_adaptive(d[[1]], d[[2]], outcome.type = "cont",
+  fit <- ec_borrow(adaptive = TRUE, d[[1]], d[[2]], outcome.type = "cont",
     method = "CfAIPW", max.r = Inf, gamma.grid = grid, seed = 37,
     cf.control = list(score = "AR", cv.folds = 4L), small.n.adj = TRUE)
   tab <- fit$grid
@@ -76,7 +76,7 @@ test_that("continuous CSB recalibrates and retunes for every randomization", {
     dataInput(trial, intFRTToy.ec, models = models)
   }
   adaptive <- function(x, draws) {
-    ec_borrow_adaptive(x[[1]], x[[2]], outcome.type = "cont", method = "CfAIPW",
+    ec_borrow(adaptive = TRUE, x[[1]], x[[2]], outcome.type = "cont", method = "CfAIPW",
                        gamma.grid = grid, n.fisher = draws, seed = score.seed,
                        fisher.seed = fisher.seed)
   }
@@ -136,7 +136,7 @@ test_that("continuous scores and residual variance caps respect the analysis opt
   utils::data("intFRTToy", package = "intFRT", envir = environment())
   d <- dataInput(intFRTToy.rct, intFRTToy.ec, models = list(
     outcome = Y ~ A + X1 + X2, ps = A ~ 1, ss = ~ X2, cf = ~ X1 + X2))
-  run <- function(...) ec_borrow_adaptive(d[[1L]], d[[2L]], outcome.type = "cont",
+  run <- function(...) ec_borrow(adaptive = TRUE, d[[1L]], d[[2L]], outcome.type = "cont",
     gamma.grid = c(0, .5, 1), seed = 1234, fisher.seed = 2026, ...)
   expect_error(run(max.r = 0), "max.r")
   expect_error(run(max.r = NA_real_), "max.r")

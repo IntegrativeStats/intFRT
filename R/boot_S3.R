@@ -19,6 +19,10 @@
 #'   \item{ess.sel}{The effective sample size of the borrowed subset.}
 #' @importFrom stats pnorm qnorm
 .boot.default <- function(data.rct, est.result, sig.level, ...) {
+  # OM and weighting-only estimators supply point estimates without
+  # standard errors when the optional bootstrap is skipped.
+  if (is.null(est.result$sd.hat))
+    est.result$sd.hat <- rep(NA_real_, length(est.result$tau.hat))
   sig <- stats::qnorm(1.0 - sig.level / 2.0)
 
   if (length(est.result$tau.hat) == 3L) {
