@@ -8,19 +8,16 @@ Regressor(type = c("glm", "lm", "rq", "grf", "NN", "parsnip"), args = list())
 }
 \arguments{
 \item{type}{A character string indicating which regression engine to use.
-Must be one of \code{"glm"}, \code{"lm"}, \code{"grf"}, \code{"rg"}, \code{"NN"}or \code{"parsnip"}.
-This determines the method used to fit the model and compute predictions.}
+Must be one of \code{"glm"} (stats::glm), \code{"lm"} (stats::lm),
+\code{"grf"} (grf::quantile_forest), \code{"rq"} (quantreg::rq),
+\code{"NN"} (RANN::nn2) or \code{"parsnip"}.
+This determines the method used to fit the model.}
 
-\item{args}{A named list used to configure the selected regression engine:
-\describe{
-\item{For \code{"glm"} or \code{"lm"}:}{Passed to \code{stats::glm()} or \code{stats::lm()} respectively.
-Use this to specify \code{family}, weights, or other fitting arguments.}
-\item{For \code{"grf"}:}{Passed to \code{grf::quantile_forest()}.}
-\item{For \code{"rq"}:}{Passed to \code{quantreg::rq()}.}
-\item{For \code{"NN"}:}{Passed to \code{RANN::nn2()}.}
-\item{For \code{"parsnip"}:}{Must contain a single element \code{model_spec}
-(See example.)}
-}}
+\item{args}{A named list used to configure the selected regression engine.
+Include only arguments for which the default setting must be changed,
+i.e., argument \code{family} of glm or argument \code{k} (# of nearest neighbors) in
+RANN::nn2(). For parsnip models, args should be the model specification
+(see example).}
 }
 \value{
 An object of class \code{"Regressor"} that implements:
@@ -44,7 +41,7 @@ glm_reg <- Regressor("glm", args = list(family = binomial()))
 if (requireNamespace("parsnip", quietly = TRUE)) {
   library(parsnip)
   spec <- logistic_reg() \%>\% set_engine("glm")
-  parsnip_reg <- Regressor("parsnip", args = list(model_spec = spec))
+  parsnip_reg <- Regressor("parsnip", args = spec)
 }
 
 }

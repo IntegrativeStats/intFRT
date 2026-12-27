@@ -46,6 +46,8 @@ empirical MSE.
 \description{
 This function adaptively determines the threshold (gamma) to minimize the
 Mean Squared Error (MSE) when performing Conformal Selective Borrowing.
+Each fit uses the strict selection rule in \code{\link[=ec_borrow]{ec_borrow()}}. Threshold 1
+supplies the no-borrowing reference, even for conformal p-values of 1.
 }
 \examples{
 data(intFRTToy)

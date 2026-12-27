@@ -70,7 +70,7 @@
 #' @keywords internal
 .aipwACW <- function(data.rct, data.ec, small.n.adj, stable, 
                      ps.regressor, 
-                     outcome.regressor, ...) {
+                     outcome.regressor, ..., keep.difference = FALSE) {
   
   stopifnot(
     "`data.rct` must be a dataInput object" = !missing(data.rct) && is.dataInput(data.rct),
@@ -134,9 +134,11 @@
 
   dof <- ifelse(small.n.adj, max(n_all - {fit_m0$dof + fit_m1$dof}, 1), n_all)
   
-  list("tau.hat" = tau_hat,
-       "sd.hat" = se_hat / dof,
-       "ess.sel" = max(0.0, attr(d0, "ESS") - n_rct_a0))
+  result <- list("tau.hat" = tau_hat,
+                 "sd.hat" = se_hat / dof,
+                 "ess.sel" = max(0.0, attr(d0, "ESS") - n_rct_a0))
+  if (keep.difference) result$h <- .difference_contribution(d1, d0, tau_hat, n_rct, dof)
+  result
 }
 
 
@@ -150,7 +152,7 @@
 #' @include dataInput.R stopTests.R txEffect.R
 #' @keywords internal
 .aipw <- function(data.rct, data.ec = NULL, stable = FALSE, small.n.adj, 
-                  ps.regressor, outcome.regressor, ...) {
+                  ps.regressor, outcome.regressor, ..., keep.difference = FALSE) {
 
   stopifnot(
     "`data.rct` must be a dataInput object" = !missing(data.rct) && is.dataInput(data.rct),
@@ -213,6 +215,8 @@
   
   dof <- ifelse(small.n.adj, max(n_rct - {fit_m0$dof + fit_m1$dof}, 1), n_rct)
   
-  list("tau.hat" = tau_hat,
-       "sd.hat" = se_hat / dof)
+  result <- list("tau.hat" = tau_hat,
+                 "sd.hat" = se_hat / dof)
+  if (keep.difference) result$h <- .difference_contribution(d1, d0, tau_hat, n_rct, dof)
+  result
 }

@@ -2,46 +2,42 @@
 % Please edit documentation in R/dataInput.R
 \name{dataInput}
 \alias{dataInput}
-\title{Prepare Data for Flexible Outcome and Propensity Modeling}
+\title{Prepare Data for Flexible Modeling}
 \usage{
 dataInput(..., models = list())
 }
 \arguments{
-\item{...}{One or more \code{data.frame} objects, each representing a dataset
-(e.g., trial and external control). Each must contain the outcome,
-treatment, and all covariates referenced in the model formulas.}
+\item{...}{One or more \code{data.frame} objects, with trial data first.
+Every dataset must contain the outcome and all covariates referenced
+in the model formulas. The trial must also contain the treatment
+column named on the left-hand side of \code{ps}. If an external control
+dataset omits this column, \code{dataInput()} sets it to zero for all rows.}
 
 \item{models}{A named list of formula objects. Must contain at minimum:
 \describe{
-\item{\code{outcome}}{A formula of the form \code{Y ~ ...}, where \code{Y} is the outcome
-of interest and the
-RHS includes the main effects and interaction terms (if applicable).}
+\item{\code{outcome}}{A formula of the form \code{Y ~ m + A:c}, where the
+LHS is a continuous or binary vector and the
+RHS defines the outcome model.}
 \item{\code{ps}}{A formula of the form \code{A ~ ...}, where \code{A} is the binary
 treatment assignment and the RHS defines the propensity score model.
 Constant models (e.g., via \code{offset()}) are supported.}
 }
-Additional named formulas (e.g., \code{cf}, \code{ss}) may be provided
-to support estimators that require specialized models. These will be processed
-similarly, and their covariate names stored in corresponding elements such as
-\code{cfName} or \code{ssName}.}
+Additional named formulas (e.g., \code{rmst}) may be provided
+to support estimators that require specialized models.}
 }
 \value{
 A list (or list of lists, if multiple datasets are provided) with class
 \code{"dataInput"}. Each element contains:
 \describe{
-\item{\code{X}}{A design matrix containing all covariates used across all
-model components, excluding the intercept. Variables used in \code{offset()}
-terms are included if necessary for prediction.}
-\item{\code{Y}}{The response variable, a numeric vector.}
+\item{\code{data}}{The input data after omitting rows with missing
+values in the model variables.}
+\item{\code{Y}}{The response vector from the outcome model.}
 \item{\code{A}}{A binary treatment vector, coerced to 0/1.}
-\item{\code{mainName}}{Character vector of column names in \code{X} used in the
-main effects of the outcome model.}
-\item{\code{contName}}{Character vector of column names in \code{X} used in
-interaction terms with treatment (Z covariates).}
-\item{\code{psName}}{Character vector of column names in \code{X} used in the
-propensity score model.}
+\item{\code{roles}}{A list of term labels for specific components of the rmst.
+Also indicates of complement of treatment used.}
 \item{\code{models}}{The original model list.}
-\item{\code{all.model}}{The full formula used to construct the design matrix \code{X}.}
+\item{\code{mega.model}}{A formula containing all model variables.}
+\item{\code{n}}{The number of rows in data.}
 }
 }
 \description{
@@ -52,26 +48,19 @@ types and formula-based regression structures,
 including interactions and offsets.
 }
 \details{
-This function builds a design matrix that merges all model-specific covariates
-into a unified \code{X}, ensuring consistency for downstream fitting and prediction.
-
-The response variable (\code{Y}) may be a numeric vector (for continuous or binary outcomes).
-
 Treatment variables (\code{A}) are coerced to integer 0/1 values if not already in that form.
 Non-binary treatments or continuous values will trigger an error.
 
 The \code{models} list must include at least \code{outcome} and \code{ps}, which define the
-outcome regression and the propensity score model, respectively. Additional
-formulas may be included (e.g., \code{ss}, \code{cf}) to support more
-complex estimators; these will be parsed, validated, and stored automatically
-with their associated variable names extracted from the design matrix.
+outcome and the propensity score model, respectively.
+Additional formulas may be included (e.g., \code{ss}, \code{cf}) to support more
+complex estimators.
 }
 \examples{
 data("intFRTToy")
 
 data_object <- dataInput(intFRTToy.rct,
-                         intFRTToy.ec,
-                         models = list(outcome = Y ~ X1 + X2 * A,
-                                       ps = A ~ X1 * X2))
+                         models = list(ps = A ~ 1,
+                                       outcome = Y ~ X1 + X2 * A))
 
 }

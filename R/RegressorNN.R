@@ -10,14 +10,10 @@ RegressorNN <- function(args) {
 #' @keywords internal
 fit.Regressor.NN <- function(regressor, formula, data, ...) {
   
-  mf <- model.frame(formula, data)
-
-  regressor$args$data <- model.matrix(formula, data = mf)
-  regressor$fit_formula <- formula
+  design <- .training_design(formula, data)
+  regressor$args$data <- design$X
+  regressor$encoding <- design$encoding
   regressor$fit <- TRUE
-  
-  # predictions occur along side fit, have to hold off on fit until we
-  # need predictions
   
   invisible(regressor)
 }
@@ -29,8 +25,7 @@ predict.Regressor.NN <- function(object, newdata, type = "response", ...) {
   
   if (is.null(object$fit)) stop("regressor has not yet been fit")
   
-  # add prediction data
-  object$args$query <- model.matrix(object$fit_formula, newdata)
+  object$args$query <- .prediction_matrix(object$encoding, newdata, "NN")
 
   tryCatch(
     withCallingHandlers(

@@ -26,7 +26,10 @@ ec_borrow(
   small.n.adj = TRUE,
   n.cores = 1L,
   seed = NULL,
-  ...
+  ...,
+  adaptive = FALSE,
+  gamma.grid = (0:10)/10,
+  fisher.seed = NULL
 )
 
 \method{plot}{ecBorrow}(
@@ -52,8 +55,8 @@ further details.}
 \item{outcome.type}{A character object. The type of outcome. Must be one of
 "cont", "bin" indicating continuous or binary, respectively.}
 
-\item{method}{A character object. The method for estimation. Must be one of:
-"NbUnadj", "NbCovAdj", "Naive", OM", "IPW", "sIPW",
+\item{method}{A character object. The estimator. Choose one of
+"NbUnadj", "NbCovAdj", "Naive", "OM", "IPW", "sIPW",
 "CW", "AIPW", "ACW", "CfAIPW", or "CfACW". See Details.}
 
 \item{outcome.regressor}{A Regressor object. Defines the regression method
@@ -62,12 +65,14 @@ for main effects regression steps.}
 \item{ps.regressor}{A Regressor object. Defines the regression method
 for propensity score regression steps.}
 
-\item{cf.regressor}{The conformal score Regressor object.
-Must be one of type = 'grf' (uses grf::quantile_forest) or
-type = 'rq' (uses quantreg::rq).}
+\item{cf.regressor}{Scoring model for CSB. If \code{NULL}, use a quantile
+forest for CQR, one nearest neighbor for NN or NNR, and a GLM for
+residual scores. For the continuous diagnostic plot, supply a
+\code{"grf"} or \code{"rq"} regressor to change the displayed quantile curves.}
 
 \item{ss.regressor}{A Regressor object. Defines the regression method
-for sample score regression steps. Defaults to value of ps.regressor.}
+for sampling score regression. Defaults to ps.regressor. For CW, ACW
+and CfACW, a model with \code{ss = ~ 1} gives equal calibration weights.}
 
 \item{n.fisher}{Integer specifying the number of randomizations for the
 Fisher randomization test (FRT). Default is 0, meaning FRT is skipped
@@ -76,52 +81,59 @@ FRT, set \code{n.fisher > 5000}.}
 
 \item{n.boot}{Integer specifying the number of bootstrap samples for
 computing standard errors (SE), only applicable for method = 'NbUnadj',
-'BorrowOM', 'BorrowIPW', 'BorrowStableIPW', and 'BorrowCW'
-Default is 0, meaning no bootstrap sampling is performed. To obtain
+'OM', 'IPW', 'sIPW' and 'CW'. The default is 0. Without a bootstrap,
+OM, IPW, sIPW and CW report NA for SEs, Wald intervals and Wald tests.
+To obtain
 reliable SE, set \code{n.boot > 5000}.}
 
 \item{gamma.select}{Numeric value controlling the conformal selective borrowing
-threshold. Default is \code{0.6}. It can also be adaptively determined using
-\code{\link[=compute_ada_gamma]{compute_ada_gamma()}}.}
+threshold when \code{adaptive = FALSE} (default 0.6). Both CfAIPW and CfACW retain only external
+controls with conformal p-values strictly greater than the threshold.
+Ties are excluded. The method uses no borrowing if fewer than five
+controls qualify, as always occurs at threshold 1.}
 
-\item{cf.control}{A named list of control settings for the conformal
-inference procedure. The following elements are supported:
+\item{cf.control}{Named list for CSB scoring and calibration. The defaults
+depend on \code{outcome.type} and apply to both threshold options.
 \describe{
-\item{type}{Character string indicating the conformal inference strategy. Options:
+\item{type}{Calibration method. With \code{adaptive = TRUE} use \code{"cv+"}.
 \describe{
-\item{\code{"cv+"}}{Default. Performs V-fold cross-validation on the
-RCT dataset. Each fold is used for training, while prediction is
-performed on the EC set and non-training RCT data. Controlled by \code{cv.folds}.}
-\item{\code{"split"}}{Splits the RCT into a training and held-out set.
-Prediction is done on held-out RCT and EC. Controlled by \code{split.train}.}
-\item{\code{"full"}}{Fits a separate model for each EC participant using
-the full RCT as training data. The final score is the average across
-all EC predictions.}
-\item{\code{"jackknife+"}}{Leave-one-out version of \verb{cv+}, where each
-RCT participant defines a fold.}
+\item{\code{"cv+"}}{Default. Hold out each fold of trial controls in turn.
+Fit on the other folds, score the held-out controls and ECs with
+the same fit, and pool comparison counts across folds.}
+\item{\code{"split"}}{Split trial controls once. Train on one set and
+compare EC scores with scores in the held-out calibration set.}
+\item{\code{"full"}}{Augment the trial controls with one EC at a time.
+Fit on the augmented sample and rank that EC against the trial
+controls using the same fit. For binary outcomes, NN (default)
+and NNR omit each observation from its own neighbors. Distinct
+subjects with identical predictors remain eligible. Full
+conformal ranks pool both outcome labels.}
+\item{\code{"jackknife+"}}{Hold out one trial control at a time.}
 }
 }
-\item{label.conditional}{A logical. If TRUE, use label-conditional
-nearest neighbor (only for score="NN" or score = "NNR"). This option
-is currently limited to type="cv+" and type="split". Default is FALSE.}
-\item{cv.folds}{Integer. Number of folds to use when \code{type = "cv+"}. Default is 10.}
-\item{split.train}{Numeric. Proportion of RCT data to use for training
-when \code{type = "split"}. Default is 0.75.}
-\item{n.min}{Integer. Minimum number of control participants (\code{A = 0})
-in each outcome category (\code{Y = 0} and \code{Y = 1}). Used for binary outcomes. Default is 3.}
-\item{score}{Character string specifying the score function. Options:
-\describe{
-\item{\code{"AR"}, \code{"localAR"}, \code{"stdAR"}}{Residual-based scores.
-Require a regression \code{cf.Regressor}.}
-\item{\code{"CQR"}}{Conformal quantile regression. Requires \code{cf.Regressor}
-of type \code{"rq"} (with \code{tau}) or \code{"grf"} (with \code{quantiles}).}
-\item{\code{"NN"}, \code{"NNR"}}{Nearest-neighbor scores. Require
-\code{cf.Regressor(type = "NN")} with argument \code{k}. Binary outcomes only.}
-\item{\code{"HPS"}, \code{"APS"}, \code{"RANK"}, \code{"BCE"}, \code{"HL"},
-\code{"SHL"}, \code{"MSE"}, \code{"EL"}}{Regression-based scores.
-Require an appropriate \code{cf.Regressor}. Binary outcomes only.}
-}
-}
+\item{score}{Choose \code{"CQR"} (continuous default), \code{"AR"} for absolute
+residuals or \code{"localAR"} for locally scaled residuals. CQR uses
+\code{Regressor("grf", list(quantiles = 0.05))} by default. The alternative
+\code{Regressor("rq", list(tau = 0.05))} uses linear quantile regression.
+Both settings fit the 0.025 and 0.975 quantiles.
+For binary outcomes the default is \code{"NN"}, the distance to the
+k-th nearest training control with the same outcome (default k = 1).
+With a prespecified threshold, binary outcomes also allow \code{"NNR"}
+(same-label distance divided by the opposite-label distance with a
+small offset), \code{"stdAR"}, \code{"AR"}, \code{"localAR"}, \code{"CQR"}, \code{"HPS"}, \code{"APS"},
+\code{"RANK"}, \code{"BCE"}, \code{"HL"}, \code{"SHL"}, \code{"MSE"} and \code{"EL"}.}
+\item{label.conditional}{Defaults to \code{TRUE} for binary NN and NNR with
+\code{"cv+"} or \code{"split"}. Use only calibration controls with the EC's
+observed outcome in both the count and the denominator. Set \code{FALSE}
+for pooled calibration with a prespecified threshold. Other scores
+and calibration methods use pooled ranks.}
+\item{cv.folds}{Number of CV+ folds (default 10), capped at the
+available number of controls in each calibration group.}
+\item{split.train}{Training fraction in (0, 1), default 0.75.
+Label-conditional splits reserve at least one calibration control
+per label. Each training group must support the chosen \code{k}.}
+\item{n.min}{Minimum trial controls in each binary outcome category
+before calibration (default 3).}
 }}
 
 \item{max.r}{Numeric value limiting the ratio of residual variances between
@@ -139,9 +151,23 @@ units used to compute the sandwich variance estimator. Default is \code{TRUE}.}
 \item{n.cores}{Integer specifying the number of cores to use for parallel
 computing. Default is 1 indicating no parallelization.}
 
-\item{seed}{Optional integer.}
+\item{seed}{Optional integer. With \code{adaptive = TRUE}, each assignment
+uses the same scoring seed. A seed is drawn if omitted.}
 
 \item{...}{Ignored.}
+
+\item{adaptive}{Logical. Controls how CSB obtains its selection threshold.
+With \code{FALSE} (default), use the prespecified \code{gamma.select}. With \code{TRUE},
+select the threshold from \code{gamma.grid} for each assignment using
+\code{"CfAIPW"} (default for this option) or \code{"CfACW"}. Use one core and
+\code{n.boot = 0} for threshold selection. In both cases the conformal
+scores determine which external controls qualify.}
+
+\item{gamma.grid}{Candidate selection thresholds from 0 to 1. Include both
+endpoints. The grid is sorted and duplicates removed. Omit \code{gamma.select}.}
+
+\item{fisher.seed}{Optional nonnegative treatment randomization seed
+when \code{adaptive = TRUE}. When omitted, it is derived from \code{seed}.}
 
 \item{x}{An object of class ecBorrow as returned by 'ec_borrow()'.}
 
@@ -150,10 +176,10 @@ computing. Default is 1 indicating no parallelization.}
 \value{
 A list containing the following elements:
 \itemize{
-\item \code{data.info}: A tibble containing main information about the original data:
+\item \code{data.info}: Named vector of sample sizes.
 \itemize{
-\item \code{n.rct.A1}: The number of units under randomized treatment.
-\item \code{n.rct.A0}: The number of units under randomized control.
+\item \code{n.rct.a1}: The number of units under randomized treatment.
+\item \code{n.rct.a0}: The number of units under randomized control.
 \item \code{n.rct}: The total number of units in the randomized controlled trial.
 \item \code{n.ec}: The number of all external controls.
 }
@@ -161,31 +187,85 @@ A list containing the following elements:
 \itemize{
 \item \code{tau.hat}: ATE estimate.
 \item \code{sd.hat}: Standard error.
-\item \code{ci}: Confidence interval.
-\item \code{p.value}: P-value based on asymptotic normality.
+\item \code{ci}: Wald confidence limits displayed as \code{ci.lower} and \code{ci.upper}.
+\item \code{p.value}: Wald p-values. For the randomization test, see \code{frt}
+or \verb{<method>+FRT} below.
 \item \code{n.sel}: The number of borrowed external controls.
 \item \code{ess.sel}: The effective sample size of borrowed external controls.
 }
-\item \verb{<method>+FRT}: A list containing the results of the FRT:
+\item \verb{<method>+FRT}: FRT results when \code{adaptive = FALSE}:
 \itemize{
 \item \code{est}: ATE estimates.
 \item \code{p.value}: P-value based on FRT.
 }
 \item \code{gamma.select}: Conformal selection threshold.
-\item \code{id.sel}: The row numbers of selected external controls.
-\item \code{times}: A vector of computation times for each step (estimator; bootstrap; FRT).
+\item \code{id.sel}: External row indices in the processed \code{data.ec} object.
+\item \code{grid} (\code{adaptive = TRUE}): Thresholds, mean or risk differences (\code{ate} or
+\code{rd}), standard errors, intervals, counts, paired variances (\code{vdiff}),
+squared differences (\code{gap2}) and criteria with (\code{corrected}) and
+without (\code{raw}) truncation.
+\item \code{id.grid}, \code{p.ec} (\code{adaptive = TRUE}): External indices by threshold and
+conformal p-values (NA if calibration was skipped).
+\item \code{frt}, \code{permutations} (\code{adaptive = TRUE}): NB, FB and CSB estimates, exceedance
+counts, plus-one p-values and Monte Carlo standard errors, and the
+corresponding draws with the one-based grid index. Both are NULL if
+testing was skipped. \code{fisher.seed} records the randomization seed.
+\item \code{fallback}: With \code{adaptive = TRUE}, \code{observed}, \code{permutations} and
+\code{count} record sparse-label skips for the observed assignment and
+reassignments, and the number of affected reassignments.
+For continuous CSB with either threshold option, \code{fallback$ec.residual.df}
+records insufficient EC residual degrees of freedom, by threshold
+when tuning. A reassignment with multiple affected candidates
+counts once.
+\item \code{times}: Computation times for estimation, bootstrap and FRT.
 \item \code{seed}: Random seed for the analysis.
-where \if{html}{\out{<method>}} is the name of the estimator requested through input \code{method}.
-If outcome.type = "bin", results for 3 estimators are returned
-("RD" = relative difference; "RR" = relative risk; and "OR" = odds ratio)
 }
+
+Here \verb{<method>} is the requested estimator. For binary outcomes the
+estimates include the risk difference (RD), risk ratio (RR) and odds
+ratio (OR). With \code{adaptive = TRUE}, threshold selection and the FRT use the RD.
 }
 \description{
 This function implements Fisher randomization tests (FRT) and Conformal
 Selective Borrowing (CSB) in hybrid controlled trials. This function also
 includes a series of external control borrowing estimators and their
 inference results based on asymptotic normality for comparison (see the
-\code{method} argument).
+\code{method} argument). Set \code{adaptive = TRUE} to select the threshold for
+CfAIPW or CfACW and repeat selection in every randomization.
+}
+\details{
+For CSB, create both groups together with \code{\link[=dataInput]{dataInput()}}. Specify
+outcome, ps, ss and cf models. Both threshold options default to
+ten-fold CV+. With \code{adaptive = TRUE}, continuous outcomes allow
+CQR, AR or localAR. Binary outcomes require label-conditional NN.
+
+For each EC, count calibration scores at least as large as its score.
+Add one to the count and to the number of eligible calibration controls
+after pooling folds. With label-conditional NNR, training uses both
+outcome labels to compute distances and calibration uses only the EC's
+label. The selected ECs have p-values strictly above the threshold.
+
+With \code{adaptive = TRUE}, the criterion adds the squared standard error to
+the positive part of the squared difference from adjusted no borrowing
+(NB) minus the variance of that difference. Paired contributions use
+shared trial rows and zero NB contributions on external rows. The
+smallest minimizer wins. Wald intervals treat the selected set and
+threshold as fixed.
+
+When either binary label has fewer than \code{n.min} trial controls, CSB
+skips calibration and uses NB. Threshold tuning reports 1 and records
+the skip in \code{fallback}. A prespecified threshold retains its supplied
+value and has no binary skip counters. A continuous candidate with no
+external residual degrees of freedom in an lm or glm also uses NB.
+The independent full borrowing (FB) comparison uses all ECs and stops
+if the variance ratio cannot be estimated.
+
+With \code{adaptive = TRUE}, the FRT permutes trial labels under complete randomization
+with fixed arm sizes. Each assignment repeats calibration, selection, model
+fitting and tuning. Tests compare absolute mean differences or risk
+differences for NB, FB (AIPW or ACW, respectively) and CSB.
+Numerical ties count toward the tail probability. Screening always uses
+the strict comparison of the conformal p-value to the threshold.
 }
 \section{Functions}{
 \itemize{
@@ -204,8 +284,7 @@ data_obj <- dataInput(intFRTToy.rct, intFRTToy.ec,
                                     cf = ~ X1))
 
 # Perform Fisher Randomization Test with No Borrowing
-# FRT with 10 randomizations for illustration;
-# recommend n_fisher = 5000 for more powerful results
+# Use 10 randomizations for illustration.
 result_nb <- ec_borrow(data.rct = data_obj[[1L]], data.ec = data_obj[[2L]], 
                        outcome.type = "cont",
                        method = "NbCovAdj",
@@ -214,13 +293,10 @@ result_nb <- ec_borrow(data.rct = data_obj[[1L]], data.ec = data_obj[[2L]],
 # View results
 print(result_nb)
 
-# Perform Fisher Randomization Test with Conformal Selective Borrowing
-result_csb <- ec_borrow(data.rct = data_obj[[1L]], data.ec = data_obj[[2L]], 
-                        outcome.type = "cont",
-                        method = "CfAIPW",
-                        gamma.select = 0.6,
-                        n.fisher = 10L)
-# View results
-print(result_csb)
+# Select the CSB threshold again in every randomization.
+result_csb <- ec_borrow(data_obj[[1L]], data_obj[[2L]],
+  method = "CfAIPW", adaptive = TRUE,
+  outcome.type = "cont", n.fisher = 10L, seed = 1234, fisher.seed = 2026)
+result_csb$frt
 
 }

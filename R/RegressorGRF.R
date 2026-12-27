@@ -5,19 +5,45 @@ RegressorGRF <- function(args) {
   structure(list(args = args), class = c("Regressor.GRF", "Regressor"))
 }
 
+# GRF and RANN both compare columns by position. Keep each fold's encoding
+# for prediction, including its transformation parameters and contrasts.
+.training_design <- function(formula, data) {
+  mf <- model.frame(formula, data, na.action = stats::na.fail)
+  tt <- attr(mf, "terms")
+  X <- model.matrix(tt, data = mf)
+  encoding <- list(terms = stats::delete.response(tt),
+                   xlevels = stats::.getXlevels(tt, mf),
+                   contrasts = attr(X, "contrasts"), columns = colnames(X))
+  list(X = X, Y = model.response(mf), encoding = encoding)
+}
+
+.prediction_matrix <- function(encoding, newdata, engine) {
+  mf <- model.frame(encoding$terms, newdata, na.action = stats::na.fail)
+  for (nm in names(encoding$xlevels)) {
+    x <- mf[[nm]]
+    lev <- encoding$xlevels[[nm]]
+    if (!is.factor(x) && !is.character(x))
+      stop(engine, " predictor ", nm, " must be a factor or character.", call. = FALSE)
+    unknown <- setdiff(as.character(x), lev)
+    if (length(unknown))
+      stop("Unknown level in ", engine, " predictor ", nm, ": ",
+           paste(unknown, collapse = ", "), call. = FALSE)
+    mf[[nm]] <- factor(x, levels = lev)
+  }
+  X <- model.matrix(encoding$terms, mf, contrasts.arg = encoding$contrasts)
+  if (!identical(colnames(X), encoding$columns))
+    stop(engine, " prediction columns differ from the training columns.", call. = FALSE)
+  X
+}
+
 #' @importFrom grf quantile_forest
 #' @noRd
 #' @keywords internal
 fit.Regressor.GRF <- function(regressor, formula, data, ...) {
   
-  args <- regressor$args
-  X <- stats::model.matrix(formula, data)
-  Y <- drop(stats::model.response(stats::model.frame(formula, data)))
-
-  args <- utils::modifyList(
-    regressor$args, 
-    list("X" = X,
-         "Y" = Y))
+  design <- .training_design(formula, data)
+  regressor$encoding <- design$encoding
+  args <- utils::modifyList(regressor$args, list(X = design$X, Y = drop(design$Y)))
   attr(args$Y, "name") <- NULL
   
   tryCatch(
@@ -34,7 +60,6 @@ fit.Regressor.GRF <- function(regressor, formula, data, ...) {
            conditionMessage(e), call. = FALSE)
     })
   regressor$fit$call <- NULL
-  regressor$fit_formula <- formula
   
   invisible(regressor)
 }
@@ -46,7 +71,7 @@ predict.Regressor.GRF = function(object, newdata, type = "response", ...) {
   
   if (is.null(object$fit)) stop("regressor has not yet been fit")
   
-  ndata <- stats::model.matrix(object$fit_formula, newdata)
+  ndata <- .prediction_matrix(object$encoding, newdata, "GRF")
   
   tryCatch(
     predict(object$fit, newdata = ndata, ...)$predictions,

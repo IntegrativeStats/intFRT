@@ -199,8 +199,8 @@
 #' Counterfactual Score via Conformal Quantile Regression (CQR)
 #'
 #' Computes conformal prediction interval scores based on lower and upper 
-#'   quantiles estimated using a Regressor object. The score is defined as the 
-#'   absolute distance between the observed value and the predicted interval.
+#'   quantiles estimated using a Regressor object. The score is
+#'   max(lower - Y, Y - upper) and can be negative inside the interval.
 #'
 #' @noRd
 #' @param train A \code{dataInput} object.
@@ -327,15 +327,16 @@
 
 #' Counterfactual Score Based on Nearest Neighbor Distances
 #'
-#' Computes a distance-based counterfactual score using the k-th nearest 
-#'   neighbor distance from the opposite class (binary outcomes only). The NNR 
-#'   variant computes a normalized ratio of distances.
+#' NN uses the k-th nearest neighbor with the same outcome. NNR divides
+#'   that distance by the k-th nearest distance to the other outcome
+#'   plus a small constant. Both scores are for binary outcomes.
 #'
 #' @noRd
 #' @param score Character or S3 score object ("NN" or "NNR").
 #' @param train A \code{dataInput} object with binary outcomes.
 #' @param test A \code{dataInput} object.
 #' @param cf.regressor A Regressor object with \code{k} in \code{args}.
+#' @param exclude.self TRUE only when train and test are the same augmented sample.
 #' @param ... Ignored.
 #'
 #' @returns A numeric vector of distance-based scores.
@@ -343,7 +344,7 @@
 #' @include dataInput.R fitWithRegressor.R Regressor.R
 #' @keywords internal
 .cfScore.NN <- 
-  .cfScore.NNR <- function(score, train, test, cf.regressor, ...) {
+  .cfScore.NNR <- function(score, train, test, cf.regressor, ..., exclude.self = FALSE) {
   
   stopifnot(
     "`train` must be provided" = !missing(train) && is.dataInput(train),
@@ -354,26 +355,32 @@
     
   if (train$outcome.type != "bin") 
     stop("NN method cannot be used for continuous response", call. = FALSE)
-  
-    if (any(train$Y == 1L)) {
-      d1_fit <- .fitHelper(data.train = .subset(train, train$Y == 1L), 
-                           regressor = cf.regressor, 
-                           RHS = "cf", 
-                           LHS = attr(train$Y, "name"), 
-                           comp = FALSE, type = NA)
-      d1 <- d1_fit$predict(newdata = test, type = NA)
-    } else d1 <- rep(0.0, nrow(test$data))
-    
-  if (any(train$Y == 0L)) {
-    d0_fit <- .fitHelper(data.train = .subset(train, train$Y == 0L), 
-                         regressor = cf.regressor, 
-                         RHS = "cf", 
-                         LHS = attr(train$Y, "name"), 
-                         comp = FALSE, type = NA)
-    d0 <- d0_fit$predict(newdata = test, type = NA)
-  } else d0 <- rep(0.0, nrow(test$data))
-  
-  res <- .calcScore(score, Y = test$Y, d1 = d1, d0 = d0)
+
+  k <- cf.regressor$args$k
+  if (exclude.self) {
+    .check_label_training(tabulate(train$Y + 1L, nbins = 2L) - 1L, k)
+  }
+
+  distance_to <- function(y) {
+    same <- train$Y == y
+    d <- numeric(length(test$Y))
+    if (!any(same)) return(d)
+    group <- .subset(train, same)
+    nn <- .fitDataInputWithRegressor(group, cf.regressor,
+                                      LHS = attr(train$Y, "name"), RHS = "cf")
+    if (!exclude.self) return(.predictOnDataInputWithRegressor(nn, test))
+
+    # Full conformal scores every row in the augmented sample. The opposite
+    # label never includes the query, so its neighbor order stays at k.
+    if (score == "NNR") {
+      d[!same] <- .predictOnDataInputWithRegressor(nn, .subset(test, !same))
+    }
+    # Skip exactly one zero (the query), keeping genuine duplicate neighbors.
+    nn$args$k <- k + 1L
+    d[same] <- .predictOnDataInputWithRegressor(nn, group)
+    d
+  }
+  res <- .calcScore(score, Y = test$Y, d1 = distance_to(1L), d0 = distance_to(0L))
   attr(res, "name") <- NULL
   res
 }

@@ -1,8 +1,10 @@
 
 .conformalControls <- function(input.list, outcome.type, cf.regressor) {
+  # Fixed and tuned thresholds share the same calibration and scoring defaults.
+  binary <- outcome.type == "bin"
   default_list <- list("type" = "cv+",
-                       "label.conditional" = FALSE,
-                       "score" = "AR",
+                       "label.conditional" = binary,
+                       "score" = if (binary) "NN" else "CQR",
                        "cv.folds" = 10L,
                        "split.train" = 0.75,
                        "n.min" = 3L)
@@ -25,7 +27,8 @@
     if (is.null(cf.regressor)) cf.regressor <- Regressor("grf", list(quantiles = 0.05))
     if (!inherits(cf.regressor, "Regressor.RQ") && 
         !inherits(cf.regressor, "Regressor.GRF")) {
-      stop("cf.regressor must be on of 'rq' or 'grf'", call. = FALSE)
+      stop("CQR requires an 'rq' or 'grf' cf.regressor. For absolute residuals, ",
+           "set cf.control = list(score = 'AR').", call. = FALSE)
     }
     if (inherits(cf.regressor, "Regressor.RQ")){
       if (is.null(cf.regressor$args$tau)) cf.regressor$args$tau <- 0.05
@@ -41,9 +44,10 @@
   } else if (default_list$score %in% c("NN", "NNR")) {
     if (is.null(cf.regressor)) cf.regressor <- Regressor("NN", list(k = 1L))
     if (!inherits(cf.regressor, "Regressor.NN")) {
-      stop("cf.regressor must be 'NN'", call. = FALSE)
+      stop("NN and NNR require an 'NN' cf.regressor. For absolute residuals, ",
+           "set cf.control = list(score = 'AR').", call. = FALSE)
     }
-    if (is.null(cf.regressor$args$k)) cf.regressor$args$k <- 2L
+    if (is.null(cf.regressor$args$k)) cf.regressor$args$k <- 1L
     if (!.isIntegerLikeVector(cf.regressor$args$k, 1L)) {
       stop("k must be a single integer for NN conformal procedure", call. = FALSE)
     }
@@ -61,8 +65,9 @@
     default_list$cv.folds <- as.integer(default_list$cv.folds)
     default_list$split.train <- NULL
   } else if (default_list$type == "split") {
-    stopifnot("split.train must be in [0, 1]" = .isNumericVector(default_list$split.train, 1L) &&
-                default_list$split.train >= 0.0 && default_list$split.train <= 1.0)
+    stopifnot("split.train must be strictly between 0 and 1" =
+                .isNumericVector(default_list$split.train, 1L) &&
+                default_list$split.train > 0 && default_list$split.train < 1)
     default_list$cv.folds <- NULL
   } else if (default_list$type == "full") {
     default_list$cv.folds <- NULL

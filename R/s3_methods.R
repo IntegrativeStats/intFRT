@@ -1,9 +1,6 @@
 #' @describeIn ec_borrow Selected vs. Not-Selected External Controls
 #' @param x An object of class ecBorrow as returned by 'ec_borrow()'.
 #' @param y Ignored.
-#' @param cf.regressor The conformal score Regressor object. 
-#'   Must be one of type = 'grf' (uses grf::quantile_forest) or 
-#'     type = 'rq' (uses quantreg::rq).
 #' @param ... Ignored.
 #' @import quantreg
 #' @import ggplot2
@@ -58,15 +55,20 @@ plot.ecBorrow <- function(x, y, data.rct, data.ec,
     attr(data.ec$A, "name") <- tx_name
   }
   
-  if (x$outcome.type == "bin") return(.plot.bin(x = x, data.rct = data.rct, data.ec = data.ec, ...))
-  
-  sample_score <- .qhat.BorrowIPW(data.rct, data.ec = data.ec,
-                                  ss.regressor = attr(x, "regressors")[["ss"]])
+  # Plot P(S = 1 | X) for both outcomes. The odds from .qhat are for weighting.
+  data_combined <- .combine(data.rct, data.ec)
+  data_combined$Y <- c(rep(1L, nrow(data.rct$data)), rep(0L, nrow(data.ec$data)))
+  attr(data_combined$Y, "name") <- attr(data.rct$Y, "name")
+  fit <- .fitHelper(data.train = data_combined,
+                    regressor = attr(x, "regressors")[["ss"]],
+                    RHS = "ss", LHS = attr(data.rct$Y, "name"),
+                    comp = FALSE, type = "response")
+  sampling_score <- fit$fitted.values
 
-  data.rct$data <- cbind(data.rct$data, score = sample_score[1L:nrow(data.rct$data)])
-  data.ec$data <- cbind(data.ec$data, score = sample_score[-c(1L:nrow(data.rct$data))])
-  
-  data.rct$cfName <- "score"
+  if (x$outcome.type == "bin") {
+    return(.plot.bin(x, data.rct, data.ec, sampling_score, ...))
+  }
+
   preds <- .cfQuantile(train = .subset(data.rct, data.rct$A == 0L), 
                        test = .combine(data.rct, data.ec), 
                        cf.regressor = cf.regressor)
@@ -77,7 +79,7 @@ plot.ecBorrow <- function(x, y, data.rct, data.ec,
   
   data_plot <- data.frame("Type" = factor(c(data.rct$A + 2L, selected_ec)),
                           "Y" = c(data.rct$Y, data.ec$Y),
-                          "score" = sample_score,
+                          "score" = sampling_score,
                           "pred025" = preds[, 1L],
                           "pred975" = preds[, 2L])
   
@@ -93,20 +95,9 @@ plot.ecBorrow <- function(x, y, data.rct, data.ec,
   gg
 }
 
-.plot.bin <- function(x, data.rct, data.ec, ...) {
+.plot.bin <- function(x, data.rct, data.ec, sampling_score, ...) {
   
   id_sel <- x$id.sel
-  
-  data_combined <- .combine(data.rct, data.ec)
-  data_combined$Y <- c(rep(1L, nrow(data.rct$data)), rep(0L, nrow(data.ec$data)))
-  attr(data_combined$Y, "name") <-  attr(data.rct$Y, "name")
-  
-  fit <- .fitHelper(data.train = data_combined, 
-                    regressor = attr(x, "regressors")[["ss"]], 
-                    RHS = "ss", 
-                    LHS = attr(data.rct$Y, "name"), 
-                    comp = FALSE, type = "response")
-  sampling_score <- fit$predict(newdata = data_combined, type = "response")
   
   category_rct <- ifelse(data.rct$A == 1L, "RCT Treatment", "RCT control")
   category_ec <- rep("EC (unselected)", nrow(data.ec$data))
