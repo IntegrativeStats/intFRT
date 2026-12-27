@@ -42,7 +42,7 @@ request bootstrap standard errors with `n.boot`.
 
 ## Installation
 
-Install the latest version from GitHub. The examples below require
+Install the latest version from GitHub. The example below requires
 intFRT 0.3.0.9003 or later.
 
 ```r
@@ -60,185 +60,146 @@ if (!"adaptive" %in% names(formals(intFRT::ec_borrow)))
 # pak::local_install(".", upgrade = FALSE)
 ```
 
-Restart R after installation.
+Restart R after installation. This example also uses `MatchIt` for
+matching. Install `cowplot` to reproduce the two-panel figure.
 
-## Fisher randomization tests with CSB
+```r
+install.packages(c("MatchIt", "cowplot"))
+```
 
-CSB uses the observed data to decide which ECs to borrow. The `adaptive`
-argument controls how `ec_borrow()` chooses the selection threshold.
+## Example · Three-year survival in a simulated lung cancer trial
 
-- With `adaptive = TRUE`, the function chooses a threshold from
-  `gamma.grid` for the observed assignment and again for each reassignment.
-- With `adaptive = FALSE` (the default), the function uses the
-  prespecified `gamma.select` throughout.
+What is the difference in the probability of surviving beyond three years
+between treatment and control in the trial population? We compare estimates
+using trial data alone, all matched ECs and the ECs selected by CSB.
 
-In both cases, the FRT repeats EC selection and model fitting for each
-reassignment. Outcomes and EC data stay fixed.
+[Run the complete R example, including the figure](inst/examples/lungcancer.R).
+For a continuous outcome, see the [package tutorial](vignettes/main_tutorial.Rmd#continuous-outcome).
 
-With `adaptive = TRUE`, `frt` reports three tests of the same sharp null.
-Each uses a different estimate as its statistic. For `method = "CfAIPW"`,
-these are the no-borrowing (NB) estimate, the full-borrowing (FB) AIPW
-estimate and the CSB estimate. Set `method = "CfACW"` to use ACW for
-both FB and CSB.
+### 1. Prepare the trial and external controls
 
-Both examples use `seed` for the conformal folds and `fisher.seed` for
-the treatment assignments. Set `n.fisher = 0L` for estimation alone.
-With ten draws, the smallest possible FRT p-value is 1/11.
-For an analysis, use more draws and check the Monte Carlo standard errors.
+The `lungcancer` data contain a simulated randomized trial (C9633) and
+an external cohort (EHR). We keep all 335 trial participants and the
+11,700 untreated external participants. Restricting age and tumor size to
+the trial ranges leaves 9,379 ECs. We match one EC to each trial
+participant without replacement, matching exactly on histology.
 
-### Toy data and model formulas
+The recorded `survtime` is subject to right censoring. For this simulated
+example, `lungcancer_truth` supplies the uncensored time under the treatment
+each person received. We use it only to define three-year survival after
+matching. This example requires a known binary outcome for each participant.
 
 ```r
 library(intFRT)
-data("intFRTToy", package = "intFRT")
+data("lungcancer", package = "intFRT")
+data("lungcancer_truth", package = "intFRT")
+
+# Keep the whole trial and only untreated external participants.
+d <- subset(lungcancer, cohort == "C9633" | (cohort == "EHR" & treat == 0),
+            select = c(patid, cohort, treat, sex, age, race, hist, tsize))
+d$trial <- as.integer(d$cohort == "C9633")
+rct <- subset(d, trial == 1)
+d <- subset(d, age >= min(rct$age) & age <= max(rct$age) &
+               tsize >= min(rct$tsize) & tsize <= max(rct$tsize))
+
+# Match each trial participant to one EC of the same histology.
+m <- MatchIt::matchit(
+  trial ~ sex + age + race + hist + tsize, data = d,
+  method = "nearest", distance = "glm", exact = ~ hist, replace = FALSE
+)
+matched <- d[m$weights > 0, ]
+
+# Use the simulated survival time under the treatment actually received.
+i <- match(matched$patid, lungcancer_truth$patid)
+stopifnot(!anyNA(i), !anyDuplicated(lungcancer_truth$patid))
+years <- with(lungcancer_truth, ifelse(matched$treat == 1, T1[i], T0[i]))
+matched$alive3 <- as.integer(years > 3)
+rct <- subset(matched, trial == 1)
+ec <- subset(matched, trial == 0)
 ```
 
-`intFRTToy.rct` contains 50 participants in each trial arm.
-`intFRTToy.ec` contains 50 external controls. Both data frames
-include the continuous outcome `Y`, the treatment indicator `A`
-(0 for control, 1 for treatment) and two baseline covariates, `X1` and `X2`.
+### 2. Estimate the risk difference and run the FRT
 
-Pass the trial first and the ECs second to `dataInput()`. The ECs must
-all be controls. You may omit their treatment column, which defaults to
-zero. Both data frames must include the outcome and model covariates.
+Pass the trial first and the matched ECs second to `dataInput()`.
+Here `treat` is 1 for chemotherapy and 0 for observation. The five
+baseline covariates are sex, age, race, histology and tumor size.
 
-| Formula | Role in the examples |
+| Formula | Role in this example |
 | --- | --- |
-| `outcome` | Model the outcome given treatment and baseline covariates. |
-| `ps` | Model the treatment probability in the trial. `A ~ 1` uses a common probability. |
-| `ss` | Specify covariates for trial participation or calibration weighting. |
-| `cf` | Specify the covariates used to compute conformal scores. |
+| `outcome` | Model three-year survival given treatment and covariates. |
+| `ps` | Use a common treatment probability within the randomized trial. |
+| `ss` | Model trial participation given the covariates. |
+| `cf` | Compute nearest-neighbor distances using the five covariates. |
 
-With an intercept-only sampling model (`ss = ~ 1`), CW, ACW and CfACW
-assign equal calibration weights to the borrowed controls.
-
-### Continuous outcome
-
-We estimate the mean treatment effect in the trial population.
-The default score for CV+ is the absolute residual (`"AR"`). Other
-continuous scores are `"localAR"` and `"CQR"`. For example, set
-`cf.control = list(score = "CQR")` with an `"rq"` or `"grf"` regressor.
-The fit estimates the residual variance ratio using the randomized
-controls and selected ECs.
+CSB uses the data to select ECs. The `adaptive` argument controls how
+the selection threshold is chosen. With `adaptive = TRUE`, `ec_borrow()`
+selects a threshold from `gamma.grid` and repeats the choice for each
+treatment reassignment. With `adaptive = FALSE` (the default), it uses
+the prespecified `gamma.select` throughout. In both cases the FRT repeats
+EC selection and model fitting.
 
 ```r
-continuous <- dataInput(
-  RCT = intFRTToy.rct, EC = intFRTToy.ec,
-  models = list(outcome = Y ~ A + X1 + X2, ps = A ~ 1,
-                ss = ~ X2, cf = ~ X1 + X2)
+models <- list(
+  outcome = alive3 ~ (sex + age + race + hist + tsize) * treat,
+  ps = treat ~ 1,
+  ss = ~ sex + age + race + hist + tsize,
+  cf = ~ sex + age + race + hist + tsize
 )
-fit_cont <- ec_borrow(
-  continuous[[1L]], continuous[[2L]], outcome.type = "cont",
-  method = "CfAIPW", adaptive = TRUE,
-  gamma.grid = (0:10) / 10, n.fisher = 10L,
-  seed = 1234, fisher.seed = 2026
-)
-print(fit_cont)
-fit_cont$gamma.select
-fit_cont$id.sel
-fit_cont$grid
-fit_cont$frt
-fit_cont$fallback$ec.residual.df$count
-
-# Read the selected threshold for each randomization.
-fit_cont$grid$gamma[fit_cont$permutations[, "index"]]
-```
-
-The observed fit selects a threshold of 0.8 and borrows 6 of the 50 ECs.
-The printed `ess.sel` is the effective sample size of the weighted control
-group minus the number of trial controls, truncated at zero. It can be zero even when
-`n.sel` is positive.
-
-The final line shows the thresholds selected under reassignment. For
-example, the first three draws select 0.7, 0.8 and 0.5.
-
-If the selected ECs leave no residual degrees of freedom to estimate
-their variance, that candidate uses NB. In `fit_cont$fallback$ec.residual.df`,
-`observed` flags affected thresholds for the observed assignment and
-`permutations` records the flags by randomization and threshold. `count`
-gives the number of randomizations with at least one affected candidate.
-If the separate FB estimate cannot be computed using all ECs, the
-function stops with an error.
-
-```r
-set.seed(731)
-plot(fit_cont, data.rct = continuous[[1L]], data.ec = continuous[[2L]])
-```
-
-The horizontal axis shows the sampling score, the estimated probability
-of trial participation given the covariates. Blue points mark selected
-ECs, red points mark unselected ECs and gray points mark trial controls.
-
-![External controls selected for the mean difference](man/figures/README-unnamed-chunk-11-1.png)
-
-### Binary outcome
-
-For illustration, define the event as `Y > 1` in both data sources.
-We use the risk difference for both threshold selection and the FRT.
-For this binary outcome, CSB uses CV+ with
-nearest-neighbor scores (`"NN"`) calibrated separately within each outcome
-label (`label.conditional = TRUE`).
-
-```r
-# Use the same illustrative endpoint in both data sources.
-intFRTToy.rct$binaryY <- as.integer(intFRTToy.rct$Y > 1)
-intFRTToy.ec$binaryY <- as.integer(intFRTToy.ec$Y > 1)
-binary <- dataInput(
-  RCT = intFRTToy.rct, EC = intFRTToy.ec,
-  models = list(outcome = binaryY ~ A + X1 + X2, ps = A ~ 1,
-                ss = ~ X2, cf = ~ X1 + X2)
-)
+binary <- dataInput(rct, ec, models = models)
 fit_bin <- ec_borrow(
-  binary[[1L]], binary[[2L]], outcome.type = "bin",
-  method = "CfAIPW", adaptive = TRUE,
-  gamma.grid = (0:10) / 10, n.fisher = 10L,
-  seed = 1234, fisher.seed = 2026
+  binary[[1]], binary[[2]], outcome.type = "bin",
+  method = "CfAIPW", adaptive = TRUE, gamma.grid = (0:10) / 10,
+  n.fisher = 10L, seed = 1234, fisher.seed = 2026
 )
 print(fit_bin)
 fit_bin$gamma.select
-fit_bin$id.sel
-fit_bin$grid
+length(fit_bin$id.sel)
 fit_bin$frt
-fit_bin$fallback$count
-fit_bin$grid$gamma[fit_bin$permutations[, "index"]]
 ```
 
-The observed fit selects a threshold of 0.6 and borrows 8 ECs.
 The printed estimates include the risk difference, risk ratio and odds
-ratio. Only the risk difference enters threshold selection and the FRT.
+ratio. Threshold selection and the FRT use the **risk difference**.
+The CSB estimate is **6.69 percentage points**, compared with 5.68 for
+no borrowing (NB) and 9.78 for full borrowing (FB).
 
-`fit_bin$fallback$count` counts reassignments in which either outcome
-label had fewer than three randomized controls, the default minimum for
-calibration. In these draws CSB skips tuning, records a threshold of 1
-and uses no borrowing. Full borrowing still uses all ECs.
+### 3. See which controls were selected
 
-```r
-set.seed(731)
-plot(fit_bin, data.rct = binary[[1L]], data.ec = binary[[2L]])
-```
+The upper panel shows the outcomes of 168 trial controls and 335 matched
+ECs. The groups are offset vertically for readability. The horizontal
+axis shows the sampling score, the estimated probability of trial
+participation given the covariates.
 
-Compare the fitted event probabilities for trial controls alone and for
-trial controls pooled with the selected ECs across the sampling score.
+The lower panel shows the conformal p-value for each EC. CSB compares
+participants with the same outcome using all five covariates. Two points
+can therefore look close in the upper panel and have different scores.
+The selected threshold is **0.4**. The **202 ECs** strictly above the
+dashed line are selected. The three ECs exactly on the line are excluded.
 
-![External controls selected for the risk difference](man/figures/README-unnamed-chunk-17-1.png)
+![Three-year survival and EC conformal p-values by sampling score. The 202 selected ECs have p-values above 0.4.](man/figures/lungcancer-csb.png)
 
-### Reading the results
+[Reproduce this figure](inst/examples/lungcancer.R) or use the built-in
+`plot(fit_bin, data.rct = binary[[1]], data.ec = binary[[2]])` to compare
+fitted event probabilities with and without the selected ECs.
 
-- `gamma.select` gives the selected threshold for the observed assignment.
-- `grid` shows each candidate fit for the observed assignment. The estimate
-  is in `ate` for continuous outcomes and `rd` for binary outcomes.
-  When calibration succeeds, the smallest threshold minimizing
-  `corrected` is selected.
-- `id.sel` indexes the selected EC rows after `dataInput()` removes
-  incomplete observations.
-  A conformal p-value must be strictly greater than the threshold.
-  If fewer than five ECs qualify, that candidate uses no borrowing.
-- `frt` reports two-sided tests for no borrowing (NB), full borrowing
-  (FB) and conformal selective borrowing (CSB). The `p` column gives
-  the randomization p-value and `mcse` its Monte Carlo standard error.
+### 4. Inspect the results
+
+- `fit_bin$grid` shows the risk difference and estimated mean squared
+  error (`corrected`) at each threshold. The smallest minimizer wins.
+- `fit_bin$id.sel` gives the selected row indices in the prepared EC data.
+  Here all rows are complete, so `ec$patid[fit_bin$id.sel]` gives the IDs.
+- `fit_bin$frt` reports two-sided randomization tests of the same sharp
+  null using NB, FB and CSB. The `p` column gives the FRT p-value.
   The `p.value` column from `print()` gives the Wald p-value.
-- `permutations` records the three effect estimates and the index of the
-  selected threshold for each draw.
+- `fit_bin$permutations` stores each reassigned estimate and threshold index.
+  `seed` controls the conformal folds and `fisher.seed` the treatment
+  assignments. During reassignment, the matched cohort and outcomes stay fixed.
 
-See `?ec_borrow` for scoring options and the paired variance
-correction, and [NEWS](NEWS.md) for changes to selection at ties.
+The ten randomizations above keep the example quick. With only ten draws,
+the smallest possible FRT p-value is 1/11. For a longer run, set
+`n.fisher = 1000L` and check the Monte Carlo standard errors (`mcse`).
+Set `n.fisher = 0L` for estimation alone.
+
+For calibration weights, change `method` to `"CfACW"`. The FB comparison
+then uses ACW. See `?ec_borrow` for scoring options, the paired variance
+correction and the rules for falling back to NB. See [NEWS](NEWS.md)
+for changes to selection at ties.
