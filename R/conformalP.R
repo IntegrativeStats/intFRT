@@ -43,7 +43,7 @@
   (counts + 1) / (n.cal + 1)
 }
 
-# Fixed and adaptive CSB share the same strict threshold and minimum size.
+# Use the same strict screen and minimum size however the threshold is chosen.
 .csb_indices <- function(p, gamma) {
   if (!length(p) || any(!is.finite(p) | p <= 0 | p > 1))
     stop("Invalid conformal p-values.")

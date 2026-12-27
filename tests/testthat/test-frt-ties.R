@@ -16,7 +16,7 @@ test_that("FRT ties use the statistic and trial scales, preserving signed tails"
                c(NA, FALSE, FALSE, TRUE))
 })
 
-test_that("adaptive FRT counts tied binary statistics from exact event totals", {
+test_that("FRT with threshold tuning counts tied binary statistics from exact event totals", {
   trial <- data.frame(arm = rep(0:1, each = 20L),
                       outcome = rep(c(0L, 1L, 0L, 1L), c(13L, 7L, 7L, 13L)))
   external <- data.frame(arm = 0L, outcome = rep(0:1, each = 10L))

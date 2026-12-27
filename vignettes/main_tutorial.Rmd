@@ -48,8 +48,8 @@ The CSB estimator forms the centerpiece of this package. It is a flexible,
 doubly robust method that enables selective borrowing from ECs, balancing 
 efficiency gains with protection against bias.
 
-The package also includes an adaptive procedure for selecting the borrowing 
-threshold, designed to minimize estimation error and improve power.
+The package can select the CSB threshold by minimizing the estimated
+mean squared error of the treatment effect estimator.
 
 <br>
 
@@ -428,7 +428,7 @@ $$
 p_j = \frac{\sum_{i \in {C}_1} \mathbb{I}(s_i \geq s_j) + 1}{|{C}_1| + 1}.
 $$
 
-Adaptive CSB uses CV+ calibration. Each fold serves as a calibration
+With `adaptive = TRUE`, CSB uses CV+ calibration. Each fold serves as a calibration
 set in turn. For each EC, the function pools the counts of held-out
 scores at least as large as that EC's score under the same fitted model.
 For binary outcomes, it makes these comparisons within each outcome label.
@@ -438,8 +438,8 @@ $$
 \hat{\mathcal{E}} = \{j \in \mathcal{E} : p_j > \hat{\gamma}\}.
 $$
 Using this set in the AIPW or ACW estimator gives the corresponding
-selective borrowing estimator. For adaptive CfAIPW and CfACW, the same criterion
-applies to continuous mean differences and binary risk differences.
+selective borrowing estimator. CfAIPW and CfACW use the same threshold
+selection criterion for continuous mean differences and binary risk differences.
 At each threshold, compare the candidate estimate with the no-borrowing
 estimate. Square their difference and subtract its estimated variance,
 accounting for the trial participants shared by both fits. Replace a
@@ -781,8 +781,8 @@ Use `ec_borrow()` for both estimation and Fisher randomization tests.
 For CSB with a data-driven threshold, use `adaptive = TRUE` and choose
 `method = "CfAIPW"` or `method = "CfACW"`. Specify `outcome.type = "cont"`
 for a mean difference or `outcome.type = "bin"` for a risk difference.
-The default `adaptive = FALSE` retains the fixed-threshold CSB procedure
-and the other estimators, including IPW, AIPW and ACW.
+With `adaptive = FALSE` (the default), CSB uses the threshold in
+`gamma.select`. Other estimators such as IPW, AIPW and ACW require no threshold.
 
 <br><br>
 
@@ -837,17 +837,17 @@ df <- data.frame(
     "A `Regressor` object specifying the method used for sampling score regression.",
     "Number of randomizations used in the Fisher randomization test. Set to `0` to disable.",
     "Number of bootstrap replicates used to estimate standard errors. Set to `0` to disable.",
-    "Prespecified selection threshold for fixed CSB (default 0.6).",
+    "Prespecified CSB selection threshold when adaptive = FALSE (default 0.6).",
     "Named list of options for conformal scoring and calibration.",
     "Upper limit on the variance ratio (RCT / EC) to guard against unstable borrowing.",
     "Nominal significance level used for hypothesis testing.",
     "If `TRUE`, adjusts variance estimates for small sample sizes under asymptotic inference.",
     "Number of CPU cores to use. If `1`, computation proceeds sequentially.",
-    "Random seed. For adaptive CSB, this controls the conformal folds.",
+    "Random seed for the conformal folds when tuning the threshold.",
     "Additional arguments passed to internal functions.",
     "Select a threshold on the observed data and repeat selection for every randomization.",
-    "Candidate thresholds in [0, 1], including both endpoints, for adaptive CSB.",
-    "Random seed for treatment reassignments in the adaptive FRT."
+    "Candidate CSB thresholds in [0, 1], including both endpoints.",
+    "Random seed for treatment reassignments when adaptive = TRUE."
   ),
   check.names = FALSE
 )
@@ -860,9 +860,9 @@ kableExtra::kable(df, align = c("l", "c", "l")) |>
 #### Conformal Procedure Control Options
 
 Pass scoring and calibration options as a named list in `cf.control`.
-Adaptive CSB uses CV+ (`type = "cv+"`) with 10 folds by default.
+With `adaptive = TRUE`, CSB uses CV+ (`type = "cv+"`) with 10 folds by default.
 
-| Adaptive outcome | Score options | Settings |
+| Outcome | Score options | Settings |
 | --- | --- | --- |
 | Continuous | `"AR"` (default), `"localAR"`, `"CQR"` | For CQR, use `cf.regressor = Regressor("rq", list(tau = 0.05))` or a `"grf"` regressor. |
 | Binary | `"NN"` | Calibrate separately by label with `label.conditional = TRUE`. The default is one nearest neighbor. |
@@ -873,7 +873,7 @@ Adaptive CSB uses CV+ (`type = "cv+"`) with 10 folds by default.
   each fold it compares scores from the held-out controls with EC scores
   from the same model and pools the comparison counts across folds.
 
-Fixed-threshold CSB also supports the following calibration methods.
+With a prespecified threshold, the following calibration methods are also available.
 
 - `"split"` partitions trial controls into training and calibration sets.
 - `"full"` fits a model separately for each EC together with the trial controls.
@@ -889,7 +889,7 @@ Fixed-threshold CSB also supports the following calibration methods.
 
 <br><br>
 
-##### Score functions for fixed-threshold CSB
+##### Score functions with a prespecified threshold
 
 The following options apply when `adaptive = FALSE`. Set `score` in
 `cf.control` and supply a compatible `cf.regressor` if needed.
@@ -913,14 +913,14 @@ The following options apply when `adaptive = FALSE`. Set `score` in
 
 ##### Label Conditional (`label.conditional`)
 
-For fixed-threshold CSB, set `label.conditional = TRUE` with binary
-nearest-neighbor scores and `type = "cv+"` or `type = "split"` to calibrate
-within each outcome label. Adaptive binary CSB uses this calibration
-with `type = "cv+"` and `score = "NN"`.
+For binary outcomes, `adaptive = TRUE` uses `type = "cv+"` and `score = "NN"`
+with separate calibration for each outcome label. To use this calibration
+with a prespecified threshold, set `type = "cv+"`, `score = "NN"` and
+`label.conditional = TRUE`.
 
 #### Output
 
-`ec_borrow()` returns an `ecBorrow` list. For adaptive CSB, inspect
+`ec_borrow()` returns an `ecBorrow` list. With `adaptive = TRUE`, inspect
 `grid`, `gamma.select` and `id.sel` for the observed fit. With
 `n.fisher > 0`, `frt` reports all three tests and `permutations`
 records the effect estimates and selected threshold index for each
@@ -943,19 +943,26 @@ kable(df, escape = FALSE) |>
 
 ## Examples {.tabset}
 
-When the data determine the selection threshold, use `adaptive = TRUE`
-to repeat threshold selection in every randomization. In a completely
-randomized trial, `ec_borrow()` preserves the arm sizes, recalculates
-conformal scores, selects ECs and refits the models for each reassignment.
-The outcomes and external data stay fixed. The default `adaptive = FALSE`
-keeps `gamma.select` fixed for analyses with a prespecified threshold.
+CSB uses the observed data to decide which ECs to borrow. The `adaptive`
+argument controls how `ec_borrow()` chooses the selection threshold.
 
-With `method = "CfAIPW"`, the FRT reports separate tests for no borrowing
-(NB), full borrowing (FB) with AIPW and adaptive CSB. To use ACW for FB
-and its selective version for CSB, change `method` to `"CfACW"`.
+- With `adaptive = TRUE`, the function chooses a threshold from
+  `gamma.grid` for the observed assignment and again for each reassignment.
+- With `adaptive = FALSE` (the default), the function uses the
+  prespecified `gamma.select` throughout.
+
+In both cases, the FRT repeats EC selection and model fitting for each
+reassignment. Outcomes and EC data stay fixed.
+
+With `adaptive = TRUE`, `frt` reports three tests of the same sharp null.
+Each uses a different estimate as its statistic. For `method = "CfAIPW"`,
+these are the no-borrowing (NB) estimate, the full-borrowing (FB) AIPW
+estimate and the CSB estimate. Set `method = "CfACW"` to use ACW for
+both FB and CSB.
 
 Both examples use `seed` for the conformal folds and `fisher.seed` for
-the treatment assignments. The ten draws keep the examples quick.
+the treatment assignments. Set `n.fisher = 0L` for estimation alone.
+With ten draws, the smallest possible FRT p-value is 1/11.
 For an analysis, use more draws and check the Monte Carlo standard errors.
 
 ```{r}
@@ -965,9 +972,9 @@ data("intFRTToy", package = "intFRT")
 
 ### Continuous outcome
 
-We estimate the mean treatment effect in the trial population. Adaptive
-CSB uses CV+ with absolute residuals (`"AR"`) by default. Other continuous
-scores are `"localAR"` and `"CQR"`. For example, set
+We estimate the mean treatment effect in the trial population.
+The default score for CV+ is the absolute residual (`"AR"`). Other
+continuous scores are `"localAR"` and `"CQR"`. For example, set
 `cf.control = list(score = "CQR")` with an `"rq"` or `"grf"` regressor.
 The fit estimates the residual variance ratio using the randomized
 controls and selected ECs.
@@ -984,7 +991,9 @@ fit_cont <- ec_borrow(
   gamma.grid = (0:10) / 10, n.fisher = 10L,
   seed = 1234, fisher.seed = 2026
 )
+print(fit_cont)
 fit_cont$gamma.select
+fit_cont$id.sel
 fit_cont$grid
 fit_cont$frt
 fit_cont$fallback$ec.residual.df$count
@@ -994,6 +1003,10 @@ fit_cont$grid$gamma[fit_cont$permutations[, "index"]]
 ```
 
 The observed fit selects a threshold of 0.8 and borrows 6 of the 50 ECs.
+The printed `ess.sel` is the effective sample size of the weighted control
+group minus the number of trial controls, truncated at zero. It can be zero even when
+`n.sel` is positive.
+
 The final line shows the thresholds selected under reassignment. For
 example, the first three draws select 0.7, 0.8 and 0.5.
 
@@ -1013,7 +1026,8 @@ plot(fit_cont, data.rct = continuous[[1L]], data.ec = continuous[[2L]])
 ### Binary outcome
 
 For illustration, define the event as `Y > 1` in both data sources.
-The test statistic is the risk difference. Adaptive CSB uses CV+ with
+We use the risk difference for both threshold selection and the FRT.
+For this binary outcome, CSB uses CV+ with
 nearest-neighbor scores (`"NN"`) calibrated separately within each outcome
 label (`label.conditional = TRUE`).
 
@@ -1032,7 +1046,9 @@ fit_bin <- ec_borrow(
   gamma.grid = (0:10) / 10, n.fisher = 10L,
   seed = 1234, fisher.seed = 2026
 )
+print(fit_bin)
 fit_bin$gamma.select
+fit_bin$id.sel
 fit_bin$grid
 fit_bin$frt
 fit_bin$fallback$count
@@ -1040,6 +1056,9 @@ fit_bin$grid$gamma[fit_bin$permutations[, "index"]]
 ```
 
 The observed fit selects a threshold of 0.6 and borrows 8 ECs.
+The printed estimates include the risk difference, risk ratio and odds
+ratio. Only the risk difference enters threshold selection and the FRT.
+
 `fit_bin$fallback$count` counts reassignments in which either outcome
 label had fewer than three randomized controls, the default minimum for
 calibration. In these draws CSB skips tuning, records a threshold of 1
@@ -1052,6 +1071,7 @@ plot(fit_bin, data.rct = binary[[1L]], data.ec = binary[[2L]])
 
 ### Reading the results
 
+- `gamma.select` gives the selected threshold for the observed assignment.
 - `grid` shows each candidate fit for the observed assignment. The estimate
   is in `ate` for continuous outcomes and `rd` for binary outcomes.
   When calibration succeeds, the smallest threshold minimizing
@@ -1063,5 +1083,6 @@ plot(fit_bin, data.rct = binary[[1L]], data.ec = binary[[2L]])
 - `frt` reports two-sided tests for no borrowing (NB), full borrowing
   (FB) and conformal selective borrowing (CSB). The `p` column gives
   the randomization p-value and `mcse` its Monte Carlo standard error.
+  The `p.value` column from `print()` gives the Wald p-value.
 - `permutations` records the three effect estimates and the index of the
   selected threshold for each draw.

@@ -1,4 +1,4 @@
-test_that("adaptive CSB records saturated candidate fits and keeps FB separate", {
+test_that("CSB with threshold tuning records saturated candidate fits and keeps FB separate", {
   utils::data("intFRTToy", package = "intFRT", envir = environment())
   trial <- intFRTToy.rct
   ec <- intFRTToy.ec

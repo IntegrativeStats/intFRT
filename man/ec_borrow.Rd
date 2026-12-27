@@ -146,20 +146,23 @@ units used to compute the sandwich variance estimator. Default is \code{TRUE}.}
 \item{n.cores}{Integer specifying the number of cores to use for parallel
 computing. Default is 1 indicating no parallelization.}
 
-\item{seed}{Optional integer. For adaptive CSB the same scoring seed is used
-for each assignment. A seed is drawn if omitted.}
+\item{seed}{Optional integer. With \code{adaptive = TRUE}, each assignment
+uses the same scoring seed. A seed is drawn if omitted.}
 
 \item{...}{Ignored.}
 
-\item{adaptive}{Logical. By default (\code{FALSE}), CSB uses a fixed threshold.
-Set to \code{TRUE} for adaptive CSB with \code{"CfAIPW"} (default when adaptive)
-or \code{"CfACW"}. Use one core and \code{n.boot = 0} for this option.}
+\item{adaptive}{Logical. Controls how CSB obtains its selection threshold.
+With \code{FALSE} (default), use the prespecified \code{gamma.select}. With \code{TRUE},
+select the threshold from \code{gamma.grid} for each assignment using
+\code{"CfAIPW"} (default for this option) or \code{"CfACW"}. Use one core and
+\code{n.boot = 0} for threshold selection. In both cases the conformal
+scores determine which external controls qualify.}
 
-\item{gamma.grid}{Adaptive selection thresholds from 0 to 1. Include both
+\item{gamma.grid}{Candidate selection thresholds from 0 to 1. Include both
 endpoints. The grid is sorted and duplicates removed. Omit \code{gamma.select}.}
 
-\item{fisher.seed}{Optional nonnegative treatment randomization seed for
-adaptive CSB. When omitted, it is derived from \code{seed}.}
+\item{fisher.seed}{Optional nonnegative treatment randomization seed
+when \code{adaptive = TRUE}. When omitted, it is derived from \code{seed}.}
 
 \item{x}{An object of class ecBorrow as returned by 'ec_borrow()'.}
 
@@ -191,21 +194,21 @@ A list containing the following elements:
 }
 \item \code{gamma.select}: Conformal selection threshold.
 \item \code{id.sel}: External row indices in the processed \code{data.ec} object.
-\item \code{grid} (adaptive): Thresholds, mean or risk differences (\code{ate} or
+\item \code{grid} (\code{adaptive = TRUE}): Thresholds, mean or risk differences (\code{ate} or
 \code{rd}), standard errors, intervals, counts, paired variances (\code{vdiff}),
 squared differences (\code{gap2}) and criteria with (\code{corrected}) and
 without (\code{raw}) truncation.
-\item \code{id.grid}, \code{p.ec} (adaptive): External indices by threshold and
+\item \code{id.grid}, \code{p.ec} (\code{adaptive = TRUE}): External indices by threshold and
 conformal p-values (NA if calibration was skipped).
-\item \code{frt}, \code{permutations} (adaptive): NB, FB and CSB estimates, exceedance
+\item \code{frt}, \code{permutations} (\code{adaptive = TRUE}): NB, FB and CSB estimates, exceedance
 counts, plus-one p-values and Monte Carlo standard errors, and the
 corresponding draws with the one-based grid index. Both are NULL if
 testing was skipped. \code{fisher.seed} records the randomization seed.
-\item \code{fallback}: Adaptive sparse-label skips for the observed assignment
+\item \code{fallback}: Sparse-label calibration skips for the observed assignment
 (\code{observed}), each reassignment (\code{permutations}) and the total number
 of affected reassignments (\code{count}). For continuous CSB,
 \code{fallback$ec.residual.df} records this information for insufficient EC
-residual degrees of freedom, by threshold when adaptive. A reassignment
+residual degrees of freedom, by threshold when \code{adaptive = TRUE}. A reassignment
 with multiple affected candidates is counted once.
 \item \code{times}: A vector of computation times for each step (estimator; bootstrap; FRT).
 \item \code{seed}: Random seed for the analysis.
@@ -223,10 +226,11 @@ inference results based on asymptotic normality for comparison (see the
 CfAIPW or CfACW and repeat selection in every randomization.
 }
 \details{
-For adaptive CSB, create both groups together with \code{\link[=dataInput]{dataInput()}}. Specify
-outcome, ps, ss and cf models. Continuous outcomes use CV+ with absolute
-residuals by default. Other choices are \code{"localAR"} and \code{"CQR"} (with an
-rq or grf regressor). Binary outcomes coded 0/1 use label-conditional CV+
+For CSB, create both groups together with \code{\link[=dataInput]{dataInput()}}. Specify
+outcome, ps, ss and cf models. With \code{adaptive = TRUE}, the procedure
+uses CV+. Continuous outcomes use absolute residuals by default.
+Other choices are \code{"localAR"} and \code{"CQR"} (with an rq or grf regressor).
+Binary outcomes coded 0/1 use label-conditional CV+
 with nearest neighbors (default k = 1). Both default to ten folds.
 
 The criterion adds the squared standard error to the positive part of
@@ -236,15 +240,15 @@ NB contributions on external rows. The smallest minimizer wins. Wald
 intervals treat the selected set and threshold as fixed.
 
 With fewer than \code{n.min} randomized controls of either binary label,
-adaptive CSB skips calibration and uses NB (threshold 1). A continuous
+CSB skips calibration and uses NB (threshold 1). A continuous
 candidate with no external residual degrees of freedom in an lm or glm
 also uses NB. The independent full borrowing (FB) analysis always uses
 all external controls and stops if the variance ratio cannot be estimated.
 
-Adaptive tests permute trial treatment labels under complete randomization
+With \code{adaptive = TRUE}, the FRT permutes trial labels under complete randomization
 with fixed arm sizes. Each assignment repeats calibration, selection, model
 fitting and tuning. Tests compare absolute mean differences or risk
-differences for NB, FB (AIPW or ACW, respectively) and adaptive CSB.
+differences for NB, FB (AIPW or ACW, respectively) and CSB.
 Numerical ties count toward the tail probability. Screening always uses
 the strict comparison of the conformal p-value to the threshold.
 }
@@ -274,7 +278,7 @@ result_nb <- ec_borrow(data.rct = data_obj[[1L]], data.ec = data_obj[[2L]],
 # View results
 print(result_nb)
 
-# For adaptive CSB, repeat threshold selection in every randomization.
+# Select the CSB threshold again in every randomization.
 result_csb <- ec_borrow(data_obj[[1L]], data_obj[[2L]],
   method = "CfAIPW", adaptive = TRUE,
   outcome.type = "cont", n.fisher = 10L, seed = 1234, fisher.seed = 2026)

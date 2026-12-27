@@ -92,21 +92,25 @@
 #'   units used to compute the sandwich variance estimator. Default is `TRUE`.
 #' @param n.cores Integer specifying the number of cores to use for parallel
 #'   computing. Default is 1 indicating no parallelization.
-#' @param seed Optional integer. For adaptive CSB the same scoring seed is used
-#'   for each assignment. A seed is drawn if omitted.
-#' @param adaptive Logical. By default (`FALSE`), CSB uses a fixed threshold.
-#'   Set to `TRUE` for adaptive CSB with `"CfAIPW"` (default when adaptive)
-#'   or `"CfACW"`. Use one core and `n.boot = 0` for this option.
-#' @param gamma.grid Adaptive selection thresholds from 0 to 1. Include both
+#' @param seed Optional integer. With `adaptive = TRUE`, each assignment
+#'   uses the same scoring seed. A seed is drawn if omitted.
+#' @param adaptive Logical. Controls how CSB obtains its selection threshold.
+#'   With `FALSE` (default), use the prespecified `gamma.select`. With `TRUE`,
+#'   select the threshold from `gamma.grid` for each assignment using
+#'   `"CfAIPW"` (default for this option) or `"CfACW"`. Use one core and
+#'   `n.boot = 0` for threshold selection. In both cases the conformal
+#'   scores determine which external controls qualify.
+#' @param gamma.grid Candidate selection thresholds from 0 to 1. Include both
 #'   endpoints. The grid is sorted and duplicates removed. Omit `gamma.select`.
-#' @param fisher.seed Optional nonnegative treatment randomization seed for
-#'   adaptive CSB. When omitted, it is derived from `seed`.
+#' @param fisher.seed Optional nonnegative treatment randomization seed
+#'   when `adaptive = TRUE`. When omitted, it is derived from `seed`.
 #'
 #' @details
-#' For adaptive CSB, create both groups together with [dataInput()]. Specify
-#' outcome, ps, ss and cf models. Continuous outcomes use CV+ with absolute
-#' residuals by default. Other choices are `"localAR"` and `"CQR"` (with an
-#' rq or grf regressor). Binary outcomes coded 0/1 use label-conditional CV+
+#' For CSB, create both groups together with [dataInput()]. Specify
+#' outcome, ps, ss and cf models. With `adaptive = TRUE`, the procedure
+#' uses CV+. Continuous outcomes use absolute residuals by default.
+#' Other choices are `"localAR"` and `"CQR"` (with an rq or grf regressor).
+#' Binary outcomes coded 0/1 use label-conditional CV+
 #' with nearest neighbors (default k = 1). Both default to ten folds.
 #'
 #' The criterion adds the squared standard error to the positive part of
@@ -116,15 +120,15 @@
 #' intervals treat the selected set and threshold as fixed.
 #'
 #' With fewer than `n.min` randomized controls of either binary label,
-#' adaptive CSB skips calibration and uses NB (threshold 1). A continuous
+#' CSB skips calibration and uses NB (threshold 1). A continuous
 #' candidate with no external residual degrees of freedom in an lm or glm
 #' also uses NB. The independent full borrowing (FB) analysis always uses
 #' all external controls and stops if the variance ratio cannot be estimated.
 #'
-#' Adaptive tests permute trial treatment labels under complete randomization
+#' With `adaptive = TRUE`, the FRT permutes trial labels under complete randomization
 #' with fixed arm sizes. Each assignment repeats calibration, selection, model
 #' fitting and tuning. Tests compare absolute mean differences or risk
-#' differences for NB, FB (AIPW or ACW, respectively) and adaptive CSB.
+#' differences for NB, FB (AIPW or ACW, respectively) and CSB.
 #' Numerical ties count toward the tail probability. Screening always uses
 #' the strict comparison of the conformal p-value to the threshold.
 #'
@@ -146,21 +150,21 @@
 #'      - `p.value`: P-value based on FRT.
 #'    * `gamma.select`: Conformal selection threshold.
 #'    * `id.sel`: External row indices in the processed `data.ec` object.
-#'    * `grid` (adaptive): Thresholds, mean or risk differences (`ate` or
+#'    * `grid` (`adaptive = TRUE`): Thresholds, mean or risk differences (`ate` or
 #'      `rd`), standard errors, intervals, counts, paired variances (`vdiff`),
 #'      squared differences (`gap2`) and criteria with (`corrected`) and
 #'      without (`raw`) truncation.
-#'    * `id.grid`, `p.ec` (adaptive): External indices by threshold and
+#'    * `id.grid`, `p.ec` (`adaptive = TRUE`): External indices by threshold and
 #'      conformal p-values (NA if calibration was skipped).
-#'    * `frt`, `permutations` (adaptive): NB, FB and CSB estimates, exceedance
+#'    * `frt`, `permutations` (`adaptive = TRUE`): NB, FB and CSB estimates, exceedance
 #'      counts, plus-one p-values and Monte Carlo standard errors, and the
 #'      corresponding draws with the one-based grid index. Both are NULL if
 #'      testing was skipped. `fisher.seed` records the randomization seed.
-#'    * `fallback`: Adaptive sparse-label skips for the observed assignment
+#'    * `fallback`: Sparse-label calibration skips for the observed assignment
 #'      (`observed`), each reassignment (`permutations`) and the total number
 #'      of affected reassignments (`count`). For continuous CSB,
 #'      `fallback$ec.residual.df` records this information for insufficient EC
-#'      residual degrees of freedom, by threshold when adaptive. A reassignment
+#'      residual degrees of freedom, by threshold when `adaptive = TRUE`. A reassignment
 #'      with multiple affected candidates is counted once.
 #'    * `times`: A vector of computation times for each step (estimator; bootstrap; FRT).
 #'    * `seed`: Random seed for the analysis.
@@ -187,7 +191,7 @@
 #' # View results
 #' print(result_nb)
 #'
-#' # For adaptive CSB, repeat threshold selection in every randomization.
+#' # Select the CSB threshold again in every randomization.
 #' result_csb <- ec_borrow(data_obj[[1L]], data_obj[[2L]],
 #'   method = "CfAIPW", adaptive = TRUE,
 #'   outcome.type = "cont", n.fisher = 10L, seed = 1234, fisher.seed = 2026)
@@ -249,13 +253,13 @@ ec_borrow <- function(data.rct, data.ec,
 
   if (adaptive) {
     if (!method %in% c("CfAIPW", "CfACW"))
-      stop("Adaptive borrowing requires CfAIPW or CfACW.")
+      stop("Threshold selection requires CfAIPW or CfACW.")
     if (!is.null(seed) && !.adaptive_integer(seed))
       stop("seed must be a nonnegative integer or NULL.")
     if (!.adaptive_integer(n.fisher)) stop("n.fisher must be a nonnegative integer.")
-    if (n.boot != 0L) stop("Adaptive CSB uses analytic variance. Set n.boot = 0.")
-    if (!isTRUE(n.cores == 1L)) stop("Adaptive CSB currently requires n.cores = 1.")
-    if (length(list(...))) stop("Unused arguments in adaptive CSB.")
+    if (n.boot != 0L) stop("Threshold selection uses analytic variance. Set n.boot = 0.")
+    if (!isTRUE(n.cores == 1L)) stop("Threshold selection currently requires n.cores = 1.")
+    if (length(list(...))) stop("Unused arguments with adaptive = TRUE.")
     missing.vars <- setdiff(all.vars(data.rct$mega.model), names(data.ec$data))
     if (length(missing.vars))
       stop("External data are missing required columns: ", paste(missing.vars, collapse = ", "),

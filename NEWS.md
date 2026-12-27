@@ -1,25 +1,25 @@
 # intFRT 0.3.0.9003
 
 * Use `ec_borrow(..., method = "CfAIPW", adaptive = TRUE)` or
-  `method = "CfACW"` for adaptive CSB with either continuous or binary
+  `method = "CfACW"` to select the CSB threshold for continuous or binary
   outcomes. This replaces the development function `ec_borrow_adaptive()`.
   Specify `outcome.type = "bin"` for binary outcomes because `ec_borrow()`
   defaults to continuous outcomes. Existing calls default to
   `adaptive = FALSE`. The arguments added after `...` must be named.
 * Both methods repeat CV+ scoring, selection, fitting and threshold
   tuning in each randomization. The full borrowing comparison uses
-  AIPW for CfAIPW and ACW for CfACW. Use `gamma.grid` for adaptive
-  selection and `gamma.select` for a fixed threshold. The adaptive
-  analysis uses analytic variances and runs on one core.
-* With `ss = ~ 1`, CW, ACW and both fixed and adaptive CfACW now use
-  uniform calibration weights. There are no covariates to balance.
+  AIPW for CfAIPW and ACW for CfACW. Use `gamma.grid` to tune the
+  threshold and `gamma.select` to prespecify it. Threshold selection
+  uses analytic variances and runs on one core.
+* With `ss = ~ 1`, CW, ACW and CfACW now use uniform
+  calibration weights because there are no covariates to balance.
   Each external control has weight 1 divided by the number borrowed
   before scaling to the trial size. Previously this fit could fail.
-* Corrected the return values of CW, IPW, sIPW and OM when no bootstrap
-  is requested. They report point estimates and mark unavailable standard
+* Corrected the return values of CW, IPW, sIPW, OM and binary NbUnadj
+  when no bootstrap is requested. They report point estimates and mark unavailable standard
   errors, Wald intervals and Wald p-values as `NA`. Previously binary
   estimates could fail during interval construction.
-* Fixed undercounting of numerical ties in fixed and adaptive FRTs.
+* Fixed undercounting of numerical ties in FRTs with or without threshold tuning.
   Comparisons allow 64 machine epsilons times the largest absolute
   statistic or reference scale (one for binary outcomes, trial outcome
   SD for continuous outcomes). The strict CSB screen remains `p > gamma`.

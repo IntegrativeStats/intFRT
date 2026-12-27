@@ -66,7 +66,7 @@ test_that("strict screening, paired variance and the smallest minimizer agree", 
   expect_equal(unname(fit$CfAIPW$sd.hat["RD"]), expected$se[2])
 })
 
-test_that("fixed and adaptive fits exclude threshold ties and agree on the same subsets", {
+test_that("prespecified and tuned thresholds exclude threshold ties and agree on the same subsets", {
   x <- adaptive_inputs()
   fit <- ec_borrow(adaptive = TRUE, outcome.type = "bin", x[[1]], x[[2]], gamma.grid = c(0, .05, 1))
   fixed <- function(g) {
@@ -119,7 +119,7 @@ test_that("four qualifying controls fall back to NB and five are retained", {
   expect_equal(counts(5)$n.sel, c(25, 5, 0))
 })
 
-test_that("sparse labels trigger NB for the adaptive statistic and preserve FB", {
+test_that("sparse labels trigger NB for the CSB statistic and preserve FB", {
   x <- adaptive_inputs(sparse = TRUE)
   grid <- c(0, .5, 1)
   B <- 3L
@@ -171,7 +171,7 @@ test_that("each reassignment recalibrates, screens and minimizes the criterion",
   expect_equal(fit$frt$mcse, unname(sqrt(p * (1 - p) / B)))
 })
 
-test_that("adaptive borrowing validates inputs and requires both endpoints", {
+test_that("CSB threshold selection validates inputs and requires both endpoints", {
   x <- adaptive_inputs()
   run <- function(outcome.type = "bin", ...) ec_borrow(x[[1]], x[[2]],
     outcome.type = outcome.type, adaptive = TRUE, ...)

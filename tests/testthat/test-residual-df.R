@@ -18,7 +18,7 @@ fit_fixed_df <- function(data, method = "CfAIPW", gamma = .5, B = 0L,
     cf.control = list(cv.folds = 4L), n.fisher = B, max.r = 10))
 }
 
-test_that("fixed CSB uses NB for a saturated EC fit and counts the affected draws", {
+test_that("CSB with a prespecified threshold uses NB for a saturated EC fit and counts the affected draws", {
   data <- df_fixture()
   nb <- fit_fixed_df(data, "NbCovAdj", B = 3L)
   for (method in c("CfAIPW", "CfACW")) {
@@ -55,7 +55,7 @@ test_that("full borrowing checks fitted residual df, including aliased coefficie
   expect_equal(suppressWarnings(fit_fixed_df(data, "AIPW"))$AIPW$n.sel, 6L)
 })
 
-test_that("fixed CSB propagates other variance errors even within an FRT draw", {
+test_that("CSB with a prespecified threshold propagates other variance errors even within an FRT draw", {
   data <- df_fixture()
   trial <- data
   trial$trial <- trial$trial[c(1:6, 25:48), ]

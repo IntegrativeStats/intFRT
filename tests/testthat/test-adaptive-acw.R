@@ -23,7 +23,7 @@ test_that("ec_borrow has one adaptive interface and guards conflicting arguments
   expect_error(ec_borrow(d[[1]], e, adaptive = TRUE), "missing required columns: X1")
 })
 
-test_that("adaptive CfACW matches ACW, NB and each fixed fit under reassignment", {
+test_that("CfACW with threshold tuning matches ACW, NB and each fixed fit under reassignment", {
   utils::data("intFRTToy", package = "intFRT", envir = environment())
   grid <- c(0, .4, .6, .8, 1)
   B <- 3L
