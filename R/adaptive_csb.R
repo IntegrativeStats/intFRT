@@ -145,9 +145,7 @@
       stop(field, " must be an integer of at least two.")
   }
   binary <- outcome.type == "bin"
-  if (binary) {
-    defaults <- list(score = "NN", label.conditional = TRUE)
-  } else {
+  if (!binary) {
     if (sum(data.rct$A == 0L) < 2L || data.ec$n < 2L)
       stop("Continuous outcomes require at least two trial controls and two external controls.")
     if (!is.null(cf.control$n.min) ||
@@ -155,10 +153,8 @@
       stop("Label-conditional calibration and n.min are for binary outcomes only.")
     if (inherits(cf.regressor, "Regressor.NN"))
       stop("NN scores are for binary outcomes only.")
-    defaults <- list(score = "AR", label.conditional = FALSE)
   }
-  defaults[names(cf.control)] <- cf.control
-  config <- .conformalControls(defaults, outcome.type, cf.regressor)
+  config <- .conformalControls(cf.control, outcome.type, cf.regressor)
   cc <- config$cf.control
   if (cc$type != "cv" || !.adaptive_integer(cc$cv.folds) || cc$cv.folds < 2L)
     stop("Use type = 'cv+' with at least two folds.")

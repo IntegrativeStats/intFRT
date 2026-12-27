@@ -65,9 +65,10 @@ for main effects regression steps.}
 \item{ps.regressor}{A Regressor object. Defines the regression method
 for propensity score regression steps.}
 
-\item{cf.regressor}{The conformal score Regressor object.
-Must be one of type = 'grf' (uses grf::quantile_forest) or
-type = 'rq' (uses quantreg::rq).}
+\item{cf.regressor}{Scoring model for CSB. If \code{NULL}, use a quantile
+forest for CQR, one nearest neighbor for NN or NNR, and a GLM for
+residual scores. For the continuous diagnostic plot, supply a
+\code{"grf"} or \code{"rq"} regressor to change the displayed quantile curves.}
 
 \item{ss.regressor}{A Regressor object. Defines the regression method
 for sampling score regression. Defaults to ps.regressor. For CW, ACW
@@ -89,46 +90,50 @@ reliable SE, set \code{n.boot > 5000}.}
 threshold when \code{adaptive = FALSE} (default 0.6). Both CfAIPW and CfACW retain only external
 controls with conformal p-values strictly greater than the threshold.
 Ties are excluded. The method uses no borrowing if fewer than five
-controls qualify, as always occurs at threshold 1. See \code{\link[=compute_ada_gamma]{compute_ada_gamma()}}.}
+controls qualify, as always occurs at threshold 1.}
 
-\item{cf.control}{A named list of control settings for the conformal
-inference procedure. The following elements are supported:
+\item{cf.control}{Named list for CSB scoring and calibration. The defaults
+depend on \code{outcome.type} and apply to both threshold options.
 \describe{
-\item{type}{Character string indicating the conformal inference strategy. Options:
+\item{type}{Calibration method. With \code{adaptive = TRUE} use \code{"cv+"}.
 \describe{
-\item{\code{"cv+"}}{Default. Performs V-fold cross-validation on the
-RCT dataset. Each fold is used for training, while prediction is
-performed on the EC set and non-training RCT data. Controlled by \code{cv.folds}.}
-\item{\code{"split"}}{Splits the RCT into a training and held-out set.
-Prediction is done on held-out RCT and EC. Controlled by \code{split.train}.}
-\item{\code{"full"}}{Fits a separate model for each EC participant using
-the full RCT as training data. The final score is the average across
-all EC predictions.}
-\item{\code{"jackknife+"}}{Leave-one-out version of \verb{cv+}, where each
-RCT participant defines a fold.}
+\item{\code{"cv+"}}{Default. Hold out each fold of trial controls in turn.
+Fit on the other folds, score the held-out controls and ECs with
+the same fit, and pool comparison counts across folds.}
+\item{\code{"split"}}{Split trial controls once. Train on one set and
+compare EC scores with scores in the held-out calibration set.}
+\item{\code{"full"}}{Augment the trial controls with one EC at a time.
+Fit on the augmented sample and rank that EC against the trial
+controls using the same fit. For binary outcomes, NN (default)
+and NNR omit each observation from its own neighbors. Distinct
+subjects with identical predictors remain eligible. Full
+conformal ranks pool both outcome labels.}
+\item{\code{"jackknife+"}}{Hold out one trial control at a time.}
 }
 }
-\item{label.conditional}{A logical. If TRUE, use label-conditional
-nearest neighbor (only for score="NN" or score = "NNR"). This option
-is currently limited to type="cv+" and type="split". Default is FALSE.}
-\item{cv.folds}{Integer. Number of folds to use when \code{type = "cv+"}. Default is 10.}
-\item{split.train}{Numeric. Proportion of RCT data to use for training
-when \code{type = "split"}. Default is 0.75.}
-\item{n.min}{Integer. Minimum number of control participants (\code{A = 0})
-in each outcome category (\code{Y = 0} and \code{Y = 1}). Used for binary outcomes. Default is 3.}
-\item{score}{Character string specifying the score function. Options:
-\describe{
-\item{\code{"AR"}, \code{"localAR"}, \code{"stdAR"}}{Residual-based scores.
-Require a regression \code{cf.Regressor}.}
-\item{\code{"CQR"}}{Conformal quantile regression. Requires \code{cf.Regressor}
-of type \code{"rq"} (with \code{tau}) or \code{"grf"} (with \code{quantiles}).}
-\item{\code{"NN"}, \code{"NNR"}}{Nearest-neighbor scores. Require
-\code{cf.Regressor(type = "NN")} with argument \code{k}. Binary outcomes only.}
-\item{\code{"HPS"}, \code{"APS"}, \code{"RANK"}, \code{"BCE"}, \code{"HL"},
-\code{"SHL"}, \code{"MSE"}, \code{"EL"}}{Regression-based scores.
-Require an appropriate \code{cf.Regressor}. Binary outcomes only.}
-}
-}
+\item{score}{Choose \code{"CQR"} (continuous default), \code{"AR"} for absolute
+residuals or \code{"localAR"} for locally scaled residuals. CQR uses
+\code{Regressor("grf", list(quantiles = 0.05))} by default. The alternative
+\code{Regressor("rq", list(tau = 0.05))} uses linear quantile regression.
+Both settings fit the 0.025 and 0.975 quantiles.
+For binary outcomes the default is \code{"NN"}, the distance to the
+k-th nearest training control with the same outcome (default k = 1).
+With a prespecified threshold, binary outcomes also allow \code{"NNR"}
+(same-label distance divided by the opposite-label distance with a
+small offset), \code{"stdAR"}, \code{"AR"}, \code{"localAR"}, \code{"CQR"}, \code{"HPS"}, \code{"APS"},
+\code{"RANK"}, \code{"BCE"}, \code{"HL"}, \code{"SHL"}, \code{"MSE"} and \code{"EL"}.}
+\item{label.conditional}{Defaults to \code{TRUE} for binary NN and NNR with
+\code{"cv+"} or \code{"split"}. Use only calibration controls with the EC's
+observed outcome in both the count and the denominator. Set \code{FALSE}
+for pooled calibration with a prespecified threshold. Other scores
+and calibration methods use pooled ranks.}
+\item{cv.folds}{Number of CV+ folds (default 10), capped at the
+available number of controls in each calibration group.}
+\item{split.train}{Training fraction in (0, 1), default 0.75.
+Label-conditional splits reserve at least one calibration control
+per label. Each training group must support the chosen \code{k}.}
+\item{n.min}{Minimum trial controls in each binary outcome category
+before calibration (default 3).}
 }}
 
 \item{max.r}{Numeric value limiting the ratio of residual variances between
@@ -171,10 +176,10 @@ when \code{adaptive = TRUE}. When omitted, it is derived from \code{seed}.}
 \value{
 A list containing the following elements:
 \itemize{
-\item \code{data.info}: A tibble containing main information about the original data:
+\item \code{data.info}: Named vector of sample sizes.
 \itemize{
-\item \code{n.rct.A1}: The number of units under randomized treatment.
-\item \code{n.rct.A0}: The number of units under randomized control.
+\item \code{n.rct.a1}: The number of units under randomized treatment.
+\item \code{n.rct.a0}: The number of units under randomized control.
 \item \code{n.rct}: The total number of units in the randomized controlled trial.
 \item \code{n.ec}: The number of all external controls.
 }
@@ -182,8 +187,9 @@ A list containing the following elements:
 \itemize{
 \item \code{tau.hat}: ATE estimate.
 \item \code{sd.hat}: Standard error.
-\item \code{ci}: Confidence interval.
-\item \code{p.value}: P-value based on asymptotic normality.
+\item \code{ci}: Wald confidence limits displayed as \code{ci.lower} and \code{ci.upper}.
+\item \code{p.value}: Wald p-values. For the randomization test, see \code{frt}
+or \verb{<method>+FRT} below.
 \item \code{n.sel}: The number of borrowed external controls.
 \item \code{ess.sel}: The effective sample size of borrowed external controls.
 }
@@ -204,18 +210,20 @@ conformal p-values (NA if calibration was skipped).
 counts, plus-one p-values and Monte Carlo standard errors, and the
 corresponding draws with the one-based grid index. Both are NULL if
 testing was skipped. \code{fisher.seed} records the randomization seed.
-\item \code{fallback}: Sparse-label calibration skips for the observed assignment
-(\code{observed}), each reassignment (\code{permutations}) and the total number
-of affected reassignments (\code{count}). For continuous CSB,
-\code{fallback$ec.residual.df} records this information for insufficient EC
-residual degrees of freedom, by threshold when \code{adaptive = TRUE}. A reassignment
-with multiple affected candidates is counted once.
-\item \code{times}: A vector of computation times for each step (estimator; bootstrap; FRT).
+\item \code{fallback}: With \code{adaptive = TRUE}, \code{observed}, \code{permutations} and
+\code{count} record sparse-label skips for the observed assignment and
+reassignments, and the number of affected reassignments.
+For continuous CSB with either threshold option, \code{fallback$ec.residual.df}
+records insufficient EC residual degrees of freedom, by threshold
+when tuning. A reassignment with multiple affected candidates
+counts once.
+\item \code{times}: Computation times for estimation, bootstrap and FRT.
 \item \code{seed}: Random seed for the analysis.
-where \if{html}{\out{<method>}} is the name of the estimator requested through input \code{method}.
-If outcome.type = "bin", results for 3 estimators are returned
-("RD" = risk difference; "RR" = relative risk; and "OR" = odds ratio)
 }
+
+Here \verb{<method>} is the requested estimator. For binary outcomes the
+estimates include the risk difference (RD), risk ratio (RR) and odds
+ratio (OR). With \code{adaptive = TRUE}, threshold selection and the FRT use the RD.
 }
 \description{
 This function implements Fisher randomization tests (FRT) and Conformal
@@ -227,23 +235,30 @@ CfAIPW or CfACW and repeat selection in every randomization.
 }
 \details{
 For CSB, create both groups together with \code{\link[=dataInput]{dataInput()}}. Specify
-outcome, ps, ss and cf models. With \code{adaptive = TRUE}, the procedure
-uses CV+. Continuous outcomes use absolute residuals by default.
-Other choices are \code{"localAR"} and \code{"CQR"} (with an rq or grf regressor).
-Binary outcomes coded 0/1 use label-conditional CV+
-with nearest neighbors (default k = 1). Both default to ten folds.
+outcome, ps, ss and cf models. Both threshold options default to
+ten-fold CV+. With \code{adaptive = TRUE}, continuous outcomes allow
+CQR, AR or localAR. Binary outcomes require label-conditional NN.
 
-The criterion adds the squared standard error to the positive part of
-the squared difference from adjusted no borrowing (NB) minus the variance
-of that difference. Paired contributions use shared trial rows and zero
-NB contributions on external rows. The smallest minimizer wins. Wald
-intervals treat the selected set and threshold as fixed.
+For each EC, count calibration scores at least as large as its score.
+Add one to the count and to the number of eligible calibration controls
+after pooling folds. With label-conditional NNR, training uses both
+outcome labels to compute distances and calibration uses only the EC's
+label. The selected ECs have p-values strictly above the threshold.
 
-With fewer than \code{n.min} randomized controls of either binary label,
-CSB skips calibration and uses NB (threshold 1). A continuous
-candidate with no external residual degrees of freedom in an lm or glm
-also uses NB. The independent full borrowing (FB) analysis always uses
-all external controls and stops if the variance ratio cannot be estimated.
+With \code{adaptive = TRUE}, the criterion adds the squared standard error to
+the positive part of the squared difference from adjusted no borrowing
+(NB) minus the variance of that difference. Paired contributions use
+shared trial rows and zero NB contributions on external rows. The
+smallest minimizer wins. Wald intervals treat the selected set and
+threshold as fixed.
+
+When either binary label has fewer than \code{n.min} trial controls, CSB
+skips calibration and uses NB. Threshold tuning reports 1 and records
+the skip in \code{fallback}. A prespecified threshold retains its supplied
+value and has no binary skip counters. A continuous candidate with no
+external residual degrees of freedom in an lm or glm also uses NB.
+The independent full borrowing (FB) comparison uses all ECs and stops
+if the variance ratio cannot be estimated.
 
 With \code{adaptive = TRUE}, the FRT permutes trial labels under complete randomization
 with fixed arm sizes. Each assignment repeats calibration, selection, model

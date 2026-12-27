@@ -1,3 +1,45 @@
+# intFRT 0.3.0.9004
+
+## Changes to CSB defaults
+
+* Both `CfAIPW` and `CfACW` now use the same ten-fold CV+ defaults with
+  prespecified and tuned thresholds. For continuous outcomes, CQR
+  replaces absolute residuals. The default quantile forest fits the
+  0.025 and 0.975 quantiles. For binary outcomes, the default is now
+  label-conditional NN with one neighbor, as in the previous tuned fit.
+  `Regressor("NN")` also defaults to one neighbor when `k` is omitted.
+  The default for `adaptive` remains `FALSE`.
+* **Earlier calls can select different ECs.** Use `cf.control = list(score = "AR")`
+  for the previous continuous score or the previous binary score with a
+  prespecified threshold. To retain pooled binary ranks for NN or NNR,
+  specify `label.conditional = FALSE` in `cf.control`. For a previous
+  two-neighbor fit, set `cf.regressor = Regressor("NN", list(k = 2L))`.
+  The legacy `compute_ada_gamma()` bootstrap is unchanged. It passes
+  scoring options to `ec_borrow()`, so specify the old score when replaying
+  an earlier analysis.
+
+## Corrections
+
+* With a label-conditional split, NN and NNR now count only calibration
+  controls with the EC's outcome in both the numerator and denominator.
+  Previously the split was stratified but both labels entered the rank.
+  Each label retains at least one calibration control. The training
+  fraction must be strictly between zero and one.
+* Label-conditional CV+ with NNR now uses both outcome classes in training
+  to calculate the distance ratio. Only same-label controls contribute to
+  the rank. Label-conditional CV+ with NN retains its original folds.
+* For `type = "full"`, binary NN (default) and NNR now exclude each
+  subject from its own neighbors in the augmented sample. Other
+  subjects at distance zero still count. Previously, self-matches
+  could give every EC a p-value of 1 when `k = 1`. Ranks still pool
+  the two labels. The augmented data use the trial factor encoding.
+* Quantile forests now use the training fold's factor levels, contrasts
+  and column order for prediction. Reordering factor levels in external
+  data no longer changes CQR scores. Unseen levels produce an error.
+* Corrected the descriptions of CV+, full conformal prediction, default
+  scoring models and binary calibration skips. The continuous tutorial
+  example now runs CQR and displays the results from that fit.
+
 # intFRT 0.3.0.9003
 
 * Use `ec_borrow(..., method = "CfAIPW", adaptive = TRUE)` or

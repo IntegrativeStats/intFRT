@@ -411,8 +411,9 @@ $$
 
 Motivated by real data scenarios where some ECs are biased ($b_j \neq 0$) while others are not ($b_j = 0$), we aim to borrow comparable ECs for efficiency gains while avoiding bias selectively. To achieve this, we individually test the conditional outcome comparability $b_j = 0$ for *each external control* using conformal $p$-values.
 
-For illustration, the following steps use split conformal calibration
-with an absolute residual score for a continuous outcome.
+To illustrate calibration, we start with a single split and an absolute
+residual score. The worked examples below use the package defaults of
+ten-fold CV+ and outcome-specific scores.
 
 1. **Split the RCT controls** into a calibration set ${C}_1$ and a training set ${C} \setminus {C}_1$.
 
@@ -428,10 +429,10 @@ $$
 p_j = \frac{\sum_{i \in {C}_1} \mathbb{I}(s_i \geq s_j) + 1}{|{C}_1| + 1}.
 $$
 
-With `adaptive = TRUE`, CSB uses CV+ calibration. Each fold serves as a calibration
+With CV+ calibration, each fold serves as a calibration
 set in turn. For each EC, the function pools the counts of held-out
 scores at least as large as that EC's score under the same fitted model.
-For binary outcomes, it makes these comparisons within each outcome label.
+For binary outcomes, the default comparisons are within each outcome label.
 
 For a selection threshold $\hat{\gamma}$, the selected external controls are
 $$
@@ -732,49 +733,6 @@ class(glm_reg)         # "Regressor.GLM" "Regressor"
 <br><br>
 
 
-### `compute_ada_gamma()` 
-
-`compute_ada_gamma()` estimates the optimal CSB threshold $\gamma$ by 
-minimizing the empirical mean squared error (MSE) of the treatment effect estimator,
-using resampling across a specified grid of $\gamma$ values. This standalone
-estimation procedure is separate from the analytic tuning performed within
-each randomization by `ec_borrow()` with `adaptive = TRUE`.
-
-#### Usage Structure
-
-```{r eval = FALSE}
-compute_ada_gamma(data.rct, data.ec,
-                  outcome.type = c("cont", "bin"),
-                  gamma.grid = seq(0.0, 1.0, by = 0.1),
-                  n.rep.gamma = 10L,
-                  n.cores = 1L,
-                  ...)
-```
-
-The arguments to `compute_ada_gamma()` are described below:
-```{r echo = FALSE}
-df <- data.frame("Input" = c("data.rct", "data.ec", "outcome.type", "gamma.grid", 
-                             "n.rep.gamma", "n.cores", "..."),
-                 "Type" = c("dataInput", "dataInput", "character", "numeric vector", "integer", "integer", ""),
-                 "Description" = c("The value object returned by `dataInput()` detailing the data and models for the RCT data set.",
-                                   "The value object returned by `dataInput()` detailing the data and models for the EC data set.",
-                                   "The type of outcome, either continuous ('cont') or binary ('bin')",
-                                   "The grid of potential gamma values to search over.",
-                                   "The number of resampling iterations for estimating the MSE given a certain gamma.",
-                                   "The number of cores to use. If 1, no parallelization is used.",
-                                   "Additional variables passed to `ec_borrow()`"))
-kable(df, align = c("l", "c", "l")) |> kableExtra::kable_styling()
-```
-
-#### Outputs
-
-A list containing 
-
-- `selected` gives the selected threshold
-- `mse.hat` gives the estimated MSE at each threshold
-
-<br><br>
-
 ### `ec_borrow()` {.tabset}
 
 Use `ec_borrow()` for both estimation and Fisher randomization tests.
@@ -783,6 +741,10 @@ For CSB with a data-driven threshold, use `adaptive = TRUE` and choose
 for a mean difference or `outcome.type = "bin"` for a risk difference.
 With `adaptive = FALSE` (the default), CSB uses the threshold in
 `gamma.select`. Other estimators such as IPW, AIPW and ACW require no threshold.
+
+The standalone `compute_ada_gamma()` remains available for legacy analyses.
+The examples here use analytic variances inside `ec_borrow()` to choose
+the threshold for the observed assignment and each randomization.
 
 <br><br>
 
@@ -859,13 +821,27 @@ kableExtra::kable(df, align = c("l", "c", "l")) |>
 
 #### Conformal Procedure Control Options
 
-Pass scoring and calibration options as a named list in `cf.control`.
-With `adaptive = TRUE`, CSB uses CV+ (`type = "cv+"`) with 10 folds by default.
+For both CfAIPW and CfACW, the following defaults apply whether you
+prespecify the threshold or use `adaptive = TRUE`.
 
-| Outcome | Score options | Settings |
-| --- | --- | --- |
-| Continuous | `"AR"` (default), `"localAR"`, `"CQR"` | For CQR, use `cf.regressor = Regressor("rq", list(tau = 0.05))` or a `"grf"` regressor. |
-| Binary | `"NN"` | Calibrate separately by label with `label.conditional = TRUE`. The default is one nearest neighbor. |
+| Outcome | Calibration | Default score | Default scoring model |
+| --- | --- | --- | --- |
+| Continuous | Ten-fold CV+ | `"CQR"` | Quantile forest, 0.025 and 0.975 quantiles |
+| Binary | Ten-fold CV+ within each label | `"NN"` | One nearest neighbor with the same outcome |
+
+Use `cf.control` to change the score or calibration settings. With
+`adaptive = TRUE`, use CV+ and select `"CQR"`, `"AR"` or `"localAR"` for a
+continuous outcome. For a binary outcome, threshold tuning requires
+label-conditional NN. With a prespecified threshold, more options
+are available below.
+
+For CQR, the default `cf.regressor = Regressor("grf", list(quantiles = 0.05))`
+fits a quantile forest. To fit linear quantile regressions, use
+`cf.regressor = Regressor("rq", list(tau = 0.05))`. Each splits the total
+tail probability equally between the two tails. If the fitted lower and
+upper quantiles are $L_i$ and $U_i$, the score is
+$\max(L_i - Y_i, Y_i - U_i)$. Observations inside the interval can
+have negative scores.
 
 ##### Conformal Type (`type`)
 
@@ -876,16 +852,26 @@ With `adaptive = TRUE`, CSB uses CV+ (`type = "cv+"`) with 10 folds by default.
 With a prespecified threshold, the following calibration methods are also available.
 
 - `"split"` partitions trial controls into training and calibration sets.
-- `"full"` fits a model separately for each EC together with the trial controls.
+- `"full"` adds one EC at a time to the trial controls, fits on this
+  augmented sample and ranks that EC against all trial controls.
+  For binary outcomes, NN (default) and NNR exclude each observation
+  itself when finding its neighbors. Other subjects with the same
+  covariates still count. Each subject needs at least `k` other subjects
+  with the same outcome in the augmented sample. Full conformal ranks
+  pool both labels.
 - `"jackknife+"` holds out one trial control at a time.
 
 ##### Additional Control Settings
 
 - `cv.folds` sets the number of CV+ folds (default 10).
 - `split.train` sets the fraction of trial controls used for training
-  with split calibration (default 0.75).
+  with split calibration (default 0.75). Within each label, a stratified
+  split rounds the training count up and reserves at least one control
+  for calibration. Each training group needs at least `k` controls.
 - `n.min` sets the minimum number of trial controls required in each
-  binary outcome category (default 3).
+  binary outcome category (default 3). Below this minimum, CSB uses NB.
+  With a prespecified threshold, `gamma.select` keeps its supplied value
+  and binary skip counters are unavailable.
 
 <br><br>
 
@@ -896,11 +882,11 @@ The following options apply when `adaptive = FALSE`. Set `score` in
 
 | Score       | Outcome Type | Description                   | `cf.regressor` Requirements                                             |
 | ----------- | ------------ | ----------------------------- | ----------------------------------------------------------------------- |
-| `'AR'`      | Any          | Absolute residuals (default)  | Any appropriate regression engine                                       |
+| `'AR'`      | Any          | Absolute residuals            | Any appropriate regression engine                                       |
 | `'localAR'` | Any          | Local absolute residuals      | Any appropriate regression engine                                       |
 | `'stdAR'`   | Binary       | Standardized local residuals  | Any appropriate regression engine                                       |
-| `'CQR'`     | Any          | Conformal Quantile Regression | `type = "grf"` (requires `quantiles`) or `type = "rq"` (requires `tau`) |
-| `'NN'`      | Binary       | Nearest Neighbor              | `type = "NN"` with `k`                                                  |
+| `'CQR'`     | Any          | Conformalized quantile regression (continuous default) | `type = "grf"` (requires `quantiles`) or `type = "rq"` (requires `tau`) |
+| `'NN'`      | Binary       | Nearest neighbor (binary default) | `type = "NN"` with `k`                                                  |
 | `'NNR'`     | Binary       | Nearest Neighbor Ratio        | `type = "NN"` with `k`                                                  |
 | `'HPS'`     | Binary       | High Probability Score        | Any appropriate regression engine                                       |
 | `'APS'`     | Binary       | Adaptive Prediction Sets      | Any appropriate regression engine                                       |
@@ -911,12 +897,26 @@ The following options apply when `adaptive = FALSE`. Set `score` in
 | `'MSE'`     | Binary       | Mean Squared Error            | Any appropriate regression engine                                       |
 | `'EL'`      | Binary       | Exponential Loss              | Any appropriate regression engine                                       |
 
-##### Label Conditional (`label.conditional`)
+##### Label-conditional calibration (`label.conditional`)
 
-For binary outcomes, `adaptive = TRUE` uses `type = "cv+"` and `score = "NN"`
-with separate calibration for each outcome label. To use this calibration
-with a prespecified threshold, set `type = "cv+"`, `score = "NN"` and
-`label.conditional = TRUE`.
+For binary NN and NNR with `type = "cv+"` or `type = "split"`, calibration
+is label-conditional by default. NN uses the distance to the k-th nearest
+training control with the same outcome. NNR divides that distance by
+the distance to the k-th nearest training control with the opposite
+outcome plus $10^{-8}$. NNR therefore needs both labels in training.
+
+For an EC with outcome $y$, count only calibration controls with that
+outcome and a score at least as large as the EC's. Divide this count
+plus one by the number of calibration controls with outcome $y$ plus one.
+CV+ sums the counts across folds before adding one. For a single split,
+this is the label-conditional rank in
+[Vovk (2012), Eq. (8)](https://proceedings.mlr.press/v25/vovk12/vovk12.pdf#page=6)
+expressed using nonconformity scores.
+
+For a prespecified threshold, use `cf.control = list(type = "split")`
+for a single label-conditional NN split on binary data. To pool the two
+labels during calibration, set `label.conditional = FALSE` in `cf.control`.
+For the previous absolute residual score, set `cf.control = list(score = "AR")`.
 
 #### Output
 
@@ -973,9 +973,9 @@ data("intFRTToy", package = "intFRT")
 ### Continuous outcome
 
 We estimate the mean treatment effect in the trial population.
-The default score for CV+ is the absolute residual (`"AR"`). Other
-continuous scores are `"localAR"` and `"CQR"`. For example, set
-`cf.control = list(score = "CQR")` with an `"rq"` or `"grf"` regressor.
+Here we use the default CV+ and CQR settings. The quantile forest fits
+two conditional quantiles in each training fold. For smaller training
+sets, check that the scoring model can be fitted in every fold.
 The fit estimates the residual variance ratio using the randomized
 controls and selected ECs.
 
@@ -1002,13 +1002,15 @@ fit_cont$fallback$ec.residual.df$count
 fit_cont$grid$gamma[fit_cont$permutations[, "index"]]
 ```
 
-The observed fit selects a threshold of 0.8 and borrows 6 of the 50 ECs.
+The observed fit selects a threshold of `r fit_cont$gamma.select` and
+borrows `r length(fit_cont$id.sel)` of the `r nrow(intFRTToy.ec)` ECs.
 The printed `ess.sel` is the effective sample size of the weighted control
 group minus the number of trial controls, truncated at zero. It can be zero even when
 `n.sel` is positive.
 
-The final line shows the thresholds selected under reassignment. For
-example, the first three draws select 0.7, 0.8 and 0.5.
+The final line shows the selected threshold for each reassignment.
+The first three values are
+`r paste(fit_cont$grid$gamma[fit_cont$permutations[1:3, "index"]], collapse = ", ")`.
 
 If the selected ECs leave no residual degrees of freedom to estimate
 their variance, that candidate uses NB. In `fit_cont$fallback$ec.residual.df`,
@@ -1055,7 +1057,8 @@ fit_bin$fallback$count
 fit_bin$grid$gamma[fit_bin$permutations[, "index"]]
 ```
 
-The observed fit selects a threshold of 0.6 and borrows 8 ECs.
+The observed fit selects a threshold of `r fit_bin$gamma.select` and
+borrows `r length(fit_bin$id.sel)` ECs.
 The printed estimates include the risk difference, risk ratio and odds
 ratio. Only the risk difference enters threshold selection and the FRT.
 

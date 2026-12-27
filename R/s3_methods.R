@@ -1,9 +1,6 @@
 #' @describeIn ec_borrow Selected vs. Not-Selected External Controls
 #' @param x An object of class ecBorrow as returned by 'ec_borrow()'.
 #' @param y Ignored.
-#' @param cf.regressor The conformal score Regressor object. 
-#'   Must be one of type = 'grf' (uses grf::quantile_forest) or 
-#'     type = 'rq' (uses quantreg::rq).
 #' @param ... Ignored.
 #' @import quantreg
 #' @import ggplot2

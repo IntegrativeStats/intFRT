@@ -15,7 +15,7 @@ fit_fixed_df <- function(data, method = "CfAIPW", gamma = .5, B = 0L,
   d <- dataInput(data$trial, data$external, models = data$models)
   suppressMessages(ec_borrow(d[[1]], d[[2]], outcome.type = "cont", method = method,
     outcome.regressor = regressor, gamma.select = gamma, seed = 1234,
-    cf.control = list(cv.folds = 4L), n.fisher = B, max.r = 10))
+    cf.control = list(score = "AR", cv.folds = 4L), n.fisher = B, max.r = 10))
 }
 
 test_that("CSB with a prespecified threshold uses NB for a saturated EC fit and counts the affected draws", {

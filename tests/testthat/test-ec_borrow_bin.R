@@ -19,7 +19,7 @@ test_that("compare original to new for a CfAIPW", {
       n.fisher = 3, n.boot = 100,
       gamma.select = 0.6, max.r = Inf,
       cf.control = list(type = "cv+", cv.folds = 10, split.train = 0.75, score = score,
-                        n.min = 3L),
+                        n.min = 3L, label.conditional = FALSE),
       small.n.adj = TRUE,
       seed = 684654
     ))
@@ -84,7 +84,7 @@ test_that("compare original to new for a CfAIPW", {
       n.fisher = 10, n.boot = 100,
       gamma.select = 0.6, max.r = Inf,
       cf.control = list(type = "cv+", cv.folds = 10, split.train = 0.75, score = score,
-                        n.min = 3L),
+                        n.min = 3L, label.conditional = FALSE),
       small.n.adj = TRUE,
       seed = 684654
     ))

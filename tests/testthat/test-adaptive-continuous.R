@@ -77,7 +77,8 @@ test_that("continuous CSB recalibrates and retunes for every randomization", {
   }
   adaptive <- function(x, draws) {
     ec_borrow(adaptive = TRUE, x[[1]], x[[2]], outcome.type = "cont", method = "CfAIPW",
-                       gamma.grid = grid, n.fisher = draws, seed = score.seed,
+                       cf.control = list(score = "AR"), gamma.grid = grid,
+                       n.fisher = draws, seed = score.seed,
                        fisher.seed = fisher.seed)
   }
   x <- inputs(intFRTToy.rct$A)

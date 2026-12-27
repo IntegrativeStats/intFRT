@@ -9,7 +9,7 @@ Regressor(type = c("glm", "lm", "rq", "grf", "NN", "parsnip"), args = list())
 \arguments{
 \item{type}{A character string indicating which regression engine to use.
 Must be one of \code{"glm"} (stats::glm), \code{"lm"} (stats::lm),
-\code{"grf"} (grf::quantile_forest), \code{"rg"} (quantreg::rq),
+\code{"grf"} (grf::quantile_forest), \code{"rq"} (quantreg::rq),
 \code{"NN"} (RANN::nn2) or \code{"parsnip"}.
 This determines the method used to fit the model.}
 

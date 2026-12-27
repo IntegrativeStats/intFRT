@@ -33,7 +33,7 @@ fit <- function(regressor, ...) {
 #'
 #' @param type A character string indicating which regression engine to use.
 #'   Must be one of `"glm"` (stats::glm), `"lm"` (stats::lm), 
-#'   `"grf"` (grf::quantile_forest), `"rg"` (quantreg::rq), 
+#'   `"grf"` (grf::quantile_forest), `"rq"` (quantreg::rq),
 #'   `"NN"` (RANN::nn2) or `"parsnip"`. 
 #'   This determines the method used to fit the model.
 #'

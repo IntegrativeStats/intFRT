@@ -42,15 +42,15 @@ request bootstrap standard errors with `n.boot`.
 
 ## Installation
 
-Install the latest version from GitHub. The example below requires
-intFRT 0.3.0.9003 or later.
+Install the latest version from GitHub. The defaults described here apply
+from intFRT 0.3.0.9004 onward.
 
 ```r
 # install.packages("pak")
 pak::pkg_install("IntegrativeStats/intFRT")
 
-# If the default branch lacks the adaptive argument, install the feature branch.
-if (!"adaptive" %in% names(formals(intFRT::ec_borrow)))
+# Until the update reaches the default branch, use the PR branch.
+if (packageVersion("intFRT") < "0.3.0.9004")
   pak::pkg_install("IntegrativeStats/intFRT@feature/adaptive-csb")
 
 # To reproduce a specific revision, replace SHA with its commit ID.
@@ -137,6 +137,14 @@ selects a threshold from `gamma.grid` and repeats the choice for each
 treatment reassignment. With `adaptive = FALSE` (the default), it uses
 the prespecified `gamma.select` throughout. In both cases the FRT repeats
 EC selection and model fitting.
+
+Both settings default to ten-fold CV+. For this binary outcome, each EC
+is scored by the distance to its nearest training control with the same
+outcome. Only held-out controls with that outcome enter its rank.
+For continuous outcomes, the default is conformalized quantile regression
+(CQR) with a quantile forest. To use the previous absolute residual score,
+set `cf.control = list(score = "AR")`. See [NEWS](NEWS.md) for other
+changes to earlier defaults.
 
 ```r
 models <- list(

@@ -31,7 +31,7 @@ test_that("CfACW with threshold tuning matches ACW, NB and each fixed fit under 
   for (type in c("cont", "bin")) {
     trial <- intFRTToy.rct
     ec <- intFRTToy.ec
-    cc <- list()
+    cc <- list(score = "AR")
     if (type == "bin") {
       trial$Y <- as.integer(trial$Y > 1)
       ec$Y <- as.integer(ec$Y > 1)
@@ -44,7 +44,7 @@ test_that("CfACW with threshold tuning matches ACW, NB and each fixed fit under 
       run <- function(method, ...) ec_borrow(d[[1]], d[[2]], outcome.type = type,
         method = method, seed = 1234, ...)
       fit <- run("CfACW", adaptive = TRUE, gamma.grid = grid, fisher.seed = 2026,
-                 n.fisher = if (i == 0L) B else 0L)
+                 cf.control = cc, n.fisher = if (i == 0L) B else 0L)
       expect_identical(attr(fit, "method"), "CfACW")
       expect_null(fit$CfAIPW)
       k <- which.min(fit$grid$corrected)

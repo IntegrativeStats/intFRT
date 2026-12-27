@@ -12,7 +12,8 @@ test_that("CSB with threshold tuning records saturated candidate fits and keeps 
   d <- dataInput(trial, ec, models = models)
   for (method in c("CfAIPW", "CfACW")) {
     run <- function(d, B = 0L) ec_borrow(d[[1]], d[[2]], method = method, adaptive = TRUE,
-                                         n.fisher = B, seed = 1234, fisher.seed = 2026)
+                                         cf.control = list(score = "AR"), n.fisher = B,
+                                         seed = 1234, fisher.seed = 2026)
     fit <- run(d, 3L)
     flags <- fit$fallback$ec.residual.df
     expect_equal(sum(fit$p.ec > .8), 6L)
