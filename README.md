@@ -49,10 +49,6 @@ from intFRT 0.3.0.9004 onward.
 # install.packages("pak")
 pak::pkg_install("IntegrativeStats/intFRT")
 
-# Until the update reaches the default branch, use the PR branch.
-if (packageVersion("intFRT") < "0.3.0.9004")
-  pak::pkg_install("IntegrativeStats/intFRT@feature/adaptive-csb")
-
 # To reproduce a specific revision, replace SHA with its commit ID.
 # pak::pkg_install("IntegrativeStats/intFRT@SHA")
 
