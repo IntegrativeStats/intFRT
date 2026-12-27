@@ -81,8 +81,10 @@ Default is 0, meaning no bootstrap sampling is performed. To obtain
 reliable SE, set \code{n.boot > 5000}.}
 
 \item{gamma.select}{Numeric value controlling the conformal selective borrowing
-threshold. Default is \code{0.6}. It can also be adaptively determined using
-\code{\link[=compute_ada_gamma]{compute_ada_gamma()}}.}
+threshold (default 0.6). Both CfAIPW and CfACW retain only external
+controls with conformal p-values strictly greater than the threshold.
+Ties are excluded. The method uses no borrowing if fewer than five
+controls qualify, as always occurs at threshold 1. See \code{\link[=compute_ada_gamma]{compute_ada_gamma()}}.}
 
 \item{cf.control}{A named list of control settings for the conformal
 inference procedure. The following elements are supported:
@@ -177,7 +179,7 @@ A list containing the following elements:
 \item \code{seed}: Random seed for the analysis.
 where \if{html}{\out{<method>}} is the name of the estimator requested through input \code{method}.
 If outcome.type = "bin", results for 3 estimators are returned
-("RD" = relative difference; "RR" = relative risk; and "OR" = odds ratio)
+("RD" = risk difference; "RR" = relative risk; and "OR" = odds ratio)
 }
 }
 \description{
@@ -185,7 +187,8 @@ This function implements Fisher randomization tests (FRT) and Conformal
 Selective Borrowing (CSB) in hybrid controlled trials. This function also
 includes a series of external control borrowing estimators and their
 inference results based on asymptotic normality for comparison (see the
-\code{method} argument).
+\code{method} argument). For adaptive CfAIPW with threshold selection
+repeated within each randomization, use \code{\link[=ec_borrow_adaptive]{ec_borrow_adaptive()}}.
 }
 \section{Functions}{
 \itemize{
@@ -204,8 +207,7 @@ data_obj <- dataInput(intFRTToy.rct, intFRTToy.ec,
                                     cf = ~ X1))
 
 # Perform Fisher Randomization Test with No Borrowing
-# FRT with 10 randomizations for illustration;
-# recommend n_fisher = 5000 for more powerful results
+# Use 10 randomizations for illustration.
 result_nb <- ec_borrow(data.rct = data_obj[[1L]], data.ec = data_obj[[2L]], 
                        outcome.type = "cont",
                        method = "NbCovAdj",
@@ -214,13 +216,9 @@ result_nb <- ec_borrow(data.rct = data_obj[[1L]], data.ec = data_obj[[2L]],
 # View results
 print(result_nb)
 
-# Perform Fisher Randomization Test with Conformal Selective Borrowing
-result_csb <- ec_borrow(data.rct = data_obj[[1L]], data.ec = data_obj[[2L]], 
-                        outcome.type = "cont",
-                        method = "CfAIPW",
-                        gamma.select = 0.6,
-                        n.fisher = 10L)
-# View results
-print(result_csb)
+# For adaptive CSB, repeat threshold selection in every randomization.
+result_csb <- ec_borrow_adaptive(data_obj[[1L]], data_obj[[2L]],
+  outcome.type = "cont", n.fisher = 10L, seed = 1234, fisher.seed = 2026)
+result_csb$frt
 
 }

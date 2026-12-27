@@ -66,7 +66,7 @@ test_that("strict screening, paired variance and the smallest minimizer agree", 
   expect_equal(unname(fit$CfAIPW$sd.hat["RD"]), expected$se[2])
 })
 
-test_that("fixed-threshold fits retain ties and agree on the same subsets", {
+test_that("fixed and adaptive fits exclude threshold ties and agree on the same subsets", {
   x <- adaptive_inputs()
   fit <- ec_borrow_adaptive(x[[1]], x[[2]], gamma.grid = c(0, .05, 1))
   fixed <- function(g) {
@@ -75,10 +75,10 @@ test_that("fixed-threshold fits retain ties and agree on the same subsets", {
               cf.control = list(score = "NN", label.conditional = TRUE),
               gamma.select = g, seed = 1234)
   }
-  expect_equal(fixed(.05)$CfAIPW$n.sel, 26)
-  expect_equal(fixed(1)$CfAIPW$n.sel, 6)
+  expect_equal(fixed(.05)$CfAIPW$n.sel, 6)
+  expect_equal(fixed(1)$CfAIPW$n.sel, 0)
   expect_equal(fit$grid$n.sel, c(26, 6, 0))
-  expect_equal(fit$CfAIPW$ci, fixed(.5)$CfAIPW$ci)
+  expect_equal(fit$CfAIPW$ci, fixed(.05)$CfAIPW$ci)
   nb <- ec_borrow(x[[1]], x[[2]], outcome.type = "bin", method = "NbCovAdj")
   fb <- ec_borrow(x[[1]], x[[2]], outcome.type = "bin", method = "AIPW")
   expect_equal(fit$grid$rd[c(1, 3)],
@@ -100,7 +100,7 @@ test_that("nonconstant covariates reproduce a seeded fixed-threshold fit", {
   fixed <- ec_borrow(x[[1]], x[[2]], outcome.type = "bin", method = "CfAIPW",
                      cf.regressor = Regressor("NN", list(k = 1L)),
                      cf.control = list(score = "NN", label.conditional = TRUE),
-                     gamma.select = .5 + 1e-8, seed = 1234)
+                     gamma.select = .5, seed = 1234)
   i <- match(.5, fit$grid$gamma)
   expect_equal(fit$id.grid[[i]], fixed$id.sel)
   expect_equal(fit$grid$rd[i], unname(fixed$CfAIPW$tau.hat["RD"]))
@@ -177,7 +177,7 @@ test_that("adaptive borrowing validates inputs and requires both endpoints", {
   for (grid in list(c(0, .5), c(.5, 1), c(0, NA, 1), c(0, 1, 1.1))) {
     expect_error(run(gamma.grid = grid))
   }
-  expect_error(run(outcome.type = "cont"))
+  expect_error(run(outcome.type = "other"), "outcome.type")
   expect_error(run(method = "AIPW"))
   expect_error(run(n.fisher = -1L))
   expect_error(run(n.fisher = 1.5))

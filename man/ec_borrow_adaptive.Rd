@@ -2,7 +2,7 @@
 % Please edit documentation in R/ec_borrow_adaptive.R
 \name{ec_borrow_adaptive}
 \alias{ec_borrow_adaptive}
-\title{Adaptive conformal selective borrowing for a binary risk difference}
+\title{Adaptive conformal selective borrowing for continuous and binary outcomes}
 \usage{
 ec_borrow_adaptive(
   data.rct,
@@ -10,31 +10,39 @@ ec_borrow_adaptive(
   outcome.type = "bin",
   method = "CfAIPW",
   gamma.grid = (0:10)/10,
-  cf.regressor = Regressor("NN", list(k = 1L)),
-  cf.control = list(score = "NN", label.conditional = TRUE),
+  cf.regressor = NULL,
+  cf.control = list(),
   n.fisher = 0L,
   seed = NULL,
   fisher.seed = NULL,
   small.n.adj = TRUE,
-  sig.level = 0.05
+  sig.level = 0.05,
+  max.r = Inf
 )
 }
 \arguments{
 \item{data.rct, data.ec}{Trial and external-control objects returned together
-by \code{\link[=dataInput]{dataInput()}}. Supply numeric binary outcomes, a binary trial assignment,
+by \code{\link[=dataInput]{dataInput()}}. Provide finite numeric outcomes, a binary trial assignment,
 untreated external controls and outcome, ps, ss and cf models.}
 
-\item{outcome.type, method}{Currently only \code{"bin"} and \code{"CfAIPW"} are supported.}
+\item{outcome.type}{Use \code{"cont"} for a continuous mean difference (ATE)
+or \code{"bin"} (default) for a risk difference (RD) with outcomes coded 0/1.}
 
-\item{gamma.grid}{Numeric vector of thresholds from 0 to 1, including both endpoints.
-Duplicate thresholds are removed and the grid is sorted.}
+\item{method}{The adaptive estimator is \code{"CfAIPW"}.}
 
-\item{cf.regressor}{A nearest-neighbor \code{\link[=Regressor]{Regressor()}} with positive integer
-\code{k} (default 1). Each training fold must have at least \code{k} observations.}
+\item{gamma.grid}{Numeric vector of thresholds from 0 to 1, including both
+endpoints. Duplicate thresholds are removed and the grid is sorted.}
 
-\item{cf.control}{Named list of label-conditional NN settings. Defaults are
-\code{type = "cv+"}, \code{score = "NN"}, \code{label.conditional = TRUE},
-\code{cv.folds = 10} and \code{n.min = 3}. Both counts must be at least two.}
+\item{cf.regressor}{Optional scoring \code{\link[=Regressor]{Regressor()}}. The default is a Gaussian
+GLM for continuous absolute residual scores and nearest neighbors with
+\code{k = 1} for binary outcomes. Each training fold must have at least \code{k}
+observations of the required label. For CQR use an rq or grf regressor.}
+
+\item{cf.control}{Named list of scoring options. Both outcome types use
+\code{type = "cv+"} with \code{cv.folds = 10} by default. Continuous outcomes
+use \code{score = "AR"} by default and also support \code{"localAR"} and \code{"CQR"}.
+Binary outcomes use \code{score = "NN"}, \code{label.conditional = TRUE} and
+\code{n.min = 3}. The fold count and \code{n.min} must be at least two.}
 
 \item{n.fisher}{Number of complete randomizations preserving trial arm sizes.
 The default of zero skips testing.}
@@ -48,37 +56,48 @@ default it is derived from \code{seed}.}
 \item{small.n.adj}{Use the degrees-of-freedom adjustment of \code{\link[=ec_borrow]{ec_borrow()}}.}
 
 \item{sig.level}{Significance level for pointwise Wald intervals.}
+
+\item{max.r}{Positive upper bound on the continuous residual variance ratio.
+The default \code{Inf} leaves the ratio uncapped. It is one for binary outcomes.}
 }
 \value{
 An \code{ecBorrow} object. \code{CfAIPW} contains the selected fit.
 \code{gamma.select}, \code{id.sel}, \code{id.grid} and \code{p.ec} give the selected threshold,
 borrowed external row indices, indices by threshold and external p-values
-(NA if calibration was skipped). \code{grid} contains RDs, standard errors,
+(NA if calibration was skipped). \code{grid} contains the continuous mean
+difference (\code{ate}) or binary risk difference (\code{rd}), standard errors,
 intervals, retained counts, paired variances (\code{vdiff}), squared differences
 (\code{gap2}), and criteria with (\code{corrected}) and without (\code{raw}) truncation.
-\code{frt} reports observed RDs, absolute exceedance counts, plus-one p-values
-and Monte Carlo standard errors. \code{permutations} contains RDs and a one-based
-grid index per assignment. Both are NULL if no test was requested.
+\code{frt} reports observed estimates (\code{ATE} or \code{RD}), absolute exceedance
+counts, plus-one p-values and Monte Carlo standard errors. \code{permutations}
+contains NB, FB, CSB and a one-based grid index per assignment. Both
+objects are NULL if no test was requested.
 \code{fallback} records sparse-label calibration skips for the observed data
 (\code{observed}), each permutation (\code{permutations}) and their total excluding
 the observed data (\code{count}). \code{seed} and \code{fisher.seed} record the seeds used.
 }
 \description{
-Estimate a trial risk difference (RD) with a data-adaptive selection
-threshold. Optionally run two-sided Fisher randomization tests for no
-borrowing (NB), full borrowing (FB) and adaptive borrowing (CSB).
+Estimate a mean difference or risk difference in the trial population.
+Optionally run two-sided Fisher randomization tests for no borrowing (NB),
+full borrowing (FB) and adaptive conformal selective borrowing (CSB).
 }
 \details{
-This function uses logistic regressions and retains external controls with
-conformal p-values strictly greater than the candidate threshold. A candidate
-retaining fewer than five controls uses NB. If either outcome occurs fewer
-than \code{n.min} times among randomized controls, CSB skips calibration and uses
-NB (threshold 1). In either case FB still uses all external controls.
+Continuous fits use Gaussian outcome models and calibrate scores on all
+randomized controls. For each borrowed set the residual variance ratio
+compares the randomized controls with those external controls. Each group
+requires at least two observations for its variance. Binary fits use
+logistic outcome models and calibrate within each outcome label.
 
-The criterion adds the squared RD standard error to the positive part of
+A candidate retains external controls with conformal p-values strictly
+greater than the threshold. Fewer than five qualifying controls gives NB.
+For binary outcomes, if either label occurs fewer than \code{n.min} times
+among randomized controls, CSB skips calibration and uses NB (threshold 1).
+The separate FB estimate always uses all external controls.
+
+The criterion adds the squared standard error to the positive part of
 the squared difference from NB minus the variance of that difference.
-The latter uses paired, centered contributions on the shared trial rows
-and zero NB contributions on external rows. The smallest minimizer wins.
+The latter uses paired contributions on shared trial rows and zero NB
+contributions on external rows. The smallest minimizer wins.
 Wald intervals treat the selected set and threshold as fixed.
 
 Under the sharp null, each permutation of trial treatment labels repeats
@@ -87,6 +106,14 @@ stay fixed. This test assumes complete randomization with fixed arm sizes.
 A failed fit stops the test and identifies the assignment.
 }
 \examples{
+data(intFRTToy)
+d <- dataInput(intFRTToy.rct, intFRTToy.ec, models = list(
+  outcome = Y ~ A + X1 + X2, ps = A ~ 1, ss = ~ X2, cf = ~ X1 + X2))
+fit <- ec_borrow_adaptive(d[[1]], d[[2]], outcome.type = "cont",
+  n.fisher = 5, seed = 1234, fisher.seed = 2026)
+fit$frt
+fit$grid$gamma[fit$permutations[, "index"]]
+
 set.seed(17)
 trial <- data.frame(A = rep(0:1, each = 40), Y = rbinom(80, 1, .5), X = rnorm(80))
 external <- data.frame(A = 0, Y = rbinom(40, 1, .5), X = rnorm(40))

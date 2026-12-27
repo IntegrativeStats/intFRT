@@ -1,3 +1,5 @@
 library(testthat)
 library(intFRT)
 source(file.path("testthat", "test-adaptive-csb.R"))
+source(file.path("testthat", "test-strict-selection.R"))
+source(file.path("testthat", "test-adaptive-continuous.R"))

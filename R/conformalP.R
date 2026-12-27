@@ -4,6 +4,7 @@
 #' @param cf.control A list object.
 #' @param n.test A scalar integer.
 #' @param n.cal A scalar integer.
+#' @param counts.only Return comparison counts for cross-validation.
 #' @param ... Additional arguments passed to .cfScore()
 #'
 #' @returns A numeric vector.
@@ -11,7 +12,8 @@
 #' @importFrom utils head tail
 #' @include cfScore.R dataInput.R Regressor.R
 #' @keywords internal
-.conformalP_iteration <- function(train, test, score, cf.regressor, n.test, n.cal, ...) {
+.conformalP_iteration <- function(train, test, score, cf.regressor, n.test, n.cal, ...,
+                                  counts.only = FALSE) {
 
   stopifnot(
     "`train` must be a dataInput object" = !missing(train) && 
@@ -34,16 +36,26 @@
   score_test <- utils::head(score_pred, n.test)
   score_cal <- utils::tail(score_pred, n.cal)
 
-  sapply(score_test,
-         function(x, y) mean(c(y >= x, 1.0)),
-         y = score_cal)
-  
+  # Score ties count toward the conformal rank. Pool integer counts across
+  # folds before division so roundoff cannot change selection at a tie.
+  counts <- vapply(score_test, function(x) sum(score_cal >= x), numeric(1L))
+  if (counts.only) return(counts)
+  (counts + 1) / (n.cal + 1)
+}
+
+# Fixed and adaptive CSB share the same strict threshold and minimum size.
+.csb_indices <- function(p, gamma) {
+  if (!length(p) || any(!is.finite(p) | p <= 0 | p > 1))
+    stop("Invalid conformal p-values.")
+  keep <- which(p > gamma)
+  if (length(keep) < 5L) integer() else keep
 }
 
 .conformalP <- function(cf.control, ...) {
   switch(cf.control$type,
          "full" = .conformalP.full(cf.control = cf.control, ...),
          "cv" = .conformalP.cv(cf.control = cf.control, ...),
+         "jackknife" =,
          "jackknife+" = .conformalP.jackknife(cf.control = cf.control, ...),
          "split" = .conformalP.split(cf.control = cf.control, ...))
 }
@@ -164,34 +176,22 @@
   
   if (isTRUE(cf.control$label.conditional) && data.rct$outcome.type == "bin") {
     return(.conformalP.cv.label(data.rct, data.ec, cf.control, cf.regressor, ...))
-  } else {
-    split_ids <- split(seq_len(n_rct),
-        rep(seq_len(cf.control$cv.fold), ceiling(n_rct / cf.control$cv.fold))[seq_len(n_rct)] |> sample())
   }
-  
-  compare_all <- list()
-  
-  for (i in seq_len(length(split_ids))) {
-    data_subset <- seq_len(n_rct) %in% split_ids[[i]]
-    data_train <- .subset(data.rct, !data_subset)
-    data_test <- .combine(data.ec,
-                          .subset(data.rct, data_subset))
-
-    tmp <- .conformalP_iteration(train = data_train, 
-                                 test = data_test, 
-                                 score = cf.control$score, 
-                                 n.test = n_ec, 
-                                 n.cal = length(split_ids[[i]]), 
-                                 cf.regressor = cf.regressor) |> unname()
-    compare_all[[i]] <-  tmp * {length(split_ids[[i]]) + 1.0} - 1.0
-
+  folds <- cf.control[["cv.fold"]]
+  if (is.null(folds)) folds <- cf.control$cv.folds
+  fold_id <- sample(rep_len(seq_len(min(folds, n_rct)), n_rct))
+  split_ids <- split(seq_len(n_rct), fold_id)
+  counts <- numeric(n_ec)
+  for (held_out in split_ids) {
+    train <- .subset(data.rct, !seq_len(n_rct) %in% held_out)
+    test <- .combine(data.ec, .subset(data.rct, held_out))
+    counts <- counts + .conformalP_iteration(
+      train = train, test = test, score = cf.control$score,
+      n.test = n_ec, n.cal = length(held_out), cf.regressor = cf.regressor,
+      counts.only = TRUE
+    )
   }
-
-  compare_all <- do.call(cbind, compare_all)
-
-  res <-{{rowSums(compare_all) + 1.0}} |> unname()
-  res <- res / {n_rct + 1L}
-  res
+  unname((counts + 1) / (n_rct + 1))
 }
 
 .conformalP.cv.label <- function(data.rct, data.ec, cf.control, cf.regressor, ...) {
@@ -201,29 +201,15 @@
     "`data.ec` must be a dataInput object" = !missing(data.ec) && is.dataInput(data.ec)
   )
   
-  id_y0 <- which(data.rct$Y == 0L)
-  id_y1 <- which(data.rct$Y == 1L)
-
   cf.control$label.conditional <- FALSE
-  y0 <- .conformalP.cv(.subset(data.rct, id_y0), .subset(data.ec, data.ec$Y == 0L), 
-                       cf.control, cf.regressor, ...)
-
-  y1 <- .conformalP.cv(.subset(data.rct, id_y1), .subset(data.ec, data.ec$Y == 1L), 
-                       cf.control, cf.regressor, ...)    
-
   res <- numeric(nrow(data.ec$data))
-  res[data.ec$Y == 0L] <- y0
-  res[data.ec$Y == 1L] <- y1
-  res
-  
-  res <- numeric(nrow(data.ec$data))
-  
-  id_test <- seq_len(nrow(data.ec$data))
-  id_test_Y0 <- id_test[data.ec$Y == 0L]
-  id_test_Y1 <- id_test[data.ec$Y == 1L]
-  
-  res[id_test_Y0] <- y0
-  res[id_test_Y1] <- y1
+  for (y in 0:1) {
+    j <- which(data.ec$Y == y)
+    if (!length(j)) next
+    i <- which(data.rct$Y == y)
+    res[j] <- .conformalP.cv(.subset(data.rct, i), .subset(data.ec, j),
+                              cf.control, cf.regressor, ...)
+  }
   res
 }
 

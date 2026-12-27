@@ -4,7 +4,8 @@
 #' Selective Borrowing (CSB) in hybrid controlled trials. This function also
 #' includes a series of external control borrowing estimators and their
 #' inference results based on asymptotic normality for comparison (see the
-#' `method` argument).
+#' `method` argument). For adaptive CfAIPW with threshold selection
+#' repeated within each randomization, use [ec_borrow_adaptive()].
 #'
 #' @param data.rct The value object returned by \code{dataInput()} for the
 #'   data from a randomized clinical trial (RCT). See \link{dataInput} for
@@ -35,8 +36,10 @@
 #'   Default is 0, meaning no bootstrap sampling is performed. To obtain
 #'   reliable SE, set `n.boot > 5000`.
 #' @param gamma.select Numeric value controlling the conformal selective borrowing
-#'   threshold. Default is `0.6`. It can also be adaptively determined using
-#'   [compute_ada_gamma()].
+#'   threshold (default 0.6). Both CfAIPW and CfACW retain only external
+#'   controls with conformal p-values strictly greater than the threshold.
+#'   Ties are excluded. The method uses no borrowing if fewer than five
+#'   controls qualify, as always occurs at threshold 1. See [compute_ada_gamma()].
 #' @param cf.control A named list of control settings for the conformal 
 #'   inference procedure. The following elements are supported:
 #'   \describe{
@@ -111,7 +114,7 @@
 #'    * `seed`: Random seed for the analysis.
 #' where <method> is the name of the estimator requested through input `method`.
 #' If outcome.type = "bin", results for 3 estimators are returned 
-#' ("RD" = relative difference; "RR" = relative risk; and "OR" = odds ratio)
+#' ("RD" = risk difference; "RR" = relative risk; and "OR" = odds ratio)
 #' 
 #' @examples
 #' data(intFRTToy)
@@ -123,8 +126,7 @@
 #'                                     cf = ~ X1))
 #'
 #' # Perform Fisher Randomization Test with No Borrowing
-#' # FRT with 10 randomizations for illustration;
-#' # recommend n_fisher = 5000 for more powerful results
+#' # Use 10 randomizations for illustration.
 #' result_nb <- ec_borrow(data.rct = data_obj[[1L]], data.ec = data_obj[[2L]], 
 #'                        outcome.type = "cont",
 #'                        method = "NbCovAdj",
@@ -133,14 +135,10 @@
 #' # View results
 #' print(result_nb)
 #'
-#' # Perform Fisher Randomization Test with Conformal Selective Borrowing
-#' result_csb <- ec_borrow(data.rct = data_obj[[1L]], data.ec = data_obj[[2L]], 
-#'                         outcome.type = "cont",
-#'                         method = "CfAIPW",
-#'                         gamma.select = 0.6,
-#'                         n.fisher = 10L)
-#' # View results
-#' print(result_csb)
+#' # For adaptive CSB, repeat threshold selection in every randomization.
+#' result_csb <- ec_borrow_adaptive(data_obj[[1L]], data_obj[[2L]],
+#'   outcome.type = "cont", n.fisher = 10L, seed = 1234, fisher.seed = 2026)
+#' result_csb$frt
 #'
 #' @importFrom stats reformulate
 #' @include boot_S3.R dataInput.R estFun_S3.R fisher_S3.R processDataInput.R stopTests.R

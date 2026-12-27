@@ -600,7 +600,7 @@ ec_borrow_orig <- function(
         cf, cf_score, cf_model, split_train, cv_fold, sig_level
       )
 
-      bias_ec <- ifelse(p_cf >= gamma_sel, 0, 1)
+      bias_ec <- ifelse(p_cf > gamma_sel, 0, 1)
 
       if (sum(bias_ec == 0) < 5) {
         rct_aipw(dat, family, outcome_model, small_n_adj) %>%
@@ -631,7 +631,7 @@ ec_borrow_orig <- function(
         cf, cf_score, cf_model, split_train, cv_fold, sig_level
       )
 
-      bias_ec <- ifelse(p_cf >= gamma_sel, 0, 1)
+      bias_ec <- ifelse(p_cf > gamma_sel, 0, 1)
  
       if (sum(bias_ec == 0) < 5) {
         rct_aipw(dat, family, outcome_model, small_n_adj) %>%

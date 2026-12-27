@@ -430,34 +430,37 @@ You can further customize this procedure with the `cf.control` argument:
 - Use cross-validation plus (`type = "cv+"`) instead of split conformal (`type = "split"`) to improve efficiency in distinguishing between biased and unbiased ECs.
 - Use conformal quantile regression (`score = "CQR"`) instead of absolute residuals (`score = "AR"`), which is better suited for heavy-tailed outcome distributions.
 
-After obtaining the $p_j$ for each EC, larger values indicate ECs that should be borrowed, while smaller values suggest they should not. But how do we determine the selection threshold $\gamma$? The key idea is to minimize the empirical MSE of a class of CSB AIPW estimators $\hat{\tau}_{\gamma}$, indexed by $\gamma$, using `compute_ada_gamma()`.
-
-We then apply the data-adaptive threshold $\hat{\gamma}$ to select ECs:  
+For a selection threshold $\hat{\gamma}$, the selected external controls are
 $$
-\hat{\mathcal{E}} = \{j \in \mathcal{E} : p_j \geq \hat{\gamma}\}.
-$$  
-By replacing $\mathcal{E}$ with $\hat{\mathcal{E}}$ in $\hat{\theta}_{0,\text{AIPW}}$ and $\hat{\theta}_{0,\text{ACW}}$, we obtain the conformal variants $\hat{\theta}_{0,\text{CfAIPW}}$ and $\hat{\theta}_{0,\text{CfACW}}$, implemented by setting `method = "CfAIPW"` or `method = "CfACW"` in `ec_borrowing()`.
-
-
+\hat{\mathcal{E}} = \{j \in \mathcal{E} : p_j > \hat{\gamma}\}.
+$$
+Using this set in the AIPW or ACW estimator gives the corresponding
+selective borrowing estimator. For adaptive CfAIPW, the same criterion
+applies to continuous mean differences and binary risk differences.
+At each threshold, compare the candidate estimate with the no-borrowing
+estimate. Square their difference and subtract its estimated variance,
+accounting for the trial participants shared by both fits. Replace a
+negative result with zero, then add the estimated variance of the
+candidate estimate. Select the smallest threshold that minimizes this sum.
 
 ### Fisher Randomization Test (FRT)
 
-In addition to the estimator $\hat{\tau}_{\hat{\gamma}}$ and its asymptotic inference results, another key feature of `intFRT` is the Fisher Randomization Test, which provides finite-sample exact type I error control for testing the sharp null hypothesis:
+With either outcome type, `ec_borrow_adaptive()` tests the sharp null
 $$
 H_0: Y_i(0) = Y_i(1), \quad \forall i \in \text{RCT}.
 $$
 
-1. **Test statistic:** Determine a test statistic (e.g., `method = "CfAIPW"`) and compute its value under the observed assignment, $T(\boldsymbol{A}^{\rm obs})$.
-
-2. **Analyze as you randomize:**  
-   - For RCT patients, generate random assignments $A_i^b$ according to the original randomization scheme.  
-   - For EC units, keep $A_i^b \equiv 0$ since their treatment status remains fixed during randomization.  
-   - Repeat the randomization $B$ times and calculate $T(\boldsymbol{A}^b)$.  
-   - Key reminder: if using $\hat{\theta}_{0,\text{CfAIPW}}$, the selected EC set $\hat{\mathcal{E}}$ will change with $\boldsymbol{A}^b$ to accommodate selection uncertainty.  
-
-3. **Compute the Fisher $p$-value:** Calculate the proportion of $T(\boldsymbol{A}^b)$ values that are at least as extreme as $T(\boldsymbol{A}^{\rm obs})$:  
+1. Compute the observed mean difference or risk difference $T(\boldsymbol{A}^{\rm obs})$.
+   For CSB, select the smallest threshold minimizing the corrected
+   mean squared error over the specified grid.
+2. Under complete randomization, permute the trial treatment labels
+   $B$ times, preserving the arm sizes. Hold the outcomes and external
+   data fixed. For each assignment $\boldsymbol{A}^b$, repeat conformal
+   scoring, external control selection, model fitting and threshold
+   selection to obtain $T(\boldsymbol{A}^b)$.
+3. For each method, compute the two-sided Monte Carlo p-value
 $$
-\hat{p}^{\rm FRT} = \frac{\sum_{b=1}^B \mathbb{I}\{T(\boldsymbol{A}^b) \geq T(\boldsymbol{A}^{\rm obs})\} + 1}{B + 1}.
+\hat{p}^{\rm FRT} = \frac{1 + \sum_{b=1}^B \mathbb{I}\{|T(\boldsymbol{A}^b)| \geq |T(\boldsymbol{A}^{\rm obs})|\}}{B + 1}.
 $$
 
 <br><br>
@@ -616,7 +619,7 @@ data_objects <- dataInput(
   RCT = intFRTToy.rct, 
   EC = intFRTToy.ec, 
   models = list(
-    outcome = Y ~ X1 + X2,
+    outcome = Y ~ A + X1 + X2,
     ps      = A ~ 1,
     ss      = ~ X2,
     cf      = ~ X1 + X2
@@ -773,7 +776,9 @@ class(glm_reg)         # "Regressor.GLM" "Regressor"
 
 `compute_ada_gamma()` estimates the optimal CSB threshold $\gamma$ by 
 minimizing the empirical mean squared error (MSE) of the treatment effect estimator,
-using resampling across a specified grid of $\gamma$ values.
+using resampling across a specified grid of $\gamma$ values. This standalone
+estimation procedure is separate from the analytic tuning performed within
+each randomization by `ec_borrow_adaptive()`.
 
 #### Usage Structure
 
@@ -805,17 +810,16 @@ kable(df, align = c("l", "c", "l")) |> kableExtra::kable_styling()
 
 A list containing 
 
-- select: the selected gamma
-- mse.hat: the estimated MSE
+- `selected` gives the selected threshold
+- `mse.hat` gives the estimated MSE at each threshold
 
 <br><br>
 
 ### `ec_borrow()` {.tabset}
 
-The primary analysis tool of the `intFRT` package is `ec_borrow()`, which 
-implements estimators for hybrid controlled trials. It supports both Conformal 
-Selective Borrowing (CSB) and Fisher Randomization Tests (FRT), as well as 
-several benchmark estimators for comparison.
+`ec_borrow()` implements the estimation methods for hybrid controlled
+trials. For the adaptive CSB randomization test, use
+`ec_borrow_adaptive()` as shown in the examples below.
 
 <br><br>
 
@@ -824,7 +828,7 @@ several benchmark estimators for comparison.
 ```{r eval = FALSE}
 ec_borrow(data.rct, data.ec, 
           outcome.type = c("cont", "bin"), 
-          method = c("NoDiM", "NoAIPW", "Naive", "OM", "IPW", "sIPW", "CW", "AIPW", "ACW", "CfAIPW", "CfACW"), 
+          method = c("NbUnadj", "NbCovAdj", "Naive", "OM", "IPW", "sIPW", "CW", "AIPW", "ACW", "CfAIPW", "CfACW"),
           outcome.regressor = Regressor("glm", list(family = ifelse(outcome.type == "cont", "gaussian", "binomial"))),
           ps.regressor = Regressor("glm", args = list("family" = "binomial")),
           cf.regressor = NULL,
@@ -987,167 +991,104 @@ kable(df, escape = FALSE) |>
 
 ## Examples {.tabset}
 
-### Continuous Outcome
+For a completely randomized trial, use `ec_borrow_adaptive()` to test
+the sharp null of no treatment effect for any trial participant. For
+each reassignment, the function preserves the trial arm sizes, recalculates
+conformal scores, selects external controls (ECs), refits the models and
+chooses the threshold again. The outcomes and external data stay fixed.
 
-#### Adaptive selection threshold
+Both examples use `seed` for the conformal folds and `fisher.seed` for
+the treatment assignments. The ten draws keep the examples quick.
+For an analysis, use more draws and check the Monte Carlo standard errors.
 
-```{r echo = FALSE}
-# including to see if the issue is the seed
-set.seed(1)
-n_rct <- 50  # Number of observations in the randomized controlled trial
-n_ec <- 100  # Number of external controls
-n <- n_rct + n_ec  # Total number of observations
-
-# Covariates (2 covariates, uniformly distributed)
-X <- matrix(runif(n * 2), n, 2)
-
-# Treatment assignment (1 = treatment, 0 = control)
-A <- c(rep(0:1, each = n_rct / 2), rep(0, n_ec))
-
-# Data source indicator (1 = randomized trial, 0 = external control)
-S <- c(rep(1, n_rct), rep(0, n_ec))
-
-# Generate potential outcomes (continuous)
-Y1 <- 1 + 2 * X[,1] + 0.1 * X[,2] + rnorm(n)
-Y0 <- 2 * X[,1] + 0.1 * X[,2] + rnorm(n)
-
-# Introduce bias in half of the external controls
-id_biased_EC <- tail(which(S == 0), n = n_ec / 2)
-Y0[id_biased_EC] <- Y0[id_biased_EC] - 10
-
-# Observed outcome
-Y <- A * Y1 + (1 - A) * Y0
+```{r}
+library(intFRT)
+data("intFRTToy", package = "intFRT")
 ```
 
-```{r, eval = FALSE}
-ada_g <- compute_ada_gamma(data_objects[[1L]], data_objects[[2L]], n.rep.gamma = 10)
-ada_g
-```
+### Continuous outcome
 
-```{r echo = FALSE, message = FALSE, results = "asis"}
-all_output <- character()
-withCallingHandlers(
-  {
-    out <- capture.output({
-      ada_g <- compute_ada_gamma(data_objects[[1L]], data_objects[[2L]], n.rep.gamma = 10)
-      print(ada_g)
-    })
-    all_output <- c(all_output, out)
-  },
-  message = function(m) {
-    all_output <<- c(all_output, conditionMessage(m))
-    invokeRestart("muffleMessage")
-  }
+We estimate the mean treatment effect in the trial population. The default score
+is the absolute residual. For each candidate set, the fit estimates the
+residual variance ratio using the randomized controls and selected ECs.
+
+```{r}
+continuous <- dataInput(
+  RCT = intFRTToy.rct, EC = intFRTToy.ec,
+  models = list(outcome = Y ~ A + X1 + X2, ps = A ~ 1,
+                ss = ~ X2, cf = ~ X1 + X2)
 )
-
-cat("<pre>", paste(all_output, collapse = "\n"), "</pre>")
-```
-
-<br><br>
-
-#### Fisher randomization test with a prespecified threshold
-
-```{r}
-result_csb <- ec_borrow(data_objects[[1L]], data_objects[[2L]],
-                        outcome.type = "cont", method = "CfAIPW",
-                        n.fisher = 10L, gamma.select = 0.3)
-
-print(result_csb)
-```
-
-```{r}
-# View IDs of borrowed external controls
-result_csb$id.sel
-
-plot(result_csb, data.rct = data_objects[[1L]], data.ec = data_objects[[2L]])
-```
-
-<br><br>
-
-### Binary Outcome
-
-```{r}
-# arbitrary adjustment of continuous Y to binary encoding
-intFRTToy.ec$binaryY <- as.integer(intFRTToy.ec$Y > median(intFRTToy.ec$Y))
-intFRTToy.rct$binaryY <- as.integer(intFRTToy.rct$Y > quantile(intFRTToy.rct$Y, prob = 0.6))
-
-# new dataInput objects
-data_objects <- dataInput(
-  RCT = intFRTToy.rct, 
-  EC = intFRTToy.ec, 
-  models = list(
-    outcome = binaryY ~ X1 + X2,
-    ps      = A ~ 1,
-    ss      = ~ X2,
-    cf      = ~ X1 + X2
-  )
+fit_cont <- ec_borrow_adaptive(
+  continuous[[1L]], continuous[[2L]], outcome.type = "cont",
+  gamma.grid = (0:10) / 10, n.fisher = 10L,
+  seed = 1234, fisher.seed = 2026
 )
+fit_cont$gamma.select
+fit_cont$grid
+fit_cont$frt
+
+# Read the selected threshold for each randomization.
+fit_cont$grid$gamma[fit_cont$permutations[, "index"]]
 ```
 
-#### Adaptive selection threshold
-
-Note that the adaptive procedure for binary outcomes is based on only the
-risk difference.
-
-```{r, eval = FALSE}
-ada_g <- compute_ada_gamma(data_objects[[1L]], data_objects[[2L]], 
-                           outcome.type = "bin",
-                           n.rep.gamma = 10,
-                           cf.regressor = Regressor("NN", list(k = 1)),
-                           cf.control = list(score = "NN", label.conditional = TRUE))
-ada_g
-```
-
-```{r echo = FALSE, message = FALSE, results = "asis"}
-all_output <- character()
-withCallingHandlers(
-  {
-    out <- capture.output({
-      ada_g <- compute_ada_gamma(data_objects[[1L]], data_objects[[2L]], 
-                                 outcome.type = "bin",
-                                 n.rep.gamma = 10,
-                                 cf.regressor = Regressor("NN", list(k = 1)),
-                                 cf.control = list(score = "NN", label.conditional = TRUE))
-      print(ada_g)
-    })
-    all_output <- c(all_output, out)
-  },
-  message = function(m) {
-    all_output <<- c(all_output, conditionMessage(m))
-    invokeRestart("muffleMessage")
-  }
-)
-
-cat("<pre>", paste(all_output, collapse = "\n"), "</pre>")
-```
-
-<br><br>
-
-#### Adaptive borrowing and a Fisher randomization test
-
-For a binary risk difference, `ec_borrow_adaptive()` estimates the variance
-of the difference from no borrowing using paired contributions. It repeats
-conformal scoring, strict thresholding and minimization of the corrected
-criterion in each complete randomization. The ten permutations below are
-for illustration. See `?ec_borrow_adaptive` for the sparse-label rule.
+The observed fit selects a threshold of 0.8 and borrows 6 of the 50 ECs.
+The final line shows the thresholds selected under reassignment. For
+example, the first three draws select 0.7, 0.8 and 0.5.
 
 ```{r}
-result_csb <- ec_borrow_adaptive(
-  data_objects[[1L]], data_objects[[2L]],
-  n.fisher = 10L, seed = 1234, fisher.seed = 2026
-)
-result_csb$gamma.select
-result_csb$grid
-result_csb$frt
-result_csb$fallback$count
-print(result_csb)
+set.seed(731)
+plot(fit_cont, data.rct = continuous[[1L]], data.ec = continuous[[2L]])
 ```
+
+### Binary outcome
+
+For illustration, define the event as `Y > 1` in both data sources.
+The test statistic is the risk difference. By default, the function
+calibrates nearest-neighbor scores separately within each outcome label.
 
 ```{r}
-# View IDs of borrowed external controls
-result_csb$id.sel
-
-plot(result_csb, data.rct = data_objects[[1L]], data.ec = data_objects[[2L]])
+# Use the same illustrative endpoint in both data sources.
+intFRTToy.rct$binaryY <- as.integer(intFRTToy.rct$Y > 1)
+intFRTToy.ec$binaryY <- as.integer(intFRTToy.ec$Y > 1)
+binary <- dataInput(
+  RCT = intFRTToy.rct, EC = intFRTToy.ec,
+  models = list(outcome = binaryY ~ A + X1 + X2, ps = A ~ 1,
+                ss = ~ X2, cf = ~ X1 + X2)
+)
+fit_bin <- ec_borrow_adaptive(
+  binary[[1L]], binary[[2L]], outcome.type = "bin",
+  gamma.grid = (0:10) / 10, n.fisher = 10L,
+  seed = 1234, fisher.seed = 2026
+)
+fit_bin$gamma.select
+fit_bin$grid
+fit_bin$frt
+fit_bin$fallback$count
+fit_bin$grid$gamma[fit_bin$permutations[, "index"]]
 ```
 
-<br><br>
+The observed fit selects a threshold of 0.6 and borrows 8 ECs.
+`fit_bin$fallback$count` counts reassignments in which either outcome
+label had fewer than three randomized controls, the default minimum for
+calibration. In these draws CSB skips tuning, records a threshold of 1
+and uses no borrowing. Full borrowing still uses all ECs.
+
+```{r}
+set.seed(731)
+plot(fit_bin, data.rct = binary[[1L]], data.ec = binary[[2L]])
+```
+
+### Reading the results
+
+- `grid` shows each candidate fit for the observed assignment. The estimate
+  is in `ate` for continuous outcomes and `rd` for binary outcomes.
+  When calibration succeeds, the smallest threshold minimizing
+  `corrected` is selected.
+- `id.sel` gives the row indices of the selected ECs in the input data.
+  A conformal p-value must be strictly greater than the threshold.
+  If fewer than five ECs qualify, that candidate uses no borrowing.
+- `frt` reports two-sided tests for no borrowing (NB), full borrowing
+  (FB) and conformal selective borrowing (CSB). The `p` column gives
+  the randomization p-value and `mcse` its Monte Carlo standard error.
+- `permutations` records the three effect estimates and the index of the
+  selected threshold for each draw.

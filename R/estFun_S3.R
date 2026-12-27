@@ -255,7 +255,7 @@ estFun.ConformalBorrowAIPW <-
     "`cf.control` must be a list" = !missing(cf.control) && is.list(cf.control)
   )
 
-  run_conformal <- TRUE
+  run_conformal <- gamma.sel < 1
   if (data.rct$outcome.type == "bin") {
     if (!{"n.min" %in% names(cf.control)}) 
       stop("cf.control mal-formed; contact developer", call. = FALSE)
@@ -270,15 +270,15 @@ estFun.ConformalBorrowAIPW <-
     p_cf <- .conformalP(data.rct = .subset(data.rct, data.rct$A == 0L), 
                         data.ec = data.ec, 
                         cf.control = cf.control, ...)
-    bias_ec <- ifelse(p_cf >= gamma.sel, 0L, 1L)
+    keep <- .csb_indices(p_cf, gamma.sel)
   }
 
-  if (!run_conformal || sum(bias_ec == 0L) < 5L) {
+  if (!run_conformal || !length(keep)) {
     res <- estFun.NoBorrowAIPW(data.rct = data.rct, ...)
   } else {
     res <- estFun.BorrowACW(data.rct = data.rct, 
-                            data.ec = .subset(data.ec, bias_ec == 0L), ...)
-    res$id.sel <- which(bias_ec == 0L)
+                            data.ec = .subset(data.ec, keep), ...)
+    res$id.sel <- keep
   }
   res
 }

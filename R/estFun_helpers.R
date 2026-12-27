@@ -70,7 +70,7 @@
 #' @keywords internal
 .aipwACW <- function(data.rct, data.ec, small.n.adj, stable, 
                      ps.regressor, 
-                     outcome.regressor, ..., keep.rd = FALSE) {
+                     outcome.regressor, ..., keep.difference = FALSE) {
   
   stopifnot(
     "`data.rct` must be a dataInput object" = !missing(data.rct) && is.dataInput(data.rct),
@@ -137,7 +137,7 @@
   result <- list("tau.hat" = tau_hat,
                  "sd.hat" = se_hat / dof,
                  "ess.sel" = max(0.0, attr(d0, "ESS") - n_rct_a0))
-  if (keep.rd) result$h <- .rd_contribution(d1, d0, tau_hat, n_rct, dof)
+  if (keep.difference) result$h <- .difference_contribution(d1, d0, tau_hat, n_rct, dof)
   result
 }
 
@@ -152,7 +152,7 @@
 #' @include dataInput.R stopTests.R txEffect.R
 #' @keywords internal
 .aipw <- function(data.rct, data.ec = NULL, stable = FALSE, small.n.adj, 
-                  ps.regressor, outcome.regressor, ..., keep.rd = FALSE) {
+                  ps.regressor, outcome.regressor, ..., keep.difference = FALSE) {
 
   stopifnot(
     "`data.rct` must be a dataInput object" = !missing(data.rct) && is.dataInput(data.rct),
@@ -217,6 +217,6 @@
   
   result <- list("tau.hat" = tau_hat,
                  "sd.hat" = se_hat / dof)
-  if (keep.rd) result$h <- .rd_contribution(d1, d0, tau_hat, n_rct, dof)
+  if (keep.difference) result$h <- .difference_contribution(d1, d0, tau_hat, n_rct, dof)
   result
 }
